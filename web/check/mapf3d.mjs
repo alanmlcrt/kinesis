@@ -30,24 +30,84 @@ function unzip(buffer) {
   return files
 }
 function rows(text, header) {
+  assert.equal(typeof text, 'string', 'CSV manquant')
   const lines = text.trim().split(/\r?\n/)
   assert.equal(lines.shift(), header)
-  return lines.map((line) => line.split(','))
+  assert.ok(lines.length > 0, 'CSV vide')
+  return lines.map((line) => {
+    const fields = line.split(',').map((field) => field.trim())
+    assert.equal(fields.length, header.split(',').length, 'Nombre de colonnes CSV invalide')
+    assert.ok(fields.every((field) => field.length > 0), 'Champ CSV vide')
+    return fields
+  })
+}
+function integer(text) {
+  const value = Number(text)
+  assert.ok(Number.isSafeInteger(value), 'Entier CSV invalide')
+  return value
 }
 export function importGraph(nodes, edges) {
-  const coordinates = rows(nodes, 'NodeId,X,Y,Z').map((r) => r.map(Number))
-  assert.ok(coordinates.every((r) => r.length === 4 && r.every(Number.isSafeInteger)))
+  const coordinates = rows(nodes, 'NodeId,X,Y,Z').map((r) => r.map(integer))
   const ids = new Map(coordinates.map((r, i) => [r[0], i]))
   assert.equal(ids.size, coordinates.length)
   const graph = coordinates.map(() => [])
   for (const [a, b, both] of rows(edges, 'nodeFrom,nodeTo,bidirectional')) {
-    const from = ids.get(Number(a)), to = ids.get(Number(b))
+    const from = ids.get(integer(a)), to = ids.get(integer(b))
     assert.ok(from !== undefined && to !== undefined && ['true', 'false'].includes(both))
     const x = coordinates[from], y = coordinates[to]
     assert.equal(Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]) + Math.abs(x[3] - y[3]), 1, 'Official edge must have unit length')
     graph[from].push(to); if (both === 'true') graph[to].push(from)
   }
   return { graph, ids }
+}
+export function importScenario(text, ids) {
+  const agents = new Set(), starts = new Set()
+  return rows(text, 'agentId,startNodeId,goalNodeId').map((r) => {
+    const [id, from, goal] = r.map(integer)
+    assert.ok(!agents.has(id), 'Identifiant agent dupliqué')
+    assert.ok(!starts.has(from), 'Départ agent dupliqué')
+    assert.ok(ids.has(from) && ids.has(goal), 'Sommet de scénario absent du graphe')
+    agents.add(id); starts.add(from)
+    return { id, from, goal }
+  })
+}
+export function auditCorpus(files, scens) {
+  const imports = [], loaded = [], used = new Set(), mapNames = new Set(), mapFiles = new Set()
+  for (const [name, text] of [...files].filter(([n]) => n.endsWith('_Nodes.csv')).sort()) {
+    const map = name.split('/').at(-1).replace('_Nodes.csv', '')
+    assert.ok(!mapNames.has(map), 'Nom de carte dupliqué')
+    mapNames.add(map)
+    mapFiles.add(name); mapFiles.add(name.replace('_Nodes.csv', '_Edges.csv'))
+    const { graph, ids } = importGraph(text, files.get(name.replace('_Nodes.csv', '_Edges.csv')))
+    const seeds = [...scens].filter(([n]) => n.includes(`/${map}/`)).sort()
+    assert.equal(seeds.length, 10, `Dix scénarios attendus pour ${map}`)
+    const seedIds = seeds.map(([path]) => Number(path.match(/(?:^|[_/])Seed([0-9])\.csv$/)?.[1]))
+    assert.equal(new Set(seedIds).size, 10, 'Graines de scénario dupliquées')
+    assert.ok(seedIds.every((seed) => Number.isInteger(seed)), 'Graines 0 à 9 attendues')
+    let stationary = 0, count = 0
+    const scenarios = seeds.map(([path, csv]) => {
+      assert.ok(!used.has(path), 'Scénario associé à plusieurs cartes')
+      used.add(path)
+      const pairs = importScenario(csv, ids)
+      const fixed = pairs.filter((p) => p.from === p.goal).length
+      stationary += fixed; count += pairs.length
+      return { path, pairs: pairs.length, stationary: fixed, mobile: pairs.length - fixed }
+    })
+    imports.push({ map, nodes: graph.length, scenarios: seeds.length, pairs: count, stationary, mobile: count - stationary, files: scenarios })
+    loaded.push({ map, nodes: text, edges: files.get(name.replace('_Nodes.csv', '_Edges.csv')), seeds })
+  }
+  assert.equal(imports.length, 15, 'Quinze cartes attendues')
+  assert.equal(mapFiles.size, files.size, 'CSV de carte sans association Nodes/Edges')
+  assert.equal(used.size, scens.size, 'Scénarios sans carte correspondante')
+  const officialPairs = imports.reduce((sum, m) => sum + m.pairs, 0)
+  const officialStationaryPairs = imports.reduce((sum, m) => sum + m.stationary, 0)
+  const officialMobilePairs = officialPairs - officialStationaryPairs
+  const audit = { officialPairs, officialStationaryPairs, officialMobilePairs, mobileCorpusAvailable: officialMobilePairs > 0 }
+  return { imports, loaded, audit }
+}
+export async function writeAudit(report, target, requireMobile) {
+  await writeFile(target, JSON.stringify(report, null, 2))
+  assert.ok(!requireMobile || report.audit.mobileCorpusAvailable, 'Corpus officiel sans paire mobile ; audit écrit, validation scientifique bloquée')
 }
 function independentSafety(graph, paths) {
   for (let t = 0; t < paths[0].length; t++) {
@@ -59,25 +119,24 @@ function independentSafety(graph, paths) {
     if (t) for (let a = 0; a < paths.length; a++) for (let b = a + 1; b < paths.length; b++) assert.ok(!(paths[a][t] === paths[b][t - 1] && paths[b][t] === paths[a][t - 1]), 'Edge swap')
   }
 }
-export async function checkMapf() {
+export async function checkMapf({ auditOnly = false, requireMobile = false } = {}) {
   const maps = await readFile(new URL('./mapf3d/maps.zip', import.meta.url))
   const scenarios = await readFile(new URL('./mapf3d/scens.zip', import.meta.url))
-  const source = { url: 'https://mapf-16a81affbd82.herokuapp.com/', downloaded: '2026-10-11', mapsSha256: createHash('sha256').update(maps).digest('hex'), scenariosSha256: createHash('sha256').update(scenarios).digest('hex') }
-  const files = unzip(maps), scens = unzip(scenarios), imports = [], results = []
+  const mapsSha256 = createHash('sha256').update(maps).digest('hex'), scenariosSha256 = createHash('sha256').update(scenarios).digest('hex')
+  const matchesRecordedDownload = mapsSha256 === '337917b9c966f3b7e01b9716a286dc9d1a872131af456264821f5c39dc6b072e'
+    && scenariosSha256 === '7a6aa76a6da58ebd03bd183d041e915afae11d5325715440eae423856826f8dd'
+  const source = { url: 'https://mapf-16a81affbd82.herokuapp.com/', downloaded: matchesRecordedDownload ? '2026-10-11' : null, matchesRecordedDownload, mapsSha256, scenariosSha256 }
+  const { imports, loaded, audit } = auditCorpus(unzip(maps), unzip(scenarios))
+  const report = { schema: 'mapf3d-audit-1', auditedAt: new Date().toISOString(), source, audit, imports, status: 'solveur non validé' }
+  await writeAudit(report, new URL('./mapf3d/audit.json', import.meta.url), requireMobile)
+  console.log(`Audit MAPF : ${audit.officialMobilePairs}/${audit.officialPairs} paires officielles mobiles ; solveur non validé`)
+  if (auditOnly) return report
+  const results = []
   const horizon = 8, period = 1, budget = 100000, limit = 160
-  for (const [name, text] of [...files].filter(([n]) => n.endsWith('_Nodes.csv')).sort()) {
-    const map = name.split('/').at(-1).replace('_Nodes.csv', '')
-    const { graph, ids } = importGraph(text, files.get(name.replace('_Nodes.csv', '_Edges.csv')))
-    const seeds = [...scens].filter(([n]) => n.includes(`/${map}/`)).sort()
-    assert.equal(seeds.length, 10)
-    let stationary = 0, count = 0
-    for (const [, scenario] of seeds) for (const [id, from, goal] of rows(scenario, 'agentId,startNodeId,goalNodeId')) {
-      assert.ok(Number.isSafeInteger(Number(id)) && ids.has(Number(from)) && ids.has(Number(goal)))
-      stationary += Number(from === goal); count++
-    }
-    imports.push({ map, nodes: graph.length, scenarios: seeds.length, pairs: count, stationary })
+  for (const { map, nodes, edges, seeds } of loaded) {
+    const { graph, ids } = importGraph(nodes, edges)
     // Actual nonzero path on every official graph; compare to independent BFS bound.
-    const starts = rows(seeds[0][1], 'agentId,startNodeId,goalNodeId').slice(0, 20).map((r) => ids.get(Number(r[1])))
+    const starts = importScenario(seeds[0][1], ids).slice(0, 20).map((r) => ids.get(r.from))
     const lone = [{ node: starts[0], goal: starts[1] }], lower = distances(graph, lone[0].goal)[lone[0].node]
     assert.ok(Number.isFinite(lower) && lower > 0)
     let ticks = 0
@@ -91,7 +150,7 @@ export async function checkMapf() {
     if (!['25_5_2_5_2_1', '50_10_5_10_5_2'].includes(map)) continue
     for (const seed of [0, 1, 2]) for (const fleet of [20, 100, 300]) {
       const csv = seeds.find(([n]) => n.endsWith(`Seed${seed}.csv`))[1]
-      const positions = rows(csv, 'agentId,startNodeId,goalNodeId').slice(0, fleet).map((r) => ids.get(Number(r[1])))
+      const positions = importScenario(csv, ids).slice(0, fleet).map((r) => ids.get(r.from))
       assert.equal(new Set(positions).size, fleet)
       // Explicit derived scenario: cyclic permutation of official starting cells.
       const agents = positions.map((node, i) => ({ node, goal: positions[(i + 1) % fleet] }))
@@ -113,8 +172,12 @@ export async function checkMapf() {
     }
   }
   assert.equal(imports.length, 15)
-  const result = { source, protocol: { horizon, period, budget, limit, scenario: 'DERIVED: goals are next agent start, cyclic permutation; official downloaded pairs retained in import audit', unit: 'One unit edge per tick, vertex and edge-swap conflicts', status: 'Partial validation, no completeness/optimality or reproduction of paper results' }, machine: { node: process.version, platform: platform(), cpu: cpus()[0].model }, imports, results }
+  const result = { ...report, derivedPairs: results.reduce((sum, r) => sum + r.fleet, 0), protocol: { horizon, period, budget, limit, scenario: 'DERIVED: goals are next agent start, cyclic permutation; official downloaded pairs retained in import audit', unit: 'One unit edge per tick, vertex and edge-swap conflicts', status: 'Partial validation, no completeness/optimality or reproduction of paper results' }, machine: { node: process.version, platform: platform(), cpu: cpus()[0].model }, results }
   await writeFile(new URL('./mapf3d/results.json', import.meta.url), JSON.stringify(result, null, 2))
   return result
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await checkMapf()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const flags = process.argv.slice(2)
+  assert.ok(flags.every((flag) => ['--audit-only', '--require-mobile'].includes(flag)), 'Option benchmark inconnue')
+  await checkMapf({ auditOnly: flags.includes('--audit-only'), requireMobile: flags.includes('--require-mobile') })
+}

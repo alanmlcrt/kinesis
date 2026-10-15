@@ -1,10 +1,1073 @@
 {
+  "schema": "mapf3d-audit-1",
+  "auditedAt": "2026-10-15T14:02:02.304Z",
   "source": {
     "url": "https://mapf-16a81affbd82.herokuapp.com/",
     "downloaded": "2026-10-11",
+    "matchesRecordedDownload": true,
     "mapsSha256": "337917b9c966f3b7e01b9716a286dc9d1a872131af456264821f5c39dc6b072e",
     "scenariosSha256": "7a6aa76a6da58ebd03bd183d041e915afae11d5325715440eae423856826f8dd"
   },
+  "audit": {
+    "officialPairs": 290000,
+    "officialStationaryPairs": 290000,
+    "officialMobilePairs": 0,
+    "mobileCorpusAvailable": false
+  },
+  "imports": [
+    {
+      "map": "100_10_5_10_5_2",
+      "nodes": 18200,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_10_5_10_5_2/100_10_5_10_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "100_20_10_20_10_4",
+      "nodes": 120000,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/100_20_10_20_10_4/100_20_10_20_10_4_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "25_10_5_10_5_2",
+      "nodes": 10700,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_10_5_10_5_2/25_10_5_10_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "nodes": 1435,
+      "scenarios": 10,
+      "pairs": 10000,
+      "stationary": 10000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed0.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed1.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed2.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed3.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed4.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed5.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed6.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed7.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed8.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/25_5_2_5_2_1/25_5_2_5_2_1_StartGoalLocations_Seed9.csv",
+          "pairs": 1000,
+          "stationary": 1000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_10_10_5_2",
+      "nodes": 18600,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_10_10_5_2/50_10_10_10_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_2_10_5_2",
+      "nodes": 9960,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_2_10_5_2/50_10_2_10_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_5_10_10_2",
+      "nodes": 15000,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_10_2/50_10_5_10_10_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_5_10_2_2",
+      "nodes": 12120,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_2_2/50_10_5_10_2_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_5_10_5_1",
+      "nodes": 12300,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_1/50_10_5_10_5_1_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "nodes": 13200,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_2/50_10_5_10_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_5_10_5_4",
+      "nodes": 15000,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_10_5_4/50_10_5_10_5_4_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_5_20_5_2",
+      "nodes": 26600,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_20_5_2/50_10_5_20_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_10_5_5_5_2",
+      "nodes": 6500,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_10_5_5_5_2/50_10_5_5_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_20_5_10_5_2",
+      "nodes": 27000,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_20_5_10_5_2/50_20_5_10_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    },
+    {
+      "map": "50_5_5_10_5_2",
+      "nodes": 6300,
+      "scenarios": 10,
+      "pairs": 20000,
+      "stationary": 20000,
+      "mobile": 0,
+      "files": [
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed0.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed1.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed2.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed3.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed4.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed5.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed6.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed7.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed8.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        },
+        {
+          "path": "all_scens/50_5_5_10_5_2/50_5_5_10_5_2_StartGoalLocations_Seed9.csv",
+          "pairs": 2000,
+          "stationary": 2000,
+          "mobile": 0
+        }
+      ]
+    }
+  ],
+  "status": "solveur non validé",
+  "derivedPairs": 2520,
   "protocol": {
     "horizon": 8,
     "period": 1,
@@ -19,113 +1082,6 @@
     "platform": "win32",
     "cpu": "12th Gen Intel(R) Core(TM) i7-12800H"
   },
-  "imports": [
-    {
-      "map": "100_10_5_10_5_2",
-      "nodes": 18200,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "100_20_10_20_10_4",
-      "nodes": 120000,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "25_10_5_10_5_2",
-      "nodes": 10700,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "25_5_2_5_2_1",
-      "nodes": 1435,
-      "scenarios": 10,
-      "pairs": 10000,
-      "stationary": 10000
-    },
-    {
-      "map": "50_10_10_10_5_2",
-      "nodes": 18600,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_10_2_10_5_2",
-      "nodes": 9960,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_10_5_10_10_2",
-      "nodes": 15000,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_10_5_10_2_2",
-      "nodes": 12120,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_10_5_10_5_1",
-      "nodes": 12300,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_10_5_10_5_2",
-      "nodes": 13200,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_10_5_10_5_4",
-      "nodes": 15000,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_10_5_20_5_2",
-      "nodes": 26600,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_10_5_5_5_2",
-      "nodes": 6500,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_20_5_10_5_2",
-      "nodes": 27000,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    },
-    {
-      "map": "50_5_5_10_5_2",
-      "nodes": 6300,
-      "scenarios": 10,
-      "pairs": 20000,
-      "stationary": 20000
-    }
-  ],
   "results": [
     {
       "map": "25_5_2_5_2_1",
@@ -158,7 +1114,7 @@
       ],
       "operations": 759453,
       "exhausted": 0,
-      "seconds": 0.09818809999999985
+      "seconds": 0.05785979999999995
     },
     {
       "map": "25_5_2_5_2_1",
@@ -271,7 +1227,7 @@
       ],
       "operations": 4158946,
       "exhausted": 0,
-      "seconds": 0.4396580999999999
+      "seconds": 0.26894319999999994
     },
     {
       "map": "25_5_2_5_2_1",
@@ -584,7 +1540,7 @@
       ],
       "operations": 12887946,
       "exhausted": 0,
-      "seconds": 2.0318186
+      "seconds": 0.7885046999999997
     },
     {
       "map": "25_5_2_5_2_1",
@@ -617,7 +1573,7 @@
       ],
       "operations": 636889,
       "exhausted": 0,
-      "seconds": 0.14663440000000083
+      "seconds": 0.039246799999999894
     },
     {
       "map": "25_5_2_5_2_1",
@@ -730,7 +1686,7 @@
       ],
       "operations": 3988839,
       "exhausted": 0,
-      "seconds": 0.7605129999999999
+      "seconds": 0.24863149999999995
     },
     {
       "map": "25_5_2_5_2_1",
@@ -1043,7 +1999,7 @@
       ],
       "operations": 11446143,
       "exhausted": 0,
-      "seconds": 2.441549
+      "seconds": 1.6526493
     },
     {
       "map": "25_5_2_5_2_1",
@@ -1076,7 +2032,7 @@
       ],
       "operations": 421926,
       "exhausted": 0,
-      "seconds": 0.10303770000000077
+      "seconds": 0.08222469999999976
     },
     {
       "map": "25_5_2_5_2_1",
@@ -1189,7 +2145,7 @@
       ],
       "operations": 3618030,
       "exhausted": 0,
-      "seconds": 0.7485291000000006
+      "seconds": 0.5479908999999998
     },
     {
       "map": "25_5_2_5_2_1",
@@ -1502,7 +2458,7 @@
       ],
       "operations": 12655488,
       "exhausted": 0,
-      "seconds": 3.2422468000000007
+      "seconds": 2.0779503000000004
     },
     {
       "map": "50_10_5_10_5_2",
@@ -1535,7 +2491,7 @@
       ],
       "operations": 1413450,
       "exhausted": 0,
-      "seconds": 0.5147803000000003
+      "seconds": 0.31083840000000057
     },
     {
       "map": "50_10_5_10_5_2",
@@ -1648,7 +2604,7 @@
       ],
       "operations": 6580969,
       "exhausted": 0,
-      "seconds": 2.3833191000000005
+      "seconds": 1.3949636
     },
     {
       "map": "50_10_5_10_5_2",
@@ -1961,7 +2917,7 @@
       ],
       "operations": 19693040,
       "exhausted": 0,
-      "seconds": 7.1848583
+      "seconds": 4.3951453
     },
     {
       "map": "50_10_5_10_5_2",
@@ -1994,7 +2950,7 @@
       ],
       "operations": 1339662,
       "exhausted": 0,
-      "seconds": 0.5788961999999992
+      "seconds": 0.2663253999999997
     },
     {
       "map": "50_10_5_10_5_2",
@@ -2107,7 +3063,7 @@
       ],
       "operations": 6970209,
       "exhausted": 0,
-      "seconds": 2.435156200000001
+      "seconds": 1.4290355
     },
     {
       "map": "50_10_5_10_5_2",
@@ -2420,7 +3376,7 @@
       ],
       "operations": 18071726,
       "exhausted": 0,
-      "seconds": 6.664052300000003
+      "seconds": 4.2272891999999995
     },
     {
       "map": "50_10_5_10_5_2",
@@ -2453,7 +3409,7 @@
       ],
       "operations": 1714429,
       "exhausted": 0,
-      "seconds": 0.6525331000000005
+      "seconds": 0.3111866000000009
     },
     {
       "map": "50_10_5_10_5_2",
@@ -2566,7 +3522,7 @@
       ],
       "operations": 6651582,
       "exhausted": 0,
-      "seconds": 2.2366252000000024
+      "seconds": 1.3596735000000009
     },
     {
       "map": "50_10_5_10_5_2",
@@ -2879,7 +3835,7 @@
       ],
       "operations": 19024852,
       "exhausted": 0,
-      "seconds": 6.765354999999996
+      "seconds": 4.5803249
     }
   ]
 }

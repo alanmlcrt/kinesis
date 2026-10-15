@@ -1,5 +1,39 @@
 # RHCR et passage à l’échelle — étape 9
 
+## Premier lot CAP-1 : audit autonome (15 octobre 2026)
+
+Depuis `web/`, `rtk npm run benchmark -- --audit-only` importe les archives locales,
+contrôle les CSV et écrit `check/mapf3d/audit.json` sans lancer le solveur ni modifier
+`results.json`. Le rapport distingue les paires officielles stationnaires et mobiles,
+par carte et fichier, et conserve les empreintes des archives et la date de l’audit.
+La date historique de téléchargement n’est reprise que si les deux empreintes
+correspondent au lot enregistré ; pour des archives différentes, elle vaut `null`
+et `matchesRecordedDownload` vaut `false`. L’URL reste la référence historique,
+sans attestation de provenance d’un nouveau fichier local.
+`--require-mobile` ajoute un contrôle : le rapport est écrit, puis la commande échoue
+si aucune paire officielle ne demande de mouvement. Ce refus attendu ne prétend pas
+qu’un corpus contenant des mouvements suffirait à valider le solveur.
+
+Audit local : **15 cartes, 150 scénarios, 290 000 paires stationnaires, zéro mobile** ;
+les empreintes restent celles du lot du 11 octobre. L’essai du contrôle mobile retourne
+le code 1 attendu en conservant le rapport. Le benchmark complet conserve ses 18 sondes
+à buts dérivés, séparées du compteur officiel, et les mêmes arrivées par graine que
+le lot historique. Aucune nouvelle preuve de progression n’en est déduite.
+
+L’import refuse désormais champs vides, colonnes incorrectes, entiers invalides,
+références hors graphe et agents/départs dupliqués ; les buts partagés restent valides.
+Les tests de régression ne nécessitent pas les archives. Les trois consultations du
+serveur officiel pendant cette reprise ont expiré : aucun nouveau corpus téléchargé,
+aucune affirmation sur sa disponibilité générale. L’[article des auteurs, section 2.2](https://ojs.aaai.org/index.php/ICAPS/article/download/31525/33685/35582),
+confirme les tâches départ–but–départ et les buts intermédiaires partagés ; leur
+exécution reste un prochain lot, distinct de cet audit.
+
+Vérification finale du lot : huit nouveaux tests et 108 tests au total, build et
+contrôle navigateur courant réussis via `npm run verify`, 0 erreur console ;
+régressions Edge/Firefox et captures finales ordinateur/mobile inspectées.
+Le benchmark final précède la suite complète, sans chevauchement de ces commandes.
+L’étape 9 reste ouverte ; les coûts observés ne sont pas une comparaison matérielle.
+
 ## Implémentation
 
 `web/src/sim/rhcr.ts` contient une recherche espace-temps priorisée, un budget
