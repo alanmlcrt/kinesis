@@ -3,8 +3,9 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { inflateRawSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { cpus, platform } from 'node:os'
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-import { pathToFileURL } from 'node:url'
+import { pathToFileURL, fileURLToPath } from 'node:url'
 import { rollingWindow, distances } from '../src/sim/rhcr.ts'
 
 function unzip(buffer) {
@@ -109,7 +110,9 @@ export async function writeAudit(report, target, requireMobile) {
   await writeFile(target, JSON.stringify(report, null, 2))
   assert.ok(!requireMobile || report.audit.mobileCorpusAvailable, 'Corpus officiel sans paire mobile ; audit écrit, validation scientifique bloquée')
 }
-function independentSafety(graph, paths) {
+export function independentSafety(graph, paths) {
+  assert.ok(paths.length > 0 && paths[0].length > 0, 'Trajectoires vides')
+  assert.ok(Array.from(paths).every((path) => Array.isArray(path) && path.length === paths[0].length && Array.from(path).every((node) => Number.isInteger(node) && node >= 0 && node < graph.length)), 'Trajectoire invalide')
   for (let t = 0; t < paths[0].length; t++) {
     const occupied = new Set()
     for (const path of paths) {
@@ -119,6 +122,55 @@ function independentSafety(graph, paths) {
     if (t) for (let a = 0; a < paths.length; a++) for (let b = a + 1; b < paths.length; b++) assert.ok(!(paths[a][t] === paths[b][t - 1] && paths[b][t] === paths[a][t - 1]), 'Edge swap')
   }
 }
+export function runRoundTrip(graph, starts, goals, { horizon = 8, budget = 100000, limit = 160 } = {}) {
+  const nodeValid = (node) => Number.isInteger(node) && node >= 0 && node < graph.length
+  assert.ok(graph.length > 0 && Array.from(graph).every((edges) => Array.isArray(edges) && Array.from(edges).every(nodeValid)), 'Graphe de tâches invalide')
+  assert.ok(starts.length > 0 && starts.length === goals.length && Array.from(starts).every(nodeValid) && Array.from(goals).every(nodeValid) && new Set(starts).size === starts.length, 'Tâches invalides')
+  assert.ok(Number.isSafeInteger(limit) && limit >= 0 && Number.isInteger(horizon) && horizon >= 2 && horizon <= 32 && Number.isInteger(budget) && budget >= 100 && budget <= 1000000, 'Paramètres de tâches invalides')
+  const agents = starts.map((node, i) => ({ node, goal: goals[i] }))
+  const visited = starts.map((node, i) => node === goals[i]), paths = starts.map((node) => [node])
+  const cache = new Map()
+  const distanceTo = (goal) => {
+    if (!cache.has(goal)) cache.set(goal, distances(graph, goal))
+    return cache.get(goal)
+  }
+  let ticks = 0, operations = 0, exhausted = 0, moved = 0
+  while (ticks < limit && agents.some((a, i) => !visited[i] || a.node !== starts[i])) {
+    agents.forEach((a, i) => { a.goal = visited[i] ? starts[i] : goals[i] })
+    const r = rollingWindow(graph, agents, horizon, 1, budget, ticks, agents.map((a) => distanceTo(a.goal)))
+    agents.forEach((a, i) => {
+      moved += Number(a.node !== r.paths[i][1]); a.node = r.paths[i][1]
+      paths[i].push(a.node)
+      if (a.node === goals[i]) visited[i] = true
+    })
+    operations += r.operations; exhausted += r.exhausted; ticks++
+  }
+  independentSafety(graph, paths)
+  // Relire les visites sur la trajectoire exécutée, sans utiliser les phases RHCR.
+  const firstArrival = paths.map((path, i) => {
+    const time = path.indexOf(goals[i]); return time < 0 ? null : time
+  })
+  const firstReturn = paths.map((path, i) => {
+    const time = firstArrival[i] === null ? -1 : path.findIndex((node, t) => t >= firstArrival[i] && node === starts[i])
+    if (time >= 0) assert.ok(path.slice(time).every((node) => node === starts[i]), 'Robot terminé déplacé')
+    return time < 0 ? null : time
+  })
+  const reached = firstArrival.filter((t) => t !== null).length, returned = firstReturn.filter((t) => t !== null).length
+  const phases = firstReturn.map((t, i) => t !== null ? 'done' : firstArrival[i] !== null ? 'returning' : 'outbound')
+  return { paths, firstArrival, firstReturn, phases, finalNodes: agents.map((a) => a.node), ticks, reached, returned, complete: returned === starts.length, limitReached: returned !== starts.length && ticks === limit, stationaryTasks: starts.filter((node, i) => node === goals[i]).length, moved, operations, exhausted }
+}
+export function derivedRoundTrip(graph, ids, scenario, fleet, groupSize, params = {}) {
+  assert.ok(Number.isInteger(fleet) && fleet > 0 && [1, 2, 8].includes(groupSize), 'Flotte ou groupe dérivé invalide')
+  const count = Math.ceil(fleet / groupSize)
+  assert.ok(scenario.length >= fleet + count, 'Positions insuffisantes pour les buts dérivés')
+  const tasks = scenario.slice(0, fleet).map((a, i) => ({ agentId: a.id, startNodeId: a.from, goalNodeId: scenario[fleet + Math.floor(i / groupSize)].from }))
+  assert.ok(tasks.every((t) => !tasks.some((a) => a.startNodeId === t.goalNodeId)), 'Buts dérivés confondus avec les départs')
+  const started = performance.now()
+  const { paths, ...probe } = runRoundTrip(graph, tasks.map((t) => ids.get(t.startNodeId)), tasks.map((t) => ids.get(t.goalNodeId)), params)
+  const seconds = (performance.now() - started) / 1000, rawNodes = [...ids.keys()]
+  const groups = Array.from({ length: count }, (_, i) => Math.min(groupSize, fleet - i * groupSize))
+  return { fleet, groupSize, groups, tasks, ...probe, finalNodes: probe.finalNodes.map((n) => rawNodes[n]), traceSha256: createHash('sha256').update(JSON.stringify(paths)).digest('hex'), seconds }
+}
 export async function checkMapf({ auditOnly = false, requireMobile = false } = {}) {
   const maps = await readFile(new URL('./mapf3d/maps.zip', import.meta.url))
   const scenarios = await readFile(new URL('./mapf3d/scens.zip', import.meta.url))
@@ -127,11 +179,14 @@ export async function checkMapf({ auditOnly = false, requireMobile = false } = {
     && scenariosSha256 === '7a6aa76a6da58ebd03bd183d041e915afae11d5325715440eae423856826f8dd'
   const source = { url: 'https://mapf-16a81affbd82.herokuapp.com/', downloaded: matchesRecordedDownload ? '2026-10-11' : null, matchesRecordedDownload, mapsSha256, scenariosSha256 }
   const { imports, loaded, audit } = auditCorpus(unzip(maps), unzip(scenarios))
-  const report = { schema: 'mapf3d-audit-1', auditedAt: new Date().toISOString(), source, audit, imports, status: 'solveur non validé' }
+  let revision = null
+  try { revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch {}
+  const code = { revision, benchmarkSha256: createHash('sha256').update(await readFile(new URL('./mapf3d.mjs', import.meta.url))).digest('hex'), rhcrSha256: createHash('sha256').update(await readFile(new URL('../src/sim/rhcr.ts', import.meta.url))).digest('hex') }
+  const report = { schema: 'mapf3d-audit-1', auditedAt: new Date().toISOString(), source, code, audit, imports, status: 'solveur non validé' }
   await writeAudit(report, new URL('./mapf3d/audit.json', import.meta.url), requireMobile)
   console.log(`Audit MAPF : ${audit.officialMobilePairs}/${audit.officialPairs} paires officielles mobiles ; solveur non validé`)
   if (auditOnly) return report
-  const results = []
+  const results = [], roundTrips = []
   const horizon = 8, period = 1, budget = 100000, limit = 160
   for (const { map, nodes, edges, seeds } of loaded) {
     const { graph, ids } = importGraph(nodes, edges)
@@ -150,7 +205,8 @@ export async function checkMapf({ auditOnly = false, requireMobile = false } = {
     if (!['25_5_2_5_2_1', '50_10_5_10_5_2'].includes(map)) continue
     for (const seed of [0, 1, 2]) for (const fleet of [20, 100, 300]) {
       const csv = seeds.find(([n]) => n.endsWith(`Seed${seed}.csv`))[1]
-      const positions = importScenario(csv, ids).slice(0, fleet).map((r) => ids.get(r.from))
+      const scenario = importScenario(csv, ids)
+      const positions = scenario.slice(0, fleet).map((r) => ids.get(r.from))
       assert.equal(new Set(positions).size, fleet)
       // Explicit derived scenario: cyclic permutation of official starting cells.
       const agents = positions.map((node, i) => ({ node, goal: positions[(i + 1) % fleet] }))
@@ -169,10 +225,17 @@ export async function checkMapf({ auditOnly = false, requireMobile = false } = {
       const seconds = (performance.now() - begin) / 1000
       const result = { map, seed, fleet, ticks: epoch, reached, moved, firstArrival, operations, exhausted, seconds }
       results.push(result); console.log(`MAPF ${map} seed=${seed} robots=${fleet}: ${reached}/${fleet}, ${seconds.toFixed(3)} s, ${operations} operations`)
+      for (const groupSize of [1, 2, 8]) {
+        const probe = derivedRoundTrip(graph, ids, scenario, fleet, groupSize, { horizon, budget, limit })
+        roundTrips.push({ map, seed, scenarioPath: seeds.find(([n]) => n.endsWith(`Seed${seed}.csv`))[0], ...probe })
+        console.log(`MAPF aller-retour ${map} seed=${seed} robots=${fleet} groupe<=${groupSize}: visites=${probe.reached}/${fleet}, retours=${probe.returned}/${fleet}, ${probe.seconds.toFixed(3)} s (un seul run)`)
+      }
     }
   }
   assert.equal(imports.length, 15)
-  const result = { ...report, derivedPairs: results.reduce((sum, r) => sum + r.fleet, 0), protocol: { horizon, period, budget, limit, scenario: 'DERIVED: goals are next agent start, cyclic permutation; official downloaded pairs retained in import audit', unit: 'One unit edge per tick, vertex and edge-swap conflicts', status: 'Partial validation, no completeness/optimality or reproduction of paper results' }, machine: { node: process.version, platform: platform(), cpu: cpus()[0].model }, results }
+  assert.equal(results.length, 18, 'Sondes aller simples manquantes')
+  assert.equal(roundTrips.length, 54, 'Sondes aller-retour manquantes')
+  const result = { ...report, derivedPairs: results.reduce((sum, r) => sum + r.fleet, 0), derivedRoundTripTasks: roundTrips.reduce((sum, r) => sum + r.fleet, 0), protocol: { horizon, period, budget, limit, scenario: 'DERIVED: goals are next agent start, cyclic permutation; official downloaded pairs retained in import audit', roundTripScenario: 'DERIVED: first fleet official starts; intermediate goals are subsequent official starts, disjoint from fleet starts, shared by groups of at most 1/2/8; last group may be shorter; return individually, stay at start after completion; no service delay', traceEncoding: 'SHA-256 of JSON.stringify(agent-major executed paths in imported node-index order), t=0 included', timing: 'Per-run wall seconds including distance preparation and independent safety; import and serialization excluded; no stationary-throughput inference', unit: 'One unit edge per tick, vertex and edge-swap conflicts', status: 'Partial validation, no completeness/optimality or reproduction of paper results' }, machine: { node: process.version, platform: platform(), cpu: cpus()[0].model }, results, roundTrips }
   await writeFile(new URL('./mapf3d/results.json', import.meta.url), JSON.stringify(result, null, 2))
   return result
 }

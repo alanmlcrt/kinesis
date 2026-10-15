@@ -1,5 +1,43 @@
 # RHCR et passage à l’échelle — étape 9
 
+## Lot CAP-2 : conventions des tâches aller-retour
+
+Les tâches départ–but–départ et les buts intermédiaires partagés sont décrits dans
+l’[article ICAPS 2024, sections 2.2 et 6.2](https://ojs.aaai.org/index.php/ICAPS/article/download/31525/33685/35582).
+Le benchmark Kinesis utilise une orchestration RHCR conservatrice : visite du but
+à un instant discret, nouveau but de retour au pas suivant, sans service supplémentaire.
+Chaque retour commence individuellement ; attendre toutes les visites bloquerait un
+but partagé. Après retour, le robot demeure au départ et continue d’occuper son sommet.
+Deux robots ne peuvent jamais occuper le même sommet simultanément.
+
+Les dates de première visite et de premier retour sont relues dans les trajectoires
+exécutées, indépendamment des phases du planificateur ; une valeur absente restera
+`null`. Une tâche départ = but est dégénérée, terminée à t = 0 et comptée séparément.
+Une limite atteinte sans retour ne prouve ni impossibilité ni blocage définitif.
+Les coûts réels restent des observations par réplication, préparation des distances
+et contrôle inclus, import et sérialisation exclus ; aucune chauffe stationnaire.
+
+Sondes dérivées : premières positions du CSV comme départs, positions suivantes
+comme buts (hors départs), groupes de 1, 2 ou 8 agents au plus ; dernier groupe
+éventuellement incomplet, effectifs réels exportés. Deux cartes et graines 0/1/2,
+flottes 20/100/300, horizon 8, h = 1, budget 100 000, limite 160 conservés.
+Les entrées brutes et une empreinte de la trajectoire permettent le rejeu ; la révision
+Git complète et les SHA-256 du script et du noyau identifient le code exécuté.
+Ce protocole n’est pas une reproduction des scénarios et planificateurs des auteurs.
+
+Premier lot exécuté : **54 sondes**, soit 7 560 occurrences de tâches sur des cas
+différents ; 3 090 visites et 1 841 retours observés, aucun conflit détecté. Aucun cas
+ne termine toute sa flotte en 160 pas. Ces totaux décrivent le lot, sans constituer
+une moyenne comparative ni un indicateur de débit. Ils ne prouvent pas un blocage
+définitif : il reste à distinguer durée insuffisante, famine et limite algorithmique.
+À 300 robots, groupes de huit au plus, retours par graine 0/1/2 : 18/11/11 sur la
+petite carte et 60/75/66 sur la carte de base (300 attendus par cas). Les 18 sondes
+aller simples retrouvent exactement les neuf champs déterministes de `ab2b29f`,
+temps réels exclus ; données complètes dans `web/check/mapf3d/results.json`.
+Vérification du lot réussie : 16 tests ciblés, 116 tests au total, build et contrôles
+navigateur via `npm run verify` ; Edge/Firefox, 0 erreur console, captures du build
+courant sur ordinateur/mobile inspectées. Aucune nouvelle garantie de progrès.
+
 ## Premier lot CAP-1 : audit autonome (15 octobre 2026)
 
 Depuis `web/`, `rtk npm run benchmark -- --audit-only` importe les archives locales,
@@ -26,7 +64,7 @@ Les tests de régression ne nécessitent pas les archives. Les trois consultatio
 serveur officiel pendant cette reprise ont expiré : aucun nouveau corpus téléchargé,
 aucune affirmation sur sa disponibilité générale. L’[article des auteurs, section 2.2](https://ojs.aaai.org/index.php/ICAPS/article/download/31525/33685/35582),
 confirme les tâches départ–but–départ et les buts intermédiaires partagés ; leur
-exécution reste un prochain lot, distinct de cet audit.
+exécution est désormais couverte par le lot CAP-2 décrit plus haut, distinct de cet audit.
 
 Vérification finale du lot : huit nouveaux tests et 108 tests au total, build et
 contrôle navigateur courant réussis via `npm run verify`, 0 erreur console ;
@@ -188,8 +226,8 @@ rendu est distinct de celui du solveur et n’appelle pas automatiquement une
 migration du moteur. Les campagnes restent hors du fil d’affichage.
 
 L’étape 9 reste ouverte pour sa validation scientifique : obtenir des scénarios
-officiels non dégénérés/reproductibles, exercer les départ-but-départ et les
-destinations partagées du papier, améliorer ou comparer la progression en flotte
+officiels non dégénérés/reproductibles, étendre les contrôles départ–but–départ et
+destinations partagées au corpus officiel mobile, améliorer ou comparer la progression en flotte
 dense, et mesurer des campagnes longues sur les trois architectures. Les essais
 actuels ne justifient pas de déclarer tous les pilotages validés, ni de supprimer
 « solveur non validé » des résultats. Aucun chiffre industriel n’est établi.

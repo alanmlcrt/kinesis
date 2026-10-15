@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile, mkdir, copyFile, rm } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { importGraph, importScenario, auditCorpus, writeAudit } from './mapf3d.mjs'
+import { importGraph, importScenario, auditCorpus, writeAudit, independentSafety, runRoundTrip, derivedRoundTrip } from './mapf3d.mjs'
 
 const nodes = 'NodeId,X,Y,Z\n10,0,0,0\n20,1,0,0\n30,1,0,1\n'
 const edges = 'nodeFrom,nodeTo,bidirectional\n10,20,false\n20,30,true\n'
@@ -149,6 +150,9 @@ test('MAPF CLI : audit sans solveur, refus mobile conservé, corpus mobile et op
       assert.equal(report.audit.mobileCorpusAvailable, mobile)
       assert.equal(report.source.downloaded, null)
       assert.equal(report.source.matchesRecordedDownload, false)
+      assert.equal(report.code.revision, null)
+      assert.match(report.code.benchmarkSha256, /^[a-f0-9]{64}$/)
+      assert.match(report.code.rhcrSha256, /^[a-f0-9]{64}$/)
       assert.equal((await readFile(results, 'utf8')), 'sentinel')
     }
     const before = await readFile(target, 'utf8')
@@ -159,6 +163,97 @@ test('MAPF CLI : audit sans solveur, refus mobile conservé, corpus mobile et op
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
+})
+
+test('MAPF aller-retour : visite puis retour complet, borne exacte et entrées inchangées', () => {
+  const graph = [[1], [0, 2], [1]], starts = [0], goals = [2]
+  const copy = structuredClone({ graph, starts, goals })
+  const probe = runRoundTrip(graph, starts, goals, { limit: 4 })
+  assert.deepEqual(probe.paths, [[0, 1, 2, 1, 0]])
+  assert.deepEqual(probe.firstArrival, [2]); assert.deepEqual(probe.firstReturn, [4])
+  assert.deepEqual(probe.phases, ['done'])
+  assert.equal(probe.complete, true); assert.equal(probe.limitReached, false)
+  assert.equal(probe.reached, 1); assert.equal(probe.returned, 1); assert.equal(probe.moved, 4)
+  assert.deepEqual({ graph, starts, goals }, copy)
+  assert.deepEqual(runRoundTrip(graph, starts, goals, { limit: 4 }), probe)
+  const short = runRoundTrip(graph, starts, goals, { limit: 3 })
+  assert.deepEqual(short.firstReturn, [null]); assert.deepEqual(short.phases, ['returning'])
+  assert.equal(short.limitReached, true); assert.equal(short.complete, false)
+})
+
+test('MAPF aller-retour : but partagé libéré individuellement, robots terminés présents', () => {
+  const graph = [[1], [0, 2, 3], [1], [1]]
+  const p = runRoundTrip(graph, [0, 2], [1, 1])
+  assert.equal(p.returned, 2); assert.equal(p.complete, true)
+  assert.notEqual(p.firstArrival[0], p.firstArrival[1])
+  assert.ok(p.firstReturn[0] < p.firstArrival[1] || p.firstReturn[0] === p.firstArrival[1])
+  assert.deepEqual(p.finalNodes, [0, 2])
+  assert.ok(p.paths[0].slice(p.firstReturn[0]).every((node) => node === 0))
+  assert.deepEqual(p, runRoundTrip(graph, [0, 2], [1, 1]))
+})
+
+test('MAPF aller-retour : tâches dégénérées à t=0 et limite nulle explicites', () => {
+  const p = runRoundTrip([[1], [0]], [0, 1], [0, 1])
+  assert.equal(p.stationaryTasks, 2); assert.equal(p.ticks, 0)
+  assert.deepEqual(p.firstArrival, [0, 0]); assert.deepEqual(p.firstReturn, [0, 0])
+  assert.equal(p.complete, true); assert.equal(p.operations, 0)
+  const zero = runRoundTrip([[1], [0]], [0], [1], { limit: 0 })
+  assert.deepEqual(zero.firstArrival, [null]); assert.deepEqual(zero.firstReturn, [null])
+  assert.deepEqual(zero.paths, [[0]]); assert.equal(zero.limitReached, true)
+})
+
+test('MAPF aller-retour : orientation, retour impossible et aller inaccessible restent inachevés', () => {
+  const p = runRoundTrip([[1], []], [0], [1], { limit: 6 })
+  assert.deepEqual(p.firstArrival, [1]); assert.deepEqual(p.firstReturn, [null])
+  assert.deepEqual(p.phases, ['returning']); assert.equal(p.returned, 0)
+  assert.equal(p.limitReached, true); assert.equal(p.ticks, 6)
+  const unreachable = runRoundTrip([[1], [], []], [0], [2], { limit: 3 })
+  assert.equal(unreachable.reached, 0); assert.deepEqual(unreachable.phases, ['outbound'])
+  assert.deepEqual(unreachable.firstReturn, [null])
+})
+
+test('MAPF aller-retour : budget épuisé sûr, comptages bornés et déterministes', () => {
+  const graph = Array.from({ length: 100 }, (_, n) => [n % 10 ? n - 1 : -1, n % 10 < 9 ? n + 1 : -1, n >= 10 ? n - 10 : -1, n < 90 ? n + 10 : -1].filter((m) => m >= 0))
+  const p = runRoundTrip(graph, [0, 2, 4], [99, 99, 99], { horizon: 32, budget: 100, limit: 5 })
+  independentSafety(graph, p.paths)
+  assert.ok(p.exhausted > 0); assert.ok(p.operations <= 3 * p.ticks * 100)
+  assert.deepEqual(p, runRoundTrip(graph, [0, 2, 4], [99, 99, 99], { horizon: 32, budget: 100, limit: 5 }))
+})
+
+test('MAPF aller-retour : entrées et paramètres invalides refusés, même sans pas', () => {
+  for (const [graph, starts, goals] of [[[], [0], [0]], [[[2]], [0], [0]], [[[0]], [], []], [[[0]], [0], []], [[[0]], [0, 0], [0, 0]], [[[0]], [0], [1]]]) {
+    assert.throws(() => runRoundTrip(graph, starts, goals, { limit: 0 }))
+  }
+  for (const options of [{ limit: -1 }, { limit: 1.5 }, { limit: Infinity }, { limit: 2 ** 53 + 2 }, { horizon: 1 }, { horizon: 33 }, { budget: 99 }, { budget: 1000001 }]) {
+    assert.throws(() => runRoundTrip([[1], [0]], [0], [1], options), /Paramètres/)
+  }
+})
+
+test('MAPF : contrôle indépendant rejette sommet commun, échange, saut et traces invalides', () => {
+  const graph = [[1], [0, 2], [1]]
+  for (const paths of [[[0, 1], [2, 1]], [[0, 1], [1, 0]], [[0, 2]], [[0, 9]], [[0], [2, 1]], [], [[]], [Array(1)]]) {
+    assert.throws(() => independentSafety(graph, paths))
+  }
+  independentSafety(graph, [[0, 1, 2]])
+})
+
+test('MAPF aller-retour : rapport dérivé rejouable avec IDs non contigus et ordre non numérique', () => {
+  const { graph, ids } = importGraph('NodeId,X,Y,Z\n90,0,0,0\n50,2,0,0\n10,1,0,0\n30,1,0,1', 'nodeFrom,nodeTo,bidirectional\n90,10,true\n50,10,true\n10,30,true')
+  const scenario = importScenario(csv('99,90,90\n4,50,50\n7,10,10\n101,30,30'), ids)
+  const params = { horizon: 8, budget: 100000, limit: 20 }
+  for (const groupSize of [1, 2, 8]) {
+    const report = JSON.parse(JSON.stringify(derivedRoundTrip(graph, ids, scenario, 2, groupSize, params)))
+    assert.deepEqual(report.groups, groupSize === 1 ? [1, 1] : [2])
+    assert.equal(report.groups.reduce((a, b) => a + b), report.fleet)
+    assert.deepEqual(report.tasks.map((t) => t.agentId), [99, 4])
+    assert.deepEqual(report.tasks.map((t) => t.startNodeId), [90, 50])
+    assert.deepEqual(report.tasks.map((t) => t.goalNodeId), groupSize === 1 ? [10, 30] : [10, 10])
+    assert.deepEqual(report.finalNodes, [90, 50]); assert.equal(report.returned, 2)
+    const replay = runRoundTrip(graph, report.tasks.map((t) => ids.get(t.startNodeId)), report.tasks.map((t) => ids.get(t.goalNodeId)), params)
+    assert.equal(report.traceSha256, createHash('sha256').update(JSON.stringify(replay.paths)).digest('hex'))
+    assert.deepEqual(report.firstArrival, replay.firstArrival); assert.deepEqual(report.firstReturn, replay.firstReturn)
+  }
+  for (const [fleet, group] of [[0, 1], [2, 3], [4, 1]]) assert.throws(() => derivedRoundTrip(graph, ids, scenario, fleet, group))
 })
 
 test('MAPF : rapport conservé avant le refus mobile, contrôle mobile positif et erreur écriture', async () => {
