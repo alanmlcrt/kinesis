@@ -52,10 +52,10 @@ sur les mêmes fonctions `sim/` que les tests Node).
 |---|---|---|
 | `geometry.ts` | Contrat géométrique partagé moteur/plan/scène | `GEOMETRY`, `LEVEL_HEIGHT` |
 | `layout.ts` | Plan : type `Layout`, validation, graphe du sol, générateurs, édition | `validateLayout` → nb de baies ; `layoutFloor` ; `editLayout` ; `resizeLayout` ; `regularLayout` ; `aisleLayout` ; `withProfile` ; `layoutMetrics` ; `parseConfiguration` |
-| `articles.ts` | Catalogue d’exemple et affectation initiale des références aux bacs | `ARTICLES`, `assignArticles` ; graine indépendante des missions, stock par référence identique entre règles |
-| `demand.ts` | Demande client : commandes monolignes tirées d'un profil, file toujours pleine | `DEFAULT_DEMAND`, `createDemand`, `serveLine` ; réglages dans `Layout.demand`, état `State.demand`, générateur propre dérivé de la graine du run (jamais `s.rng`) ; aucun consommateur avant CAP-2 |
+| `articles.ts` | Catalogue de formes et affectation initiale des N références de la demande aux bacs | `ARTICLES` (4 formes, rendu = référence modulo 4), `assignArticles` ; chaque référence a au moins un bac, graine indépendante des missions, stock par référence identique entre règles |
+| `demand.ts` | Demande client : commandes monolignes tirées d'un profil, file toujours pleine | `DEFAULT_DEMAND`, `demandSettings` (plan sans demande : min(20, bacs) références), `createDemand`, `takeLine` ; réglages dans `Layout.demand`, état `State.demand`, générateur propre dérivé de la graine du run (jamais `s.rng`) ; lignes prises par les missions de sortie de `sim.ts` |
 | `flow.ts` | Ports, progression des convoyeurs et réapprovisionnement synthétique | `createPorts`, `advanceFlow`, `conveyorPosition`, `binVisible` ; état sérialisable, durée fixe, une caisse par port |
-| `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` ; `robotPosition` / `binPosition` pour le rendu |
+| `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` : mission de sortie = plus ancienne ligne servable, bac de sa référence au coût d'accès le plus faible (`State.binsByReference`, `Robot.lines` jusqu'à la fin du service ; `binRule` pour l'export) ; `robotPosition` / `binPosition` pour le rendu |
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) | `route`, `search`, `Control` |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
 | `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `analyzeFleet`, `pareto` |

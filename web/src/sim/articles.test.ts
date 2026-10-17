@@ -1,14 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ARTICLES } from './articles.ts'
 import { DEFAULT_LAYOUT, parseConfiguration, regularLayout, withProfile, type Layout } from './layout.ts'
 import { binPosition, createSim, elevation, robotPosition, STATION_STEPS, step, type State } from './sim.ts'
 import { GEOMETRY } from './geometry.ts'
 
 test('articles : catalogue monoarticle, rangement déterministe et stock identique entre méthodes', () => {
   const plans = ['random', 'by-article', 'abc', 'near-station'].map((storage) => createSim(7, 20, { ...DEFAULT_LAYOUT, storage: storage as Layout['storage'] }))
-  const inventory = (s: State) => ARTICLES.map((_, i) => s.bins.filter((b) => b.article === i).length)
+  const inventory = (s: State) => s.binsByReference.map((_, i) => s.bins.filter((b) => b.article === i).length)
+  assert.equal(plans[0].binsByReference.length, 20, 'plan sans demande : 20 références')
   for (const s of plans) {
+    assert.ok(inventory(s).every((n) => n > 0), 'chaque référence a un bac')
     assert.deepEqual(inventory(s), inventory(plans[0]))
     assert.deepEqual(s.robots, plans[0].robots, 'le placement ne change pas la flotte')
     assert.equal(s.rng, plans[0].rng, 'graine des missions inchangée')
@@ -22,7 +23,7 @@ test('articles : catalogue monoarticle, rangement déterministe et stock identiq
     const p = abc.layout.racks[b.column]
     return Math.min(...abc.layout.stations.filter((s) => s.kind !== 'inbound').map((s) => Math.abs(p.x - s.x) + Math.abs(p.z - s.z))) + b.level
   }
-  assert.ok(Math.max(...abc.bins.filter((b) => b.article === 0).map(cost)) <= Math.min(...abc.bins.filter((b) => b.article === 3).map(cost)))
+  assert.ok(Math.max(...abc.bins.filter((b) => b.article === 0).map(cost)) <= Math.min(...abc.bins.filter((b) => b.article === 19).map(cost)))
 })
 
 test('articles : stock rare et quatre architectures, référence conservée en mouvement et après reprise', () => {
@@ -41,7 +42,8 @@ test('articles : stock rare et quatre architectures, référence conservée en m
   }
   const rare = createSim(0, 1, { ...base, fill: 1, storage: 'abc' })
   assert.equal(rare.bins.length, 1)
-  assert.ok(rare.bins[0].article >= 0 && rare.bins[0].article < ARTICLES.length)
+  assert.equal(rare.bins[0].article, 0)
+  assert.equal(rare.binsByReference.length, 1)
 })
 
 test('transfert station : montée, plateau, retour, continuité et fin de service', () => {

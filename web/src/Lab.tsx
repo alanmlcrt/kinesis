@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { completedServices, DT, stationStage, type Phase, type State } from './sim/sim.ts'
-import { ARTICLES } from './sim/articles.ts'
 
 const number = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 const phases: Record<Phase, string> = {
@@ -53,7 +52,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
         <dl className="robot-stats">
           <div><dt>Position moteur</dt><dd>({robot.x}, {robot.z}) · N{robot.level}</dd></div>
           <div><dt>Bac affecté</dt><dd>{robot.bin < 0 ? 'Aucun' : `B${sim.bins[robot.bin].serial + 1}`}</dd></div>
-          <div><dt>Article</dt><dd>{robot.bin < 0 ? 'Aucun' : `${ARTICLES[sim.bins[robot.bin].article].id} · ${ARTICLES[sim.bins[robot.bin].article].name}`}</dd></div>
+          <div><dt>Article</dt><dd>{robot.bin < 0 ? 'Aucun' : `Référence ${sim.bins[robot.bin].article + 1}`}</dd></div>
           <div><dt>Station</dt><dd>({robot.station % sim.width}, {Math.floor(robot.station / sim.width)})</dd></div>
           <div><dt>Services / cycles</dt><dd>{robot.visits} / {robot.returns}</dd></div>
           <div><dt>Cycle moyen terminé</dt><dd>{robot.returns ? `${number(robot.cycleSteps * DT / robot.returns)} s` : 'Aucun cycle terminé'}</dd></div>

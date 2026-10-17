@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_LAYOUT, editLayout, floorNeighbors, layoutFloor, layoutMetrics, parseLayout, regularLayout, withProfile } from './layout.ts'
+import { binCount, DEFAULT_LAYOUT, editLayout, floorNeighbors, layoutFloor, layoutMetrics, parseLayout, regularLayout, withProfile } from './layout.ts'
 import { binPosition, createSim, robotPosition, step, type State, onGround } from './sim.ts'
 import { DEFAULT_CONTROL, moveSteps, nodeOf } from './control.ts'
 import { runReplication, validateCampaign } from './campaign.ts'
+import { DEFAULT_DEMAND } from './demand.ts'
 
 const base = regularLayout(16, 16, 2, 3, 3, 2)
+// Une référence par bac : la ligne en tête de file désigne un bac précis.
+const oneBinPerReference = (layout: typeof base) => ({ ...layout, demand: { ...DEFAULT_DEMAND, references: binCount(layout) } })
 const point = () => ({ x: 0, y: 0, z: 0 })
 function invariant(s: State) {
   const nodes = new Set<number>(), carriers = new Set<number>()
@@ -96,7 +99,8 @@ for (const profile of ['lifts', 'autostore'] as const) for (const method of ['wh
 }
 
 test('AutoStore : extraction profonde avant service, un seul bac animé, remplissage sans trous', () => {
-  const s = createSim(1, 1, withProfile({ ...base, levels: 8 }, 'autostore'))
+  const s = createSim(1, 1, oneBinPerReference(withProfile({ ...base, levels: 8 }, 'autostore')))
+  s.demand.lines[0] = s.bins.find((b) => b.level === 1)!.article // bac au fond d'une pile de 8
   let depth = 0, takeSeen = false
   for (let n = 0; n < 30000 && !s.robots[0].returns; n++) {
     const r = s.robots[0]
@@ -120,7 +124,9 @@ test('AutoStore : extraction profonde avant service, un seul bac animé, remplis
 })
 
 test('ascenseurs : accès indépendants aux bacs de la même colonne sur deux étages', () => {
-  const s = createSim(3, 2, withProfile(base, 'lifts'))
+  const s = createSim(3, 2, oneBinPerReference(withProfile(base, 'lifts')))
+  const [low, high] = [1, 2].map((level) => s.bins.find((b) => b.column === 0 && b.side === -1 && b.level === level)!)
+  s.demand.lines.splice(0, 2, low.article, high.article)
   step(s); step(s)
   assert.ok(s.robots.every((r) => r.phase === 'toRack'))
   assert.equal(s.bins[s.robots[0].bin].column, s.bins[s.robots[1].bin].column)

@@ -75,6 +75,12 @@ try {
       }
       checkInstances(robotMeshes, sim.robots.length); checkInstances(binMeshes, sim.bins.length)
       if (binMeshes.length !== 3 || articleMeshes.length !== 4) throw new Error('Contenu des bacs absent')
+      const tub = articleMeshes[0].material.color.clone()
+      for (const b of sim.bins) {
+        binMeshes[1].getColorAt(b.id, tub)
+        const content = articleMeshes[b.article % articleMeshes.length].material.color
+        if (Math.abs(tub.r - content.r) + Math.abs(tub.g - content.g) + Math.abs(tub.b - content.b) > 1e-5) throw new Error('Couleur du bac différente de son contenu')
+      }
       for (const [article, mesh] of articleMeshes.entries()) {
         mesh.geometry.computeBoundingBox()
         const bounds = mesh.geometry.boundingBox
@@ -82,7 +88,7 @@ try {
             bounds.max.z >= .3145 || bounds.min.y < -.1876 || bounds.max.y >= geometry.binTopY) throw new Error('Articles hors du bac')
         if (mesh.count !== articleBins[article].length) throw new Error('Nombre d’articles différent du moteur')
         for (const [slot, bin] of articleBins[article].entries()) {
-          if (sim.bins[bin].article !== article) throw new Error('Référence différente du moteur')
+          if (sim.bins[bin].article % articleMeshes.length !== article) throw new Error('Référence différente du moteur')
           for (let j = 0; j < 16; j++) if (mesh.instanceMatrix.array[slot * 16 + j] !== binMeshes[0].instanceMatrix.array[bin * 16 + j]) throw new Error('Articles désynchronisés du bac')
         }
       }
@@ -276,8 +282,9 @@ try {
   await page.evaluate((robotId) => {
     const { camera, controls } = window.kinesisView.get(), { mesh, bins, sim } = window.kinesis
     const r = sim.robots[robotId], a = bins.instanceMatrix.array, offset = r.bin * 16
-    const x = a[offset + 12], y = a[offset + 13], z = a[offset + 14]
-    camera.position.set(x - 1.6, y + 1.1, z + 1.7)
+    const x = a[offset + 12], y = a[offset + 13], z = a[offset + 14], aisle = mesh.instanceMatrix.array[robotId * 16 + 12]
+    // Caméra dans l'allée de grimpe du robot, quel que soit le bac pris : jamais dans un rayonnage.
+    camera.position.set(aisle + (aisle - x) * .4, y + .6, z + 1.6)
     controls.target.set(x, y, z); controls.update()
     const floorRobot = sim.robots.find((r) => r.level === 0 && r.bin === -1)
     window.kinesisFloorRobot = floorRobot?.id ?? robotId

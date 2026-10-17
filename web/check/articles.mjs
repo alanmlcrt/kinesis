@@ -69,7 +69,7 @@ export async function checkArticles({ browser, PAGE }) {
         for (const [type, mesh] of articleMeshes.entries()) {
           if (mesh.count !== articleBins[type].length) throw new Error('Groupe d’articles incomplet')
           for (const [slot, id] of articleBins[type].entries()) {
-            if (sim.bins[id].article !== type) throw new Error('Bac non conforme à sa référence')
+            if (sim.bins[id].article % articleMeshes.length !== type) throw new Error('Bac non conforme à sa référence')
             for (let j = 0; j < 16; j++) if (mesh.instanceMatrix.array[slot * 16 + j] !== bins.instanceMatrix.array[id * 16 + j]) throw new Error('Article désynchronisé')
           }
         }
@@ -126,7 +126,7 @@ export async function checkArticles({ browser, PAGE }) {
         return { y, article: b.article, progress: r.progress }
       }, id)
       heights.push(pose)
-      await page.getByText(`${ARTICLES[pose.article].id} · ${ARTICLES[pose.article].name}`, { exact: true }).waitFor()
+      await page.getByText(`Référence ${pose.article + 1}`, { exact: true }).waitFor()
       const matrix = await page.evaluate(() => Array.from(window.kinesis.bins.instanceMatrix.array))
       await page.waitForTimeout(200)
       assert.deepEqual(await page.evaluate(() => Array.from(window.kinesis.bins.instanceMatrix.array)), matrix, 'transfert bouge en pause')

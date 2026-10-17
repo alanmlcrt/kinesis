@@ -1,4 +1,4 @@
-import type { Layout } from './layout.ts'
+import { binCount, type Layout } from './layout.ts'
 
 // Demande client : commandes monolignes (une référence) tirées d'un profil, file toujours pleine.
 // Profil concentré par défaut, 20 % des références pour 80 % de la demande : hypothèse illustrative.
@@ -7,7 +7,8 @@ export const DEFAULT_DEMAND: DemandSettings = { profile: 'concentrated', referen
 // rng : état du générateur propre à la demande ; lines : références en attente, ordre d'arrivée.
 export type Demand = { rng: number; generated: number; lines: number[] }
 
-export const demandSettings = (layout: Layout): DemandSettings => layout.demand ?? DEFAULT_DEMAND
+// Plan sans demande : au plus une référence par bac.
+export const demandSettings = (layout: Layout): DemandSettings => layout.demand ?? { ...DEFAULT_DEMAND, references: Math.min(DEFAULT_DEMAND.references, binCount(layout)) }
 
 function random(d: Demand): number {
   let t = (d.rng = (d.rng + 0x6d2b79f5) | 0)
@@ -31,8 +32,8 @@ export function createDemand(seed: number, layout: Layout): Demand {
   return d
 }
 
-// Sert la ligne en position index et tire aussitôt sa remplaçante : la file reste pleine.
-export function serveLine(d: Demand, layout: Layout, index: number): number {
+// Prend la ligne en position index (elle voyage avec le robot) et tire aussitôt sa remplaçante : la file reste pleine.
+export function takeLine(d: Demand, layout: Layout, index: number): number {
   if (!Number.isInteger(index) || index < 0 || index >= d.lines.length) throw new RangeError('Ligne de commande inexistante.')
   const [reference] = d.lines.splice(index, 1)
   d.lines.push(drawLine(d, demandSettings(layout)))

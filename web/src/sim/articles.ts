@@ -8,8 +8,9 @@ export const ARTICLES = [
   { id: 'PACK', name: 'Paquets', shape: 'pack', abc: 'C' },
 ] as const
 
-export function assignArticles(layout: Layout, bins: { column: number; level: number }[], seed: number): number[] {
-  const articles = bins.map((_, i) => Math.floor(i * ARTICLES.length / bins.length))
+// Répartit les bacs sur les références de la demande (référence 0 = la plus demandée) ; ARTICLES ne donne que les formes.
+export function assignArticles(layout: Layout, bins: { column: number; level: number }[], seed: number, references: number): number[] {
+  const articles = bins.map((_, i) => Math.floor(i * references / bins.length))
   if (layout.storage === 'by-article') return articles
   if (layout.storage === 'random') {
     // Graine indépendante : le rangement des articles ne change ni la flotte ni ses missions.

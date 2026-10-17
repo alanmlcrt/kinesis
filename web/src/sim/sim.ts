@@ -3,7 +3,7 @@ import { binCount, DEFAULT_LAYOUT, layoutFloor, validateFleet, validateLayout, v
 import { DEFAULT_CONTROL, moveSteps, nodeOf, route, search, validateControl, type Control, type ControlStats } from './control.ts'
 import { GEOMETRY, LEVEL_HEIGHT } from './geometry.ts'
 import { assignArticles } from './articles.ts'
-import { createDemand, type Demand } from './demand.ts'
+import { createDemand, demandSettings, takeLine, type Demand } from './demand.ts'
 import { advanceFlow, conveyorPosition, createPorts, DOCK_DISTANCE, type FlowPort } from './flow.ts'
 export { LEVEL_HEIGHT } from './geometry.ts'
 export const DT = 0.1
@@ -31,6 +31,8 @@ export type Robot = {
   // Trajet en cours pour le temps perdu : départ, cases parcourues, trajet voulu refusé.
   legFrom: number; legMoved: number; legSteps: number; blocked: boolean; goal: number
   targetBin: number; job: 'serve' | 'dig' | 'restore' | 'receive'; displaced: number[]; dropBuffer: boolean
+  // Lignes de commande (références) prises dans la file, portées jusqu'à la fin du service station.
+  lines: number[]
 }
 export type State = {
   width: number; depth: number; levels: number; layout: Layout; seed: number; rng: number; tick: number
@@ -43,7 +45,8 @@ export type State = {
   control: Control; controlStats: ControlStats
   lifts: { cell: number; owner: number }[]; stacks: number[][]; buffers: number[][]
   ports: FlowPort[]; inlets: number[]; outlets: number[]; created: number; received: number; shipped: number; nextSerial: number
-  demand: Demand
+  // Bacs de chaque référence, par identifiant croissant (les références des bacs ne changent pas).
+  demand: Demand; binsByReference: number[][]
 }
 
 // Skypod : un robot en hauteur libère sa cellule au sol ; un autre robot peut passer dessous.
@@ -78,7 +81,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
     floor, occupied: Array(nodes).fill(-1), reserved: Array(nodes).fill(-1), parent: Array(nodes).fill(-1), queue: Array(nodes).fill(0),
     lost: Array((levels + (plan.profile === 'autostore' ? 2 : 1)) * cells).fill(0), lostSteps: 0, freeSteps: 0, control: { ...control }, controlStats: { operations: 0, searches: 0, exhausted: 0 },
     lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1 })), stacks: [], buffers: [],
-    ports: createPorts(plan), inlets: [], outlets: [], created: 0, received: 0, shipped: 0, nextSerial: 0, demand: createDemand(seed, plan) }
+    ports: createPorts(plan), inlets: [], outlets: [], created: 0, received: 0, shipped: 0, nextSerial: 0, demand: createDemand(seed, plan), binsByReference: [] }
   s.ports.forEach((p, i) => { (p.kind === 'inbound' ? s.inlets : s.outlets).push(i) })
   for (const { x, z } of plan.racks) {
       const cell = z * width + x
@@ -107,8 +110,9 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   }
   s.stacks = s.columns.map((_, column) => s.bins.filter((b) => b.column === column).map((b) => b.id))
   if (plan.profile === 'autostore') for (const stack of s.stacks) stack.forEach((id, i) => { s.bins[id].level = i + 1 })
-  const articles = assignArticles(plan, s.bins, seed)
-  s.bins.forEach((b, i) => { b.article = articles[i] })
+  const references = demandSettings(plan).references, articles = assignArticles(plan, s.bins, seed, references)
+  s.binsByReference = Array.from({ length: references }, () => [])
+  s.bins.forEach((b, i) => { b.article = articles[i]; s.binsByReference[b.article].push(b.id) })
   s.nextSerial = s.bins.length
   for (const { x, z } of plan.stations) {
     const station = z * width + x
@@ -124,7 +128,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
     s.robots.push({ id, x, z: (home - x) / width, home, station: s.stations[id % s.stations.length],
       level: surfaceLevel(s), phase: 'idle', progress: 0, bin: -1, column: -1, returns: 0, visits: 0, cycleStart: 0, cycleSteps: 0,
       path: Array(nodes).fill(0), pathLength: 0, pathIndex: 0, legFrom: home, legMoved: 0, legSteps: 0, blocked: false, goal: home,
-      targetBin: -1, job: 'serve', displaced: [], dropBuffer: false })
+      targetBin: -1, job: 'serve', displaced: [], dropBuffer: false, lines: [] })
     s.buffers.push([])
     s.occupied[home] = id
   }
@@ -282,7 +286,7 @@ export function step(s: State): void {
       }
     } else if (r.phase === 'service') {
       if (++r.progress < STATION_STEPS) continue
-      if (!s.layout.flow) { r.visits++; phase(r, 'bufferToReturn') }
+      if (!s.layout.flow) { r.visits++; r.lines.length = 0; phase(r, 'bufferToReturn') }
       else if (r.job === 'receive') {
         s.ports[b!.flowPort].bin = -1; b!.status = 'carried'; b!.carrier = r.id
         phase(r, 'bufferToReturn')
@@ -291,7 +295,7 @@ export function step(s: State): void {
         if (s.ports[port].bin !== -1) { r.progress--; continue }
         s.ports[port].bin = b!.id; b!.flowPort = port; b!.flowProgress = 0; b!.status = 'outgoing'; b!.carrier = -1
         if (!auto) b!.reservedBy = -1
-        r.visits++
+        r.visits++; r.lines.length = 0
         if (auto && s.buffers[r.id].length) autoPickup(s, r, true)
         else { r.bin = -1; phase(r, 'home') }
       }
@@ -311,11 +315,26 @@ export function step(s: State): void {
           if (receiving) continue
           r.station = s.ports[s.outlets[(r.id + r.returns) % s.outlets.length]].cell
         }
-        // Premier bac libre parmi 8 candidats déterministes.
-        let bin = s.bins[(r.id + r.returns * 31) % s.bins.length]
-        for (let k = 1; k < 8 && (s.layout.flow && bin.status !== 'stored' || bin.reservedBy !== -1 || bin.carrier !== -1 || !lift && s.columns[bin.column].owner !== -1); k++) bin = s.bins[(r.id + r.returns * 31 + k * 17) % s.bins.length]
-        const col = s.columns[bin.column]
-        if (want(s, r, (!s.layout.flow || bin.status === 'stored') && bin.reservedBy === -1 && bin.carrier === -1 && (lift || col.owner === -1) && route(s, r, stockNode(s, bin), 'toRack'))) {
+        // Plus ancienne ligne dont la référence a un bac libre ; parmi ses bacs, coût d'accès le plus faible
+        // vers la station, départage par identifiant. Chaque référence n'est examinée qu'une fois.
+        const sx = r.station % s.width, sz = Math.floor(r.station / s.width), tried = new Set<number>()
+        let bin: Bin | undefined, line = -1
+        for (let i = 0; i < s.demand.lines.length && !bin; i++) {
+          const reference = s.demand.lines[i]
+          if (tried.has(reference)) continue
+          tried.add(reference)
+          let best = Infinity
+          for (const id of s.binsByReference[reference]) {
+            const b = s.bins[id], cell = s.columns[b.column].cell
+            if (s.layout.flow && b.status !== 'stored' || b.reservedBy !== -1 || b.carrier !== -1 || !lift && s.columns[b.column].owner !== -1) continue
+            const cost = Math.abs(cell % s.width - sx) + Math.abs(Math.floor(cell / s.width) - sz) + (auto ? s.stacks[b.column].length - b.level : b.level)
+            if (cost < best) { best = cost; bin = b; line = i }
+          }
+        }
+        if (!bin) want(s, r, false)
+        else if (want(s, r, route(s, r, stockNode(s, bin), 'toRack'))) {
+          const col = s.columns[bin.column]
+          r.lines.push(takeLine(s.demand, s.layout, line))
           r.targetBin = bin.id
           r.bin = auto ? s.stacks[bin.column].at(-1)! : bin.id
           r.job = r.bin === bin.id ? 'serve' : 'dig'
@@ -414,6 +433,10 @@ export function binSupport(s: State, b: Bin): number {
   if (b.carrier !== -1) return b.carrier
   return b.status === 'ready' && b.reservedBy !== -1 && s.robots[b.reservedBy].phase === 'service' ? b.reservedBy : -1
 }
+
+// Règle de choix du bac, décrite pour l'export ; elle suit la mission de sortie de step().
+export const binRule = (layout: Layout) => 'plus ancienne ligne en file dont la référence a un bac libre ; bac de cette référence au coût d’accès le plus faible vers la station du robot = distance de Manhattan colonne → station + ' +
+  (layout.profile === 'autostore' ? 'nombre de bacs au-dessus dans la pile' : 'niveau du bac') + ', départage par identifiant de bac'
 
 export function completedServices(s: State): number {
   return s.layout.flow ? s.shipped : s.robots.reduce((n, r) => n + r.visits, 0)

@@ -122,6 +122,7 @@ export async function checkBench({ page, measure }) {
   for (const r of data.replications) {
     const s = m.simulations[r.configuration]
     assert.deepEqual(r, runReplication(s.plan, s.flotte, r.seed, p.seconds, r.configuration, s.pilotage), 'Worker différent du moteur Node')
+    assert.ok(s.regleChoixBac.includes(s.plan.profile === 'autostore' ? 'bacs au-dessus' : 'niveau du bac'), 'règle de choix du bac absente de l’export')
   }
   const again = analyzeStudy(p, data.replications)
   assert.equal(p.measurement, 'horizon')

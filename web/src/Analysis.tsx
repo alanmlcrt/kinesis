@@ -4,7 +4,7 @@ import { BATCH, WINDOW_STEPS, type Replication } from './sim/campaign.ts'
 import type { Control } from './sim/control.ts'
 import { CONVEYOR_STEPS, SUPPLY_WAIT } from './sim/flow.ts'
 import { footprint, profileLabel, storageSlots, validateLayout, type Layout } from './sim/layout.ts'
-import { DT } from './sim/sim.ts'
+import { binRule, DT } from './sim/sim.ts'
 import { analyzeStudy, checkPoint, MAX_SIMULATIONS, pointOf, studyJobs, studyPlan, type Effect, type Factor, type StudyParams, type Value } from './sim/study.ts'
 import { loadPlans } from './preferences.ts'
 
@@ -44,7 +44,7 @@ function manifest(d: Done) {
     grainesReplications: a.seeds,
     mesure: p.measurement === 'horizon' ? 'durée complète, démarrage inclus' : 'après chauffe MSER-5',
     diagnostics: a.diagnostics,
-    simulations: a.runs.map((r, i) => ({ simulation: i, flotte: r.fleet, pilotage: r.control, emplacements: storageSlots(r.layout), plan: r.layout,
+    simulations: a.runs.map((r, i) => ({ simulation: i, flotte: r.fleet, pilotage: r.control, emplacements: storageSlots(r.layout), regleChoixBac: binRule(r.layout), plan: r.layout,
       chauffeSecondes: a.results[i].warmupSeconds, chauffeDetectee: p.measurement === 'horizon' ? null : a.results[i].detected })),
     points: a.points.map((pt, i) => ({ parametre: pt.factor ?? 'reference', valeur: pt.value, simulation: a.runOf[i] })),
     chauffe: p.measurement === 'horizon' ? 'Aucune troncature : durée complète, démarrage inclus, pas une estimation du régime établi.' : `MSER-${BATCH} sur les bacs servis par fenêtre de ${WINDOW_STEPS * DT} s, recherche dans la première moitié ; chauffe d’une simulation = la plus longue de ses réplications`,

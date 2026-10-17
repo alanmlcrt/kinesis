@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createDemand, DEFAULT_DEMAND, serveLine, type Demand, type DemandSettings } from './demand.ts'
+import { createDemand, DEFAULT_DEMAND, takeLine, type Demand, type DemandSettings } from './demand.ts'
 import { DEFAULT_LAYOUT, parseConfiguration, parseLayout, PRESETS, regularLayout, validateLayout, withProfile, type Layout } from './layout.ts'
 import { createSim, step } from './sim.ts'
 import { DEFAULT_CONTROL } from './control.ts'
@@ -8,7 +8,7 @@ import { DEFAULT_CONTROL } from './control.ts'
 // Suite des références générées : la file initiale, puis chaque remplaçante.
 function generated(d: Demand, layout: Layout, count: number, at: (k: number) => number): number[] {
   const out = [...d.lines]
-  for (let k = 0; out.length < count; k++) { serveLine(d, layout, at(k) % d.lines.length); out.push(d.lines.at(-1)!) }
+  for (let k = 0; out.length < count; k++) { takeLine(d, layout, at(k) % d.lines.length); out.push(d.lines.at(-1)!) }
   return out
 }
 
@@ -29,12 +29,12 @@ test('demande : file toujours pleine et état JSON', () => {
   const d = createDemand(3, layout)
   for (let k = 0; k < 200; k++) {
     const index = (k * 13) % d.lines.length, expected = d.lines[index]
-    assert.equal(serveLine(d, layout, index), expected)
+    assert.equal(takeLine(d, layout, index), expected)
     assert.equal(d.lines.length, 37)
   }
   assert.equal(d.generated, 237)
   assert.deepEqual(JSON.parse(JSON.stringify(d)), d)
-  assert.throws(() => serveLine(d, layout, 37), RangeError)
+  assert.throws(() => takeLine(d, layout, 37), RangeError)
 })
 
 test('demande : profil concentré, uniforme et référence unique', () => {
@@ -80,12 +80,14 @@ test('demande : bornes refusées, ancien plan et sauvegarde', () => {
   assert.deepEqual(parseConfiguration(saved).layout.demand, demand)
 })
 
-test('demande : sans effet sur la flotte, les bacs et la graine des missions', () => {
+// La demande dicte les missions (lot 2) et les références des bacs, jamais la flotte, la place des bacs ni s.rng.
+test('demande : placement initial (flotte, place des bacs) et s.rng inchangés', () => {
+  const place = (s: ReturnType<typeof createSim>) => s.bins.map((b) => ({ ...b, article: 0 }))
   for (const demand of [DEFAULT_DEMAND, { profile: 'uniform' as const, references: 300, hot: 5, share: 50, queue: 1000 }]) {
     const base = createSim(7, 20, DEFAULT_LAYOUT)
     const s = createSim(7, 20, { ...DEFAULT_LAYOUT, demand })
-    assert.deepEqual(s.robots, base.robots); assert.deepEqual(s.bins, base.bins); assert.equal(s.rng, base.rng)
+    assert.deepEqual(s.robots, base.robots); assert.deepEqual(place(s), place(base)); assert.equal(s.rng, base.rng)
     for (let i = 0; i < 300; i++) { step(s); step(base) }
-    assert.deepEqual(s.robots, base.robots); assert.equal(s.rng, base.rng)
+    assert.equal(s.rng, base.rng)
   }
 })

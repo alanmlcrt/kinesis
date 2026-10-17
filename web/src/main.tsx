@@ -44,12 +44,13 @@ function Robots({ sim, onSelect }: { sim: State; onSelect: (id: number) => void 
     const binCur = binPrev.map((p) => ({ ...p }))
     const binPrevVisible = sim.bins.map(binVisible)
     const articleBins: number[][] = ARTICLES.map(() => [])
-    const articleIndices = sim.bins.map((b) => { const group = articleBins[b.article]; group.push(b.id); return group.length - 1 })
+    // Forme et couleur = référence modulo le catalogue de formes (rendu provisoire avant la légende à N références).
+    const articleIndices = sim.bins.map((b) => { const group = articleBins[b.article % ARTICLES.length]; group.push(b.id); return group.length - 1 })
     return { prev, cur, binPrev, binCur, binPrevVisible, articleBins, articleIndices, transform: new Object3D() }
   }, [sim])
   useLayoutEffect(() => {
     const color = new Color()
-    for (const b of sim.bins) { color.set(PALETTE.contents[b.article]); tubs.current[1].setColorAt(b.id, color) }
+    for (const b of sim.bins) { color.set(PALETTE.contents[b.article % ARTICLES.length]); tubs.current[1].setColorAt(b.id, color) }
     tubs.current[1].instanceColor!.needsUpdate = true
     const snapshot = { sim, mesh: mesh.current, bins: bins.current, robotMeshes: bodies.current, binMeshes: tubs.current, articleMeshes: contents.current, articleBins: buffers.articleBins, geometry: GEOMETRY }
     window.kinesis = snapshot
@@ -100,7 +101,7 @@ function Robots({ sim, onSelect }: { sim: State; onSelect: (id: number) => void 
       buffers.transform.scale.setScalar(visible ? 1 : 0)
       buffers.transform.updateMatrix()
       for (let j = 0; j < tubs.current.length; j++) tubs.current[j].setMatrixAt(i, buffers.transform.matrix)
-      contents.current[bin.article].setMatrixAt(buffers.articleIndices[i], buffers.transform.matrix)
+      contents.current[bin.article % ARTICLES.length].setMatrixAt(buffers.articleIndices[i], buffers.transform.matrix)
       const support = binSupport(sim, bin)
       if (visible && support !== -1) {
         const rPrev = buffers.prev[support], rCur = buffers.cur[support]
