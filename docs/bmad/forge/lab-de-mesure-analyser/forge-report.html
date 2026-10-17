@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge — Lab de mesure</title>
+<style>
+  :root { --bg:#f1f4f6; --card:#fff; --ink:#1d2a33; --muted:#5b6b77; --line:#d5dde2; --accent:#215d8a; --seal:#8a2b21; --ok:#2f6b3a; --radius:16px; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12181d; --card:#1b232a; --ink:#e6edf2; --muted:#9aabb8; --line:#2c3842; --accent:#6aa6d6; --seal:#d0675b; --ok:#7cc48a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui, sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:32px 16px 64px; }
+  header { display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+  header div { flex:1 1 320px; }
+  h1 { font-size:26px; margin:0 0 6px; }
+  h2 { font-size:17px; margin:0 0 12px; }
+  .meta { color:var(--muted); margin:0; }
+  section { background:var(--card); border-radius:var(--radius); padding:20px 22px; margin-top:18px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  ul { margin:0; padding-left:20px; } li { margin:4px 0; }
+  .seal { flex:0 0 auto; }
+  .personas { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
+  .p { border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .p b { display:block; } .p span { color:var(--muted); font-size:13px; }
+  .p i { display:block; margin-top:6px; font-size:13.5px; }
+  .ico { display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--accent); color:#fff; font-weight:700; font-size:13px; margin-right:8px; vertical-align:middle; }
+  .gen .ico { background:var(--muted); }
+  ol { margin:0; padding-left:22px; }
+  code { font-size:13px; }
+</style>
+</head>
+<body><main>
+<header>
+  <svg class="seal" width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="Sceau : durcie">
+    <g fill="var(--seal)">
+      <path d="M75 6c9 0 12 8 20 10s15-4 21 2 1 13 5 20 12 9 12 18-7 12-7 20 7 12 3 20-12 7-17 13-4 14-12 17-14-3-22-1-14 9-22 7-10-9-17-13-14-2-18-10 3-14 0-22-11-12-9-20 10-10 13-17-1-15 5-20 13-1 20-5 9-12 18-14z"/>
+    </g>
+    <circle cx="75" cy="78" r="48" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
+    <text x="75" y="74" text-anchor="middle" fill="#fff" font-size="15" font-weight="800" letter-spacing="2">DURCIE</text>
+    <text x="75" y="93" text-anchor="middle" fill="#fff" fill-opacity=".85" font-size="10" letter-spacing="1">HARDENED · 17.10.2026</text>
+  </svg>
+  <div>
+    <h1>Lab de mesure — onglet Analyser</h1>
+    <p class="meta">Séance bmad-forge-idea avec Alan, Kinesis. Objectif : rendre le lab utile, clair et sans surcharge, quitte à repartir sur une base saine. Issue : <b>idée durcie</b>, 15 questions, 21 décisions verrouillées.</p>
+  </div>
+</header>
+
+<section>
+  <h2>Ce qui a été verrouillé</h2>
+  <ul>
+    <li><b>Une question</b> : quel candidat tient l'objectif du client avec le moins de robots ? Elle peut aussi être lue à robots fixés.</li>
+    <li><b>Explorer et trancher sont séparés</b> : le bac à sable fabrique des candidats, le lab les arbitre, et l'utilisateur fait la recherche. Pas d'optimiseur.</li>
+    <li><b>Cahier des charges client</b> : profil de commandes tiré au sort par la graine, objectif en <b>lignes de commande/h</b>, stock à loger et surface maximale facultatifs. Ces contraintes éliminent des candidats et remplacent la base de normalisation.</li>
+    <li><b>Picking</b> : la règle de choix du bac appartient à l'architecture, le regroupement des commandes appartient au candidat.</li>
+    <li><b>Le lab décide seul du protocole</b> : ±5 % visés, plafond de temps, tenir = borne basse de l'IC au-dessus de l'objectif. Un point non convergé est « incertain », une réplication figée est marquée « blocage du pilotage ».</li>
+    <li><b>Écran</b> en trois blocs : cahier des charges, verdict en une phrase avec les courbes, tableau des essais conservé par cahier des charges (essai « à refaire » si le moteur change). Ligne d'honnêteté permanente, et Détails repliable pour le reste.</li>
+    <li><b>Visuel</b> moderne et aéré. Animations porteuses de sens uniquement : courbes au fil des réplications, bande qui se resserre, verdict en fondu. <code>prefers-reduced-motion</code> respecté.</li>
+    <li><b>Ordre</b> : 1) retirer « Rangement » du banc (bug), 2) étape Demande, 3) étape Lab. <b>L'étape 9 est suspendue</b>, sauf la détection de blocage.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Rejeté, et pourquoi</h2>
+  <ul>
+    <li><b>Banc un-paramètre-à-la-fois</b> : il répond à une question que personne ne se pose.</li>
+    <li><b>Protocole réglé à l'écran, avertissements empilés</b> : ils ont rendu illisibles les écrans des étapes 6 et 7a, puis le banc.</li>
+    <li><b>Bacs/h comme unité de verdict</b> : un batch sert plus de commandes par bac, cette unité le pénaliserait à tort.</li>
+    <li><b>Base de normalisation choisie par l'utilisateur</b> : la comparaison de technos à robots égaux revenait à comparer des bâtiments de tailles différentes.</li>
+    <li><b>Optimiseur automatique</b> : un espace infini, impossible à promettre honnêtement dans un navigateur.</li>
+    <li><b>Validation académique MAPF 3D</b> : le corpus officiel ne contient aucun trajet mobile, l'effort est sans fin et sans valeur pour l'utilisateur.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Points faibles qui ont survécu</h2>
+  <ul>
+    <li><b>Aucune demande dans le moteur aujourd'hui</b> : les bacs sont pris par une formule fixe. Tout le lab dépend de l'étape Demande.</li>
+    <li>La <b>durée réelle d'une campagne</b> dans le navigateur n'est pas mesurée, donc le plafond de temps n'est pas fixé.</li>
+    <li>±5 % près du coude <b>peut ne jamais converger</b> : le plafond tranchera souvent.</li>
+    <li><b>Les états figés du planificateur</b> persistent (0 flotte sur 54 sondes termine). La détection les masque honnêtement sans les corriger.</li>
+    <li><code>docs/SCOPE.md</code> ne définit pas l'utilisateur cible et se contredit sur la demande.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Ceux qui ont mis l'idée à l'épreuve</h2>
+  <div class="personas">
+    <div class="p"><b><span class="ico">S</span>Sally, UX Designer</b><span>persona BMad</span><i>« La rigueur doit être dans la machine, pas dans la phrase. »</i></div>
+    <div class="p"><b><span class="ico">W</span>Winston, architecte système</b><span>persona BMad</span><i>« Le coude est exactement là où la flotte est dense : si le pilotage se fige, le verdict ment. »</i></div>
+    <div class="p"><b><span class="ico">J</span>John, Product Manager</b><span>persona BMad</span><i>« Qui cherche ? Le lab arbitre, il ne cherche pas. »</i></div>
+    <div class="p"><b><span class="ico">M</span>Mary, Business Analyst</b><span>persona BMad</span><i>« "Méthode de picking" a deux sens chez les logisticiens. »</i></div>
+    <div class="p gen"><b><span class="ico">H</span>Hélène, responsable méthodes</b><span>voix extérieure</span><i>« Je veux le moins de robots pour tenir mon objectif, pas le débit maximal. »</i></div>
+    <div class="p gen"><b><span class="ico">M</span>Marc, ingénieur simulation sceptique</b><span>voix extérieure</span><i>« 1 200 quoi par heure ? En bacs, le batch paraît plus lent alors qu'il sert plus de clients. »</i></div>
+  </div>
+</section>
+
+<section>
+  <h2>Pour aller plus loin</h2>
+  <p class="meta">Idée distillée : <code>forged-idea.md</code> (même dossier), utilisable comme entrée par <code>bmad-spec</code> ou <code>bmad-build</code>. Journal de séance : <code>.memlog.md</code>.</p>
+</section>
+</main></body>
+</html>
