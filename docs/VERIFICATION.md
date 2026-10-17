@@ -2,6 +2,26 @@
 
 Chaque modification est testée avant d'être déclarée terminée. Depuis `web/` :
 
+Lot de détour des 15–17 octobre 2026 : quatre tests ajoutés dans `sim/rhcr.test.ts`.
+Commande ciblée : `rtk proxy node --test --test-name-pattern "détour|trajet engagé" src/sim/rhcr.test.ts`.
+Elle vérifie le détour complet de 11 pas autour d'un robot au but (graphes dirigé
+et non dirigé), impossibilité/but occupé, budget insuffisant, préfixe sûr conservé,
+long corridor et branches isolée/entrante sans rapport. L'entrepôt est avancé par
+`step` jusqu'à l'arrivée, au sol puis par deux ascenseurs : déterminisme,
+occupations/réservations, durées verticales et ressources contrôlés à chaque pas.
+Un trajet engagé quittant sa position égale à son but reste traversable après
+libération ; le blocage ne s'applique qu'aux robots sans trajet engagé.
+Ces tests ciblés passent, suivis du benchmark complet puis de `npm run verify`,
+sans chevauchement. Les résultats du benchmark et leurs limites sont dans
+`VALIDATION.md` ; recalcul de la comparaison depuis la racine :
+`rtk proxy node docs/bmad/comparer-detours-mapf.mjs`.
+Vérification finale réussie le 17 octobre : 120/120 tests, build et contrôle
+navigateur, zéro erreur console ; régressions Edge 155 et Firefox 157, captures
+courantes ordinateur/mobile (dont RHCR) inspectées. Rapports :
+`web/check/results.json`, `web/check/mapf3d/results.json` et
+`docs/bmad/comparaison-detours-mapf.json`. Les temps du benchmark suspendu ne sont
+pas retenus pour une conclusion matérielle ; limites et cadences dans VALIDATION.
+
 ```powershell
 rtk npm run verify
 ```

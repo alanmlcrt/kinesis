@@ -1,6 +1,6 @@
 {
   "schema": "mapf3d-audit-1",
-  "auditedAt": "2026-10-15T14:26:52.696Z",
+  "auditedAt": "2026-10-15T20:32:09.982Z",
   "source": {
     "url": "https://mapf-16a81affbd82.herokuapp.com/",
     "downloaded": "2026-10-11",
@@ -9,9 +9,9 @@
     "scenariosSha256": "7a6aa76a6da58ebd03bd183d041e915afae11d5325715440eae423856826f8dd"
   },
   "code": {
-    "revision": "ab2b29fb99063a662dd5eabdce36a42f4c58d810",
+    "revision": "b42f62ae9571c47ad9b5632fc6d2cdb7df459dbf",
     "benchmarkSha256": "cfbd2b6f1f512da1fe3ba1f2daea58b68def71f29d74a0e603c030d5bb20bd29",
-    "rhcrSha256": "644e6c6b37ad48e2f5f7835683e4af1b9d94bbeacefc009f84bdf757e4edf2cd"
+    "rhcrSha256": "04ed51dbce8a10cfe80c80f3171b64c885b2f271341bdf125dae9c83a0d990af"
   },
   "audit": {
     "officialPairs": 290000,

@@ -68,6 +68,25 @@ export function distances(graph: Graph, goal: number): number[] {
   return d
 }
 
+// Un guide spatial borné évite une exploration inverse de toute la carte.
+// Visite unique par sommet : chemin valide, sans garantie de plus court détour.
+function detourGuide(graph: Graph, from: number, goal: number, distance: number[], blocked: Set<number>, spend: () => boolean): number[] | null {
+  if (blocked.has(goal)) return null
+  const seen = new Set([from])
+  const path = windowSearch({ from, goal, nodes: graph.length, horizon: graph.length,
+    neighbors: (node) => graph[node].map((to) => ({ to, duration: 1 })),
+    distance: (node) => distance[node], spend,
+    terminal: (node) => spend() && node === goal,
+    safe: (_, to) => {
+      if (!spend() || blocked.has(to) || seen.has(to)) return false
+      seen.add(to); return true
+    } })
+  if (!path) return null
+  const guide = graph.map(() => Infinity); guide[from] = path.length
+  path.forEach((node, i) => { guide[node] = path.length - i - 1 })
+  return guide
+}
+
 // RHCR: solve a window w, execute only h ticks, then discard the tail and replan.
 // Prioritized solver with stationary fallback; incomplete, without optimality guarantee.
 export function rollingWindow(graph: Graph, agents: Agent[], horizon: number, period: number, budget: number, epoch = 0, heuristics?: number[][]) {
@@ -101,7 +120,22 @@ export function rollingWindow(graph: Graph, agents: Agent[], horizon: number, pe
       for (let t = time; t <= horizon; t++) if (!spend() || occupied[t].has(node)) return false
       return true
     }
-    const path = windowSearch({ from: a.node, goal: a.goal, nodes: graph.length, horizon, neighbors: (n) => graph[n].map((to) => ({ to, duration: 1 })), distance: (n) => d[n], safe, terminal, spend })
+    const problem = { from: a.node, goal: a.goal, nodes: graph.length, horizon, neighbors: (n: number) => graph[n].map((to) => ({ to, duration: 1 })), distance: (n: number) => d[n], safe, terminal, spend }
+    let path = windowSearch(problem)
+    const end = path?.at(-1) ?? a.node
+    const blocked = new Set(agents.filter((other, i) => i !== id && other.node === other.goal).map((other) => other.node))
+    let obstructed = blocked.size > 0 && end !== a.goal && Number.isFinite(d[end])
+    if (obstructed) for (const n of graph[end]) {
+      if (!spend() || d[n] < d[end] && !blocked.has(n)) { obstructed = false; break }
+    }
+    if (obstructed) {
+      // Garder le préfixe sûr initial en cas d'échec ; partager seulement le budget
+      // restant entre guide spatial et nouvelle recherche temporelle.
+      let preparation = 0
+      const allowance = Math.floor((budget - used) / 2)
+      const detour = detourGuide(graph, a.node, a.goal, d, blocked, () => preparation++ < allowance && spend())
+      if (detour) path = windowSearch({ ...problem, distance: (n) => detour[n] }) ?? path
+    }
     if (path) for (let t = 1; t <= horizon; t++) paths[id][t] = path[Math.min(t - 1, path.length - 1)]
     reserve(paths[id], 1)
     operations += used; exhausted += Number(hit)

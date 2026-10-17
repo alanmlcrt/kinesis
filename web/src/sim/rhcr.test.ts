@@ -42,6 +42,120 @@ test('RHCR: window w executed for h only; synchronous conflicts, edge swaps, det
   assert.deepEqual(stalled.paths, [[0, 0], [1, 1]])
 })
 
+test('RHCR : détour hors horizon autour d’un robot à son but, orienté et déterministe', () => {
+  for (const directed of [false, true]) {
+    const graph: Graph = Array.from({ length: 15 }, () => [])
+    const bypass = [2, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 0]
+    for (const [a, b] of [[2, 1], [1, 0], ...bypass.slice(1).map((n, i) => [bypass[i], n])]) {
+      graph[a].push(b); if (!directed) graph[b].push(a)
+    }
+    const agents = [{ node: 2, goal: 0 }, { node: 1, goal: 1 }], original = structuredClone(graph)
+    const trace = [2]
+    for (let t = 0; t < 11; t++) {
+      const before = structuredClone(agents), r = rollingWindow(graph, agents, 8, 1, 100000, t)
+      assert.deepEqual(r, rollingWindow(graph, before, 8, 1, 100000, t))
+      assert.deepEqual(agents, before)
+      assert.deepEqual(r.paths[1], [1, 1])
+      assert.ok(graph[agents[0].node].includes(r.paths[0][1]))
+      assert.notEqual(r.paths[0][1], 1)
+      assert.ok(r.operations <= agents.length * 100000)
+      agents[0].node = r.paths[0][1]; trace.push(agents[0].node)
+    }
+    assert.deepEqual(trace, bypass)
+    assert.deepEqual(graph, original)
+  }
+})
+
+test('RHCR : détour impossible ou budget épuisé laisse une attente sûre sans déplacer le terminé', () => {
+  const agents = [{ node: 0, goal: 2 }, { node: 1, goal: 1 }]
+  assert.deepEqual(rollingWindow([[1], [0, 2], [1]], agents, 8, 1, 100000).paths, [[0, 0], [1, 1]])
+  const graph: Graph = Array.from({ length: 120 }, () => [])
+  graph[0] = [1]; graph[1] = [0, 2]; graph[2] = [1]
+  const r = rollingWindow(graph, agents, 32, 1, 100)
+  assert.deepEqual(r.paths, [[0, 0], [1, 1]])
+  assert.ok(r.exhausted > 0); assert.ok(r.operations <= agents.length * 100)
+  assert.deepEqual(r, rollingWindow(graph, agents, 32, 1, 100))
+  const unrelated: Graph = Array.from({ length: 120 }, () => [])
+  unrelated[0] = [2]; unrelated[2] = [0]
+  assert.deepEqual(rollingWindow(unrelated, agents, 8, 1, 100).paths, [[0, 2], [1, 1]])
+  const corridor: Graph = Array.from({ length: 122 }, (_, n) => n < 120 ? [n + 1] : [])
+  const far = rollingWindow(corridor, [{ node: 0, goal: 120 }, { node: 121, goal: 121 }], 8, 1, 100)
+  assert.equal(far.paths[0][1], 1, 'un long trajet n’épuise pas le budget en précontrôle')
+  corridor[121] = [120]
+  const incoming = rollingWindow(corridor, [{ node: 0, goal: 120 }, { node: 121, goal: 121 }], 8, 1, 100)
+  assert.equal(incoming.paths[0][1], 1, 'une branche entrante sans rapport conserve un budget pour avancer')
+  assert.ok(incoming.operations <= 200)
+  const prefixGraph: Graph = Array.from({ length: 120 }, (_, n) => n >= 4 && n < 119 ? [n + 1] : [])
+  prefixGraph[0] = [1]; prefixGraph[1] = [2, 4]; prefixGraph[2] = [3]; prefixGraph[119] = [3]
+  const prefix = rollingWindow(prefixGraph, [{ node: 0, goal: 3 }, { node: 2, goal: 2 }], 8, 1, 100)
+  assert.equal(prefix.paths[0][1], 1, 'conserver le préfixe sûr si le guide ne termine pas')
+  assert.ok(prefix.operations <= 200)
+  // Un but partagé occupé reste une attente : aucun déplacement de son occupant.
+  assert.deepEqual(rollingWindow([[1], [0]], [{ node: 0, goal: 1 }, { node: 1, goal: 1 }], 8, 1, 100000).paths, [[0, 0], [1, 1]])
+})
+
+test('RHCR entrepôt : détour guidé autour d’un robot arrêté, trajet engagé conservé', () => {
+    const s = createSim(1, 2, regularLayout(16, 16, 2, 3, 2, 2), control)
+    s.floor.fill('blocked'); s.occupied.fill(-1); s.reserved.fill(-1)
+    const cells = [0, 1, 2, 3, 4, 5, 6, 16, 22, 32, 33, 34, 35, 36, 37, 38]
+    for (const n of cells) s.floor[n] = 'lane'
+    const [a, b] = s.robots
+    Object.assign(a, { x: 0, z: 0, home: 2, goal: 2, legFrom: 0 })
+    Object.assign(b, { x: 1, z: 0, home: 1, goal: 1, returns: 4 })
+    s.occupied[0] = a.id; s.occupied[1] = b.id
+    const moving = structuredClone(s)
+    const beforeB = structuredClone(b)
+    assert.equal(route(s, a, 2, 'home'), true)
+    assert.equal(a.pathLength, 1); assert.equal(a.path[0], 16)
+    assert.equal(s.reserved[16], a.id); assert.deepEqual(b, beforeB)
+    assert.ok(s.controlStats.operations <= s.controlStats.searches * s.control.budget)
+    const bounded = structuredClone(s)
+    bounded.control.budget = 100
+    bounded.robots[0].pathLength = 0; bounded.reserved.fill(-1)
+    const operations = bounded.controlStats.operations
+    assert.equal(route(bounded, bounded.robots[0], 2, 'home'), false)
+    assert.equal(bounded.controlStats.operations - operations, 100)
+    assert.ok(bounded.reserved.every((id) => id === -1))
+    moving.floor[17] = 'lane'
+    moving.robots[1].path[0] = 17; moving.robots[1].pathLength = 1
+    moving.reserved[17] = b.id
+    assert.equal(route(moving, moving.robots[0], 2, 'home'), true)
+    assert.equal(moving.robots[0].path[0], 0, 'attendre la libération prévue plutôt que contourner le trajet engagé')
+    const copy = structuredClone(s)
+    for (let t = 0; t < 200 && nodeOf(s, a) !== 2; t++) {
+      step(s); step(copy); safety(s)
+      assert.deepEqual(s, copy)
+      assert.equal(nodeOf(s, b), 1)
+    }
+    assert.equal(nodeOf(s, a), 2)
+    assert.equal(a.legMoved, 0, 'le trajet est clôturé à l’arrivée')
+})
+
+test('RHCR ascenseurs : détour pondéré, transitions verticales entières et bloqueur immobile', () => {
+  const layout = { ...withProfile(regularLayout(16, 16, 2, 3, 2, 2), 'lifts'),
+    lifts: [{ x: 0, z: 0 }, { x: 2, z: 0 }], liftSteps: 20 }
+  const s = createSim(1, 2, layout, control), cells = s.width * s.depth
+  s.floor.fill('blocked'); s.occupied.fill(-1); s.reserved.fill(-1)
+  for (const n of [0, 2, cells, cells + 2]) s.floor[n] = 'lift'
+  for (const n of [1, cells + 1]) s.floor[n] = 'lane'
+  const [a, b] = s.robots
+  Object.assign(a, { x: 0, z: 0, home: 2, goal: 2, legFrom: 0 })
+  Object.assign(b, { x: 1, z: 0, home: 1, goal: 1, returns: 4 })
+  s.occupied[0] = a.id; s.occupied[1] = b.id
+  assert.equal(route(s, a, 2, 'home'), true)
+  assert.equal(a.pathLength, 1); assert.equal(a.path[0], cells)
+  const copy = structuredClone(s)
+  for (let t = 1; t <= 200 && nodeOf(s, a) !== 2; t++) {
+    step(s); step(copy); safety(s); assert.deepEqual(s, copy)
+    assert.equal(nodeOf(s, b), 1)
+    if (t < 20) { assert.equal(nodeOf(s, a), 0); assert.equal(s.lifts[0].owner, a.id) }
+    if (t === 20) assert.equal(nodeOf(s, a), cells)
+  }
+  assert.equal(nodeOf(s, a), 2)
+  assert.equal(s.lifts[0].owner, -1)
+  assert.equal(s.lifts[1].owner, a.id, 'le robot arrivé occupe encore la gaine de destination')
+})
+
 test('RHCR warehouse: tail discarded, goal retained, exhausted budget safe', () => {
   const s = createSim(3, 1, regularLayout(16, 16, 2, 3, 2, 2), control), r = s.robots[0]
   const goal = s.columns[0].cell

@@ -155,3 +155,14 @@ pas le solveur.
   Validation scientifique encore ouverte : archives officielles téléchargées avec
   toutes les paires départ = arrivée ; scénarios mobiles dérivés explicitement,
   progression incomplète en flotte dense. Résultats et limites : `docs/VALIDATION.md`.
+  Lot de détour (17 octobre 2026) : contournement d'un robot arrêté à son but,
+  sans le déplacer, dans le benchmark et le pilotage RHCR de l'entrepôt ; guide
+  spatial borné et préfixe sûr conservé. Régression de 11 pas, graphes dirigés,
+  budgets, trajets engagés et ascenseurs vérifiés ; quatre tests nouveaux,
+  `npm run verify` complet réussi (120 tests, build, navigateur, Edge/Firefox,
+  zéro erreur console), captures ordinateur/mobile inspectées. Benchmark :
+  1 856 retours contre 1 841, 11 cas en hausse / 36 identiques / 7 en baisse,
+  aucune flotte entièrement revenue à 160 pas, aucun conflit détecté ni budget
+  épuisé. Durées de ce benchmark suspendu exclues des conclusions matérielles.
+  Étape ouverte : dégagement coopératif et ordre des retours restent à résoudre ;
+  preuves et limites dans VALIDATION et docs/bmad/comparaison-detours-mapf.json.

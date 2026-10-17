@@ -123,6 +123,18 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
 
 ## Vérifier
 
+Correctif suivant (15 octobre) : `rollingWindow` guide les détours autour des robots
+déjà à leur but par un guide spatial dirigé, dans le budget de recherche ; le guide
+réutilise `windowSearch`, avec une visite par sommet et seul le but comme terminal.
+Il ne garantit pas le détour minimal et ne remplace pas les réservations temporelles.
+Le guide est essayé seulement après la recherche initiale, si son dernier sommet
+ne dispose plus de voisin plus proche hors de ces obstacles ; il utilise au plus
+la moitié du budget restant et le préfixe sûr initial reste disponible en repli.
+`control.ts/windowPath` exclut de même les robots au but
+sans trajet engagé de sa distance pondérée RHCR. Les réservations restent
+la source de sécurité ; les trajets engagés et durées verticales sont conservés.
+Ce mécanisme ne résout pas les dépendances entre retours futurs.
+
 `npm test` (Node, `sim/` et préférences) → `npm run build` → `npm run check`
 (Playwright : parcours, erreurs console, cadence, captures dans `web/check/`) ;
 `npm run verify` enchaîne tout. Règles détaillées : `docs/VERIFICATION.md`.

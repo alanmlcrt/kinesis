@@ -126,6 +126,24 @@ précision.
 
 ## Validation
 
+- Correctif de détour (étape 9) : les robots arrêtés à leur but restent réservés
+  immobiles pendant la fenêtre ; l'heuristique peut les contourner. Le guide spatial
+  MAPF réutilise la recherche existante avec une visite par sommet ; il fournit un
+  chemin dirigé valide, sans garantie de détour minimal. Ses explorations consomment
+  le même budget d'opérations que la recherche temporelle. La recherche initiale
+  reste prioritaire ; le guide n'est essayé que si son dernier sommet n'a plus de
+  voisin de distance libre décroissante hors des robots arrêtés. Sa préparation
+  est plafonnée à la moitié du budget restant ; si elle ne termine pas ou si la
+  nouvelle recherche échoue, le préfixe sûr initial est conservé.
+  Si le budget total est épuisé :
+  préfixe sûr déjà trouvé ou attente, aucun déplacement d'un robot terminé.
+  Dans l'entrepôt, la recherche
+  pondérée existante compte aussi ses voisins examinés et conserve les durées
+  verticales. Ce correctif ne garantit ni cession coopérative ni progrès global.
+  Comparaisons avant/après : mêmes tâches, cartes, graines, horizon, durée et budget ;
+  comptes déterministes par cas, temps bruts sans conclusion matérielle causale.
+
+
 - Étape 9 : audit des 15 graphes MAPF 3D et 150 CSV livrés ; les paires actuellement
   téléchargées ont départ = arrivée. Les essais mobiles utilisent une permutation
   circulaire explicite des départs officiels : scénarios dérivés, pas reproduction

@@ -1,5 +1,71 @@
 # RHCR et passage à l’échelle — étape 9
 
+## Correctif de détour — lot du 17 octobre 2026
+
+Le pilote sait désormais contourner un robot arrêté à son but, même si le détour
+ne rejoint aucun sommet plus proche dans l'horizon initial. Régression déterministe
+sur le graphe du diagnostic : actif en 2 vers 0, robot immobile en 1 ; arrivée en 11 pas
+avec horizon 8, sans déplacer le robot garé. Cas dirigé également vérifié.
+
+Sur MAPF, le plan initial est conservé. Si son dernier sommet n'a plus de voisin
+de distance libre décroissante hors des robots au but, un guide spatial réutilise
+`windowSearch` avec une visite par sommet. Il fournit un chemin dirigé valide,
+sans garantie de détour minimal. Sa préparation prend au plus la moitié du budget
+restant ; la recherche temporelle conserve toutes ses réservations et reprend le
+préfixe sûr initial si la tentative échoue. Dans l'entrepôt, la distance pondérée
+existante exclut les robots au but sans trajet engagé ; un trajet engagé reste
+traversable après sa libération prévue, transitions verticales indivisibles.
+
+Comparaison avec `b42f62ae9571c47ad9b5632fc6d2cdb7df459dbf`, mêmes tâches et paramètres
+CAP-2, contrôlés automatiquement :
+
+| Lot de 54 sondes / 7 560 occurrences | Avant | Après |
+|---|---:|---:|
+| Buts intermédiaires visités | 3 090 | 3 099 |
+| Retours terminés | 1 841 | 1 856 |
+| Flottes entièrement terminées à 160 pas | 0 | 0 |
+| Épuisements du budget de recherche | 0 | 0 |
+
+Retours par cas : 11 cas en hausse, 36 identiques, 7 en baisse. Les changements de
+trajectoires peuvent modifier les blocages ultérieurs ; le correctif ne garantit
+pas une amélioration de chaque scénario. Ces totaux mélangent des cas différents
+et ne sont ni un débit ni un résultat statistique. Aucun conflit détecté par le
+contrôle indépendant du benchmark. Les 15 trajets unitaires sur les cartes
+officielles conservent leur contrôle contre la borne BFS ; les 18 anciennes sondes
+mobiles sont aussi exécutées, sans exiger des arrivées identiques après changement
+du planificateur.
+
+Preuves : `web/check/mapf3d/results.json`,
+[`comparaison-detours-mapf.json`](bmad/comparaison-detours-mapf.json),
+recalcul par `rtk proxy node docs/bmad/comparer-detours-mapf.mjs` depuis la racine.
+Les empreintes du code, des rapports et la stricte identité des tâches sont
+contrôlées. Le rapport exécuté porte HEAD b42f62a et les hashes du travail local
+modifié ; ses temps bruts incluent des suspensions de session du 15 au 17 octobre
+(dont une attente d'outil d'environ 117 562 s). **Durées exclues de toute conclusion
+de performance matérielle** ; aucune comparaison avant/après sur ces temps.
+Plusieurs essais intermédiaires ont été interrompus pendant la correction et
+leurs chiffres ne sont pas retenus.
+
+Quatre nouvelles régressions couvrent détour, graphes dirigés, but partagé occupé,
+absence de détour, budgets insuffisants, conservation d'un préfixe sûr, long
+corridor et branches sans rapport, parcours complet au sol et par ascenseurs,
+déterminisme, ressources et source libérée par un trajet engagé. Le témoin complet
+de deux allers-retours reste hors garantie : cession coopérative et ordre des
+retours pouvant couper les missions futures restent à résoudre. **Étape 9 ouverte,
+solveur non validé**, corpus officiel mobile toujours absent.
+
+Vérification finale : quatre tests ciblés réussis, puis `npm run verify` complet,
+**120/120 tests**, build et contrôle navigateur, zéro erreur console ; Edge
+155.0.4283.45 et Firefox 157.0. Captures courantes `scene-100.png`, `mobile.png`,
+`rhcr-live.png` et `rhcr-live-mobile.png` inspectées. Invariants, reprise JSON,
+campagnes Worker–Node, trois profils et ressources GPU couverts par la suite.
+Iris Xe/ANGLE D3D11, 1280 × 800, graine 1, vitesse 1× : RHCR 20/100/300 robots à
+60,0 images/s sur 2 s, un seul run par flotte. Démonstration générale sur 5 s :
+60,0/60,0/38,8 ; stress maximum 27,8, p95/max 50,0/50,1 ms ; stress équilibré
+220 robots à 11,2 images/s. Les grands plans restent coûteux. Banc : 18 réplications
+conformes à Node, p95 interface 16,8 ms. Aucune attribution causale de performance
+matérielle au correctif et aucune validation scientifique déduite de ces cadences.
+
 ## Lot CAP-2 : conventions des tâches aller-retour
 
 Les tâches départ–but–départ et les buts intermédiaires partagés sont décrits dans

@@ -81,12 +81,16 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
   const from = nodeOf(s, r), distances = new Int32Array(cells).fill(-1), open = [goal]
   distances[goal] = 0
   if (s.control.method === 'rhcr') {
+    // Un robot arrêté à son but est déjà réservé immobile sur toute la fenêtre.
+    // Le contourner dans l'heuristique évite de viser sans fin le raccourci occupé.
+    const blocked = new Set(s.robots.filter((other) => other.id !== r.id && onGround(s, other) && other.pathIndex >= other.pathLength && nodeOf(s, other) === other.goal).map((other) => nodeOf(s, other)))
+    if (blocked.has(goal)) return null
     const buckets: number[][] = [[goal]]
     for (let cost = 0; cost < buckets.length; cost++) for (const c of buckets[cost] ?? []) {
       if (distances[c] !== cost) continue
       for (const n of neighbors(s, c)) {
         if (!spend()) return null
-        if (n < 0 || n !== from && !transit(s, n)) continue
+        if (n < 0 || blocked.has(n) || n !== from && !transit(s, n)) continue
         const next = cost + moveSteps(s, c, n) / STEPS_PER_CELL
         if (distances[n] !== -1 && distances[n] <= next) continue
         distances[n] = next; (buckets[next] ??= []).push(n)
