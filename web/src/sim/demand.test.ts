@@ -65,6 +65,7 @@ test('demande : bornes refusées, ancien plan et sauvegarde', () => {
     assert.throws(() => validateLayout({ ...plan, demand: { ...DEFAULT_DEMAND, references: n + 1 } }), RangeError, `${plan.profile} : ${n} bacs`)
   }
   validateLayout({ ...small, demand: { ...DEFAULT_DEMAND, references: 12 } })
+  validateLayout({ ...small, demand: { ...DEFAULT_DEMAND, references: 12, profile: 'uniform', hot: 75, share: 70 } }) // X et Y ignorés hors profil concentré
   validateLayout({ ...PRESETS.large, demand: { profile: 'uniform', references: 500, hot: 1, share: 99, queue: 1000 } })
 
   assert.equal('demand' in parseLayout(DEFAULT_LAYOUT), false, 'ancien plan : pas de champ créé')

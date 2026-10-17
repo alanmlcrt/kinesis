@@ -1,9 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { editLayout, layoutMetrics, rackBounds, regularLayout, resizeLayout, TEMPLATES, templateLayout, validateLayout, profileLabel, withProfile, type Architecture, type Layout } from './sim/layout.ts'
+import { binCount, editLayout, layoutMetrics, rackBounds, regularLayout, resizeLayout, TEMPLATES, templateLayout, validateLayout, profileLabel, withProfile, type Architecture, type Layout } from './sim/layout.ts'
 import { loadPlans, savePlans } from './preferences.ts'
 import type { Control } from './sim/control.ts'
-import { ARTICLES } from './sim/articles.ts'
-import { ARTICLE_COLORS } from './colors.ts'
+import { DEFAULT_CAP, DEFAULT_DEMAND, type DemandSettings } from './sim/demand.ts'
+import { POPULARITY, referenceColor } from './colors.ts'
 
 type Tool = 'rack' | 'station' | 'lift' | 'erase'
 type Cell = { x: number; z: number }
@@ -19,8 +19,8 @@ const ARCHITECTURES: [Architecture, string][] = [['skypod', 'Skypod 2025+'], ['c
 const STORAGE = [
   { value: 'random', name: 'Aléatoire', description: 'Références mélangées, sans zone dédiée.', cells: '1324241331422431' },
   { value: 'near-station', name: 'Près des stations', description: 'À stock partiel, les places proches des stations sont remplies en premier.', cells: '........12341234' },
-  { value: 'by-article', name: 'Par référence', description: 'Les bacs du même article sont regroupés.', cells: '1234123412341234' },
-  { value: 'abc', name: 'Par popularité', description: 'A, le plus vendu, près des sorties ; puis B, C et D aux accès plus éloignés.', cells: '4444333322221111' },
+  { value: 'by-article', name: 'Par référence', description: 'Les bacs de la même référence sont regroupés.', cells: '1234123412341234' },
+  { value: 'abc', name: 'Par popularité', description: 'Référence 1, la plus demandée, près des sorties ; les suivantes aux accès plus éloignés.', cells: '4444333322221111' },
 ] as const
 // Ce qu'il faut savoir d'une technologie pour la configurer ; hypothèses détaillées dans docs/SKYPOD.md et docs/PROFILES.md.
 const HOW: Record<Architecture, string> = {
@@ -29,6 +29,8 @@ const HOW: Record<Architecture, string> = {
   lifts: 'Robots par étage ; des gaines d’ascenseur relient les étages, une gaine pour un robot à la fois. Placer 1 à 8 gaines.',
   autostore: 'Piles de bacs en grille ; les robots roulent au sommet, creusent la pile et restituent les bacs. Ports en bordure.',
 }
+// Nouveau plan (modèle, génération) : la demande suit, au plus une référence par bac.
+const fitDemand = (d: DemandSettings, plan: Layout): DemandSettings => ({ ...d, references: Math.min(d.references, binCount(plan)) })
 const architecture = (l: Layout): Architecture => l.profile === 'lifts' || l.profile === 'autostore' ? l.profile : l.generation === 'classic' ? 'classic' : 'skypod'
 
 function Stepper({ id, label, value, min, max, step = 1, onChange }: { id: string; label: string; value: string; min: number; max: number; step?: number; onChange: (v: string) => void }) {
@@ -211,14 +213,15 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   }), [arch, draft.width, draft.depth, fields.levels, fields.stations])
   const useTemplate = (plan: Layout) => {
     try {
-      const next = { ...plan, flow: 'through' as const, fill: Number(fields.fill), storage, ...(plan.profile === 'lifts' ? { liftSteps: Number(liftSteps) } : {}) }
+      const next = { ...plan, flow: 'through' as const, fill: Number(fields.fill), storage, ...(plan.profile === 'lifts' ? { liftSteps: Number(liftSteps) } : {}), ...(draft.demand ? { demand: fitDemand(draft.demand, { ...plan, fill: Number(fields.fill) }) } : {}) }
       validateLayout(next); commit(next); setTool('rack'); setCursor({ x: 2, z: 2 })
       setFields((f) => ({ ...f, stations: String(plan.stations.length) }))
     } catch (e) { fail(e) }
   }
   const build = () => {
     try {
-      commit(withProfile(regularLayout(draft.width, draft.depth, Number(fields.rows), Number(fields.bays), Number(fields.levels), Number(fields.stations), Number(fields.fill), storage, draft.generation), draft.profile ?? 'skypod', undefined, Number(liftSteps)))
+      const plan = withProfile(regularLayout(draft.width, draft.depth, Number(fields.rows), Number(fields.bays), Number(fields.levels), Number(fields.stations), Number(fields.fill), storage, draft.generation), draft.profile ?? 'skypod', undefined, Number(liftSteps))
+      commit(draft.demand ? { ...plan, demand: fitDemand(draft.demand, plan) } : plan)
       setCursor({ x: 2, z: 2 })
     } catch (e) { fail(e) }
   }
@@ -239,6 +242,11 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   const autostore = draft.profile === 'autostore', classic = draft.generation === 'classic'
   const pilot: Method = classic ? 'whole' : method
   const view = frame ?? { w: draft.width, d: draft.depth }
+  // Demande : écrite dans le brouillon au premier réglage (annulable) ; carte jamais touchée, plan sans champ demand.
+  const bins = binCount({ ...draft, levels: Number(fields.levels) || 1, fill: Number(fields.fill) || 1 }), maxReferences = Math.min(500, bins)
+  const demand: DemandSettings = draft.demand ?? { ...DEFAULT_DEMAND, references: Math.min(DEFAULT_DEMAND.references, bins) }
+  const capRows = Math.max(0, Math.min(500, Math.floor(demand.references) || 0))
+  const editDemand = (patch: Partial<DemandSettings>) => commit({ ...current.current, demand: { ...demand, ...patch } })
   const fleetLimit = Math.min(300, metrics?.fleet ?? 300)
   const sliderMax = Math.max(1, fleetLimit)
   useLayoutEffect(() => { setRobots((value) => String(Math.min(sliderMax, Math.max(1, Number(value) || 1)))) }, [sliderMax])
@@ -347,8 +355,8 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
             <span className="storage-sketch" aria-hidden="true">
               <span className="storage-grid">{[...option.cells].map((ref, i) => {
                 const article = Number(ref) - 1
-                return <span className={`storage-cell${ref === '.' ? ' empty' : ''}`} key={i} style={ref === '.' ? undefined : { backgroundColor: ARTICLE_COLORS[article] }}>
-                  {ref !== '.' && <span className="storage-letter">{'ABCD'[article]}</span>}
+                return <span className={`storage-cell${ref === '.' ? ' empty' : ''}`} key={i} style={ref === '.' ? undefined : { backgroundColor: referenceColor(article, 4) }}>
+                  {ref !== '.' && <span className="storage-letter">{ref}</span>}
                 </span>
               })}</span>
               <span className="storage-station">↓ {option.value === 'near-station' ? 'stations' : 'sortie'}</span>
@@ -356,16 +364,43 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
             <span className="meta" id={`storage-${option.value}-help`}>{option.description}</span>
           </label>)}
         </fieldset>
-        <div className="storage-legend" id="storage-key">{ARTICLES.map((article, i) => <span key={article.id}>
-          <span className="article-swatch" style={{ backgroundColor: ARTICLE_COLORS[i] }}><span className="storage-letter">{'ABCD'[i]}</span></span>
-          {article.name}
-        </span>)}</div>
-        <p className="meta">A = le plus vendu → B → C → D = le moins vendu. Ordre supposé pour cet exemple. Case vide : place libre.</p>
+        <div className="storage-legend" id="storage-key">
+          <div className="scale"><span>Réf. 1</span><span className="ramp" style={{ background: `linear-gradient(90deg, ${POPULARITY.join(', ')})` }} /><span>Réf. {capRows || '—'}</span></div>
+          <p className="meta">{demand.profile === 'uniform' ? 'Profil uniforme : toutes les références sont également demandées ; la couleur suit seulement le numéro de référence.' : 'Couleur = rang de popularité : référence 1 = la plus demandée (foncé), jusqu’à la dernière, la moins demandée (clair).'} Forme du contenu = référence modulo 4. Schémas sur 4 références ; case vide : place libre.</p>
+        </div>
         <details className="storage-help">
           <summary>Comment sont rangées les nouvelles caisses ?</summary>
           <p className="meta">Le choix organise le stock au lancement. En flux entrée → stock → sortie, une caisse entrante reprend la référence et l’emplacement d’une caisse sortie : les robots conservent ainsi le rangement, sans déplacer les autres bacs.</p>
-          <p className="meta">AutoStore : insertion au sommet de la pile. Le rangement par popularité privilégie A, puis B, C et D selon l’accès aux sorties, hauteur ou profondeur incluses. Cet ordre est une hypothèse : aucune donnée de vente réelle n’est utilisée.</p>
+          <p className="meta">AutoStore : insertion au sommet de la pile. Le rangement par popularité place la référence 1 aux meilleurs accès, puis les suivantes, hauteur ou profondeur incluses. L’ordre de popularité vient du profil de la carte Demande, hypothèse illustrative : aucune donnée de vente réelle n’est utilisée.</p>
         </details>
+      </div>
+      <div className="card demand-card">
+        <h2>Demande <span className="meta">commandes monolignes, file toujours pleine</span></h2>
+        <Pills name="demand-profile" legend="Profil de commandes" value={demand.profile} options={[['uniform', 'Uniforme'], ['concentrated', 'Concentré']]} onChange={(profile) => editDemand({ profile })} />
+        {demand.profile === 'concentrated' && <>
+          <div className="field-grid">
+            <Stepper id="demand-hot" label="X % des références" value={String(demand.hot)} min={1} max={98} onChange={(v) => editDemand({ hot: Number(v) })} />
+            <Stepper id="demand-share" label="Y % de la demande" value={String(demand.share)} min={2} max={99} onChange={(v) => editDemand({ share: Number(v) })} />
+          </div>
+          <p className="meta">Hypothèse illustrative : {demand.hot} % des références font {demand.share} % des lignes, sans données de vente réelles.</p>
+        </>}
+        <div className="field-grid">
+          <Stepper id="demand-references" label="Références" value={String(demand.references)} min={1} max={maxReferences} onChange={(v) => editDemand({ references: Number(v) })} />
+          <Stepper id="demand-queue" label="File (lignes)" value={String(demand.queue)} min={1} max={1000} step={10} onChange={(v) => editDemand({ queue: Number(v) })} />
+        </div>
+        <p className="meta">1 à {maxReferences} références (au plus une par bac, {bins} bac{bins > 1 ? 's' : ''} au lancement) ; file de 1 à 1 000 lignes. File toujours pleine : on mesure une capacité, pas un taux de service.</p>
+        <Pills name="demand-grouping" legend="Regroupement" value={demand.grouping ?? 'line'} options={[['line', 'Une ligne par visite'], ['batch', 'Batch par référence']]} onChange={(grouping) => editDemand({ grouping })} />
+        {demand.grouping === 'batch' && <>
+          <p className="meta" id="demand-caps-help">Un bac présenté sert les lignes en attente de sa référence, jusqu’à son plafond (1 à 1 000 lignes, {DEFAULT_CAP} par défaut).</p>
+          <div className="demand-caps" role="region" aria-label="Plafonds par référence" aria-describedby="demand-caps-help" tabIndex={0}>
+            <table><thead><tr><th scope="col">Référence</th><th scope="col">Plafond (lignes / visite)</th></tr></thead>
+              <tbody>{Array.from({ length: capRows }, (_, i) => <tr key={i}>
+                <th scope="row"><label htmlFor={`demand-cap-${i}`}><span className="article-swatch" aria-hidden="true" style={{ backgroundColor: referenceColor(i, capRows) }} />Réf. {i + 1}<span className="sr-only"> · plafond</span></label></th>
+                <td><input id={`demand-cap-${i}`} name={`demand-cap-${i}`} type="number" inputMode="numeric" autoComplete="off" min={1} max={1000} value={String(demand.caps?.[i] ?? DEFAULT_CAP)}
+                  onChange={(e) => editDemand({ caps: Array.from({ length: capRows }, (_, j) => j === i ? Number(e.target.value) : demand.caps?.[j] ?? DEFAULT_CAP) })} /></td>
+              </tr>)}</tbody></table>
+          </div>
+        </>}
       </div>
       <div className="card fleet-card">
         <h2 className="fleet-heading">Flotte <output id="fleet-value" htmlFor="edit-robots-slider">{robots} robot{Number(robots) > 1 ? 's' : ''}</output></h2>

@@ -15,6 +15,7 @@ import { checkLab } from './lab.mjs'
 import { checkBrush } from './brush.mjs'
 import { checkStations } from './stations.mjs'
 import { checkArticles } from './articles.mjs'
+import { checkDemand } from './demand.mjs'
 import { checkFlow } from './flow.mjs'
 import { expected, resetPlan, usePlan, setFleet } from './plans.mjs'
 
@@ -47,6 +48,8 @@ try {
   browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-gpu'] })
   const articles = await checkArticles({ browser, PAGE })
   console.log(`Articles et transferts vérifiés : ${JSON.stringify(articles)}`)
+  const demand = await checkDemand({ browser, PAGE })
+  console.log(`Demande vérifiée (un seul run, chauffe incluse) : ${JSON.stringify(demand.engine)}`)
   const stations = await checkStations({ browser, PAGE })
   console.log(`Stations 3D vérifiées : ${JSON.stringify(stations)}`)
   const flow = await checkFlow({ browser, PAGE })
@@ -75,10 +78,11 @@ try {
       }
       checkInstances(robotMeshes, sim.robots.length); checkInstances(binMeshes, sim.bins.length)
       if (binMeshes.length !== 3 || articleMeshes.length !== 4) throw new Error('Contenu des bacs absent')
-      const tub = articleMeshes[0].material.color.clone()
+      const tub = articleMeshes[0].material.color.clone(), content = tub.clone()
       for (const b of sim.bins) {
         binMeshes[1].getColorAt(b.id, tub)
-        const content = articleMeshes[b.article % articleMeshes.length].material.color
+        const type = b.article % articleMeshes.length
+        articleMeshes[type].getColorAt(articleBins[type].indexOf(b.id), content)
         if (Math.abs(tub.r - content.r) + Math.abs(tub.g - content.g) + Math.abs(tub.b - content.b) > 1e-5) throw new Error('Couleur du bac différente de son contenu')
       }
       for (const [article, mesh] of articleMeshes.entries()) {
@@ -610,10 +614,10 @@ try {
   await writeFile(fileURLToPath(new URL('./results.json', import.meta.url)), JSON.stringify({
     date: new Date().toISOString(), renderer, viewport: { width: 1280, height: 800 }, seed: 1,
     speed: 1, seconds: SECONDS, status: 'un seul run par flotte, solveur non validé',
-    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, stations, articles, flow, bench, profiles, rhcr, scenario: { transfer, completed }, congestion: { ...congestion, text: undefined }, errors,
+    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, stations, articles, demand, flow, bench, profiles, rhcr, scenario: { transfer, completed }, congestion: { ...congestion, text: undefined }, errors,
   }, null, 2))
   console.log(`erreurs console : ${errors.length}`)
-  console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, bench*.png, mobile.png; résultats : web/check/results.json')
+  console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, bench*.png, demand-{desktop,mobile}.png, mobile.png; résultats : web/check/results.json')
 } finally {
   await browser?.close()
   if (server.exitCode === null) await new Promise((resolve) => {

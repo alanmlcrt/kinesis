@@ -3,7 +3,6 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GEOMETRY } from '../sim/geometry.ts'
 import { ARTICLES } from '../sim/articles.ts'
-import { ARTICLE_COLORS } from '../colors.ts'
 import type { FlowPort } from '../sim/flow.ts'
 
 // Assets locaux : aucune requête réseau, et une géométrie partagée par matériau.
@@ -11,7 +10,7 @@ export const PALETTE = {
   shell: '#e2e5e7', rubber: '#20262c', steel: '#a8b3be', rack: '#65717c',
   bin: '#7395a7', rim: '#a0bac7', accent: '#235f8c', floor: '#d5dde2',
   background: '#f1f4f6', sky: '#f6f8fa', ground: '#7d8b97', cell: '#aebbc5', section: '#8597a5',
-  contents: ARTICLE_COLORS,
+  carton: '#caa366', contents: '#ffffff',
 }
 
 function box(w: number, h: number, d: number, x = 0, y = 0, z = 0, radius = 0) {
@@ -111,7 +110,8 @@ export const articleParts = ARTICLES.map((article, i) => {
     else if (article.shape === 'pack') items.push(box(.23, .35, .24, x, -.0125, z, .025))
     else items.push(box(.22, .38, .24, x, .0025, z, .012))
   }
-  return part(merge(items), PALETTE.contents[i], .75)
+  // Blanc : la couleur de la référence (rang de popularité) est posée par instance.
+  return part(merge(items), PALETTE.contents, .75)
 })
 
 export const transferLiftParts = [part(box(.64, .025, .66), PALETTE.steel, .35, .65),
@@ -168,7 +168,7 @@ export const receivingParts = (() => {
     box(.33, .21, .30, .205, 1.7625, -.12, .015)]
   const sign = new PlaneGeometry(.76, .19).toNonIndexed().translate(0, 1.55, .472)
   return [part(merge(frame), PALETTE.rack, .45, .65), part(merge(rollers), PALETTE.steel, .32, .75),
-    part(merge(feed), PALETTE.contents[0], .8), { geometry: sign, material: identification('ENTRÉE', false) }]
+    part(merge(feed), PALETTE.carton, .8), { geometry: sign, material: identification('ENTRÉE', false) }]
 })()
 
 export const dispatchParts = (() => {
@@ -189,7 +189,7 @@ export const dispatchParts = (() => {
   const screen = box(.06, .20, .009, .425, 1.31, -.239)
   const sign = new PlaneGeometry(.76, .19).toNonIndexed().translate(0, 1.77, -.238)
   return [part(merge(frame), PALETTE.rack, .45, .65), part(merge(worktop), PALETTE.shell, .55),
-    part(merge(carton).scale(.2, 1, 1).translate(.44, 0, 0), PALETTE.contents[0], .8), part(screen, PALETTE.accent, .4),
+    part(merge(carton).scale(.2, 1, 1).translate(.44, 0, 0), PALETTE.carton, .8), part(screen, PALETTE.accent, .4),
     { geometry: sign, material: identification('SORTIE', false) }]
 })()
 

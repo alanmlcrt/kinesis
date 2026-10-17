@@ -28,7 +28,7 @@ export async function checkLab({ browser, PAGE }) {
     for (const label of ['Temps perdu / trajet libre', 'Cycle moyen terminé', 'Bacs servis']) await page.getByLabel(label, { exact: true }).check()
     await page.waitForTimeout(500)
     assert.equal(await page.evaluate(() => window.kinesis.sim.tick), paused)
-    assert.equal(await page.locator('.live-chart').count(), 4)
+    assert.equal(await page.locator('.live-chart').count(), 5)
     assert.equal(await page.locator('[data-metric=cycle]').textContent(), '— s')
     await page.locator('.instrument-picker summary').click()
     await page.locator('.robot-inspector summary').click()
@@ -90,7 +90,7 @@ export async function checkLab({ browser, PAGE }) {
     }))
     await page.getByRole('button', { name: 'Pause', exact: true }).click()
     await page.locator('.instrument-picker summary').click()
-    for (const label of ['Débit cumulé', 'Temps perdu / trajet libre', 'Cycle moyen terminé', 'Bacs servis']) await page.getByLabel(label, { exact: true }).uncheck()
+    for (const label of ['Lignes/h', 'Débit cumulé', 'Temps perdu / trajet libre', 'Cycle moyen terminé', 'Bacs servis']) await page.getByLabel(label, { exact: true }).uncheck()
     assert.equal(await page.locator('.live-chart').count(), 0)
     await page.getByText('Activez un instrument pour suivre son évolution.').waitFor()
     await page.getByRole('tab', { name: '01 · Concevoir' }).click()
@@ -133,7 +133,7 @@ export async function checkLab({ browser, PAGE }) {
     await page.waitForTimeout(300)
     assert.equal(await page.evaluate(() => window.kinesis.sim.tick), before, 'Analyser a fait avancer le moteur')
     assert.deepEqual(errors, [])
-    console.log('Laboratoire : atelier en pause, lancement, clic 3D, fiche robot, quatre courbes conformes au moteur, navigation clavier, redémarrage et mobile vérifiés')
+    console.log('Laboratoire : atelier en pause, lancement, clic 3D, fiche robot, cinq courbes conformes au moteur, navigation clavier, redémarrage et mobile vérifiés')
     console.log(`Courbes actives, 20 robots, 1×, 2 s, un seul run : ${frames.fps.toFixed(1)} images/s, p95 ${frames.p95.toFixed(1)} ms, max ${frames.max.toFixed(1)} ms`)
     return { stats, frames, errors }
   } finally { await page.close() }

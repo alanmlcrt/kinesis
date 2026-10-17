@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { completedServices, DT, stationStage, type Phase, type State } from './sim/sim.ts'
+import { completedServices, DT, linesPerHour, pendingLines, stationStage, type Phase, type State } from './sim/sim.ts'
 
 const number = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 const phases: Record<Phase, string> = {
@@ -9,8 +9,9 @@ const phases: Record<Phase, string> = {
   toReturn: 'Retour au stockage', engagePut: 'Accès au rangement', upPut: 'Montée pour ranger',
   put: 'Rangement du bac', downPut: 'Descente après rangement', home: 'Retour à la baie',
 }
-type Sample = { time: number; throughput: number; congestion: number | null; cycle: number | null; served: number }
+type Sample = { time: number; lines: number; throughput: number; congestion: number | null; cycle: number | null; served: number }
 const metrics = [
+  { key: 'lines', label: 'Lignes/h', unit: 'lignes/h' },
   { key: 'throughput', label: 'Débit cumulé', unit: 'bacs/h' },
   { key: 'congestion', label: 'Temps perdu / trajet libre', unit: '%' },
   { key: 'cycle', label: 'Cycle moyen terminé', unit: 's' },
@@ -20,7 +21,7 @@ const metrics = [
 // Lecture à 4 Hz ; historique borné et indépendant des instruments affichés.
 export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: number | null; onSelect: (id: number | null) => void }) {
   const [samples, setSamples] = useState<Sample[]>([])
-  const [enabled, setEnabled] = useState<string[]>(['throughput'])
+  const [enabled, setEnabled] = useState<string[]>(['lines', 'throughput'])
   const [, refresh] = useState(0)
   useEffect(() => {
     const update = () => {
@@ -30,7 +31,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
         const served = completedServices(sim)
         const cycles = sim.robots.reduce((n, r) => n + r.returns, 0)
         const time = sim.tick * DT
-        return [...previous.slice(-119), { time, served, throughput: time ? served * 3600 / time : 0,
+        return [...previous.slice(-119), { time, served, lines: linesPerHour(sim), throughput: time ? served * 3600 / time : 0,
           congestion: sim.freeSteps ? sim.lostSteps / sim.freeSteps * 100 : null,
           cycle: cycles ? sim.robots.reduce((n, r) => n + r.cycleSteps, 0) * DT / cycles : null }]
       })
@@ -52,7 +53,8 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
         <dl className="robot-stats">
           <div><dt>Position moteur</dt><dd>({robot.x}, {robot.z}) · N{robot.level}</dd></div>
           <div><dt>Bac affecté</dt><dd>{robot.bin < 0 ? 'Aucun' : `B${sim.bins[robot.bin].serial + 1}`}</dd></div>
-          <div><dt>Article</dt><dd>{robot.bin < 0 ? 'Aucun' : `Référence ${sim.bins[robot.bin].article + 1}`}</dd></div>
+          <div><dt>Référence</dt><dd>{robot.bin < 0 ? 'Aucun' : `Référence ${sim.bins[robot.bin].article + 1}`}</dd></div>
+          <div><dt>Lignes portées</dt><dd>{robot.lines.length}</dd></div>
           <div><dt>Station</dt><dd>({robot.station % sim.width}, {Math.floor(robot.station / sim.width)})</dd></div>
           <div><dt>Services / cycles</dt><dd>{robot.visits} / {robot.returns}</dd></div>
           <div><dt>Cycle moyen terminé</dt><dd>{robot.returns ? `${number(robot.cycleSteps * DT / robot.returns)} s` : 'Aucun cycle terminé'}</dd></div>
@@ -67,6 +69,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
     <details className="live-instruments">
       <summary>Courbes en direct</summary>
       <p className="meta">Un seul run · solveur non validé · chauffe incluse</p>
+      <p className="meta">Lignes en attente : <span data-metric="pending">{pendingLines(sim).toLocaleString('fr-FR')}</span> (file toujours pleine)</p>
       <details className="instrument-picker"><summary>Choisir les courbes</summary><fieldset><legend>Instruments affichés</legend>{metrics.map((m) => <label className="choice" key={m.key}><input type="checkbox" checked={enabled.includes(m.key)} onChange={(e) => setEnabled((old) => e.target.checked ? [...old, m.key] : old.filter((key) => key !== m.key))} />{m.label}</label>)}</fieldset></details>
       {!enabled.length && <p className="meta">Activez un instrument pour suivre son évolution.</p>}
       {metrics.filter((m) => enabled.includes(m.key)).map((m) => {
@@ -82,7 +85,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
           {!values.length && <p className="meta">{m.key === 'cycle' ? 'En attente du premier cycle terminé.' : 'En attente de trajets libres terminés.'}</p>}
         </figure>
       })}
-      <p className="meta">120 derniers relevés, temps simulé en abscisse. Débit et ratio cumulés depuis le lancement ; ratio pouvant dépasser 100 %. Cycle : attente, service et retour inclus, cycles inachevés exclus. Les courbes sont descriptives, sans intervalle de confiance.</p>
+      <p className="meta">120 derniers relevés, temps simulé en abscisse. Lignes/h (lignes servies en station / durée simulée, unité principale) et bacs/h cumulés depuis le lancement ; ratio pouvant dépasser 100 %. Cycle : attente, service et retour inclus, cycles inachevés exclus. Les courbes sont descriptives, sans intervalle de confiance.</p>
     </details>
   </aside>
 }

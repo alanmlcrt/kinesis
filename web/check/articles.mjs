@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { ARTICLES } from '../src/sim/articles.ts'
-import { ARTICLE_COLORS } from '../src/colors.ts'
+import { referenceColor } from '../src/colors.ts'
 import { setFleet } from './plans.mjs'
 
 export async function checkArticles({ browser, PAGE }) {
@@ -40,13 +40,15 @@ export async function checkArticles({ browser, PAGE }) {
     const rangement = page.getByRole('group', { name: 'Rangement', exact: true })
     assert.equal(await rangement.getByRole('radio').count(), 4)
     assert.equal(await page.getByText('Rangement initial', { exact: true }).count(), 0)
-    const swatches = await page.locator('.article-swatch').evaluateAll((nodes) => nodes.map((node) => node.style.backgroundColor))
-    const colors = ARTICLE_COLORS.map((hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`)
-    assert.deepEqual(swatches, colors)
-    for (const color of colors) assert.ok(await page.locator('.storage-cell').evaluateAll((nodes, color) => nodes.some((node) => node.style.backgroundColor === color), color))
-    assert.deepEqual(await page.locator('.article-swatch .storage-letter').allTextContents(), ['A', 'B', 'C', 'D'])
-    assert.equal(await page.locator('.storage-option').filter({ has: page.locator('[value="abc"]') }).locator('.storage-grid').innerText().then((text) => text.replace(/\s/g, '')), 'DDDDCCCCBBBBAAAA')
-    await page.getByText(/A = le plus vendu/).waitFor()
+    // Schémas : référence 1 à 4, couleur = rang de popularité (même échelle que la scène), plus de lettres A-D.
+    const rgb = (hex) => `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`
+    const cells = await page.locator('.storage-cell:not(.empty)').evaluateAll((nodes) => nodes.map((node) => [node.textContent, node.style.backgroundColor]))
+    for (const [ref, color] of cells) assert.equal(color, rgb(referenceColor(Number(ref) - 1, 4)), `couleur du schéma, référence ${ref}`)
+    assert.equal(await page.locator('.storage-card .article-swatch').count(), 0)
+    assert.equal(await page.locator('.storage-option').filter({ has: page.locator('[value="abc"]') }).locator('.storage-grid').innerText().then((text) => text.replace(/\s/g, '')), '4444333322221111')
+    assert.equal(/\b[ABCD]\b|Boîtes|Flacons/.test(await page.locator('.storage-card').innerText()), false, 'lettres A-D ou noms fixes encore affichés')
+    await page.getByText(/référence 1 = la plus demandée/).waitFor()
+    assert.deepEqual(await page.locator('#storage-key .scale > span').allTextContents(), ['Réf. 1', '', 'Réf. 20'])
     await rangement.getByRole('radio', { name: 'Aléatoire', exact: true }).focus()
     await page.keyboard.press('ArrowRight')
     assert.equal(await page.locator('[name="storage"][value="near-station"]').isChecked(), true)

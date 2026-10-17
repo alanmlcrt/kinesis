@@ -208,7 +208,7 @@ export function validateLayout(layout: Layout): number {
     const bins = binCount(layout)
     if (profile !== 'uniform' && profile !== 'concentrated') throw new RangeError('Profil de commandes inconnu.')
     if (!Number.isInteger(references) || references < 1 || references > 500 || references > bins) throw new RangeError(`Choisir 1 à ${Math.min(500, bins)} références (au plus le nombre de bacs du plan).`)
-    if (!Number.isInteger(hot) || !Number.isInteger(share) || hot < 1 || hot >= share || share > 99) throw new RangeError('Profil concentré : X % des références pour Y % de la demande, entiers, 1 ≤ X < Y ≤ 99.')
+    if (profile === 'concentrated' && (!Number.isInteger(hot) || !Number.isInteger(share) || hot < 1 || hot >= share || share > 99)) throw new RangeError('Profil concentré : X % des références pour Y % de la demande, entiers, 1 ≤ X < Y ≤ 99.')
     if (!Number.isInteger(queue) || queue < 1 || queue > 1000) throw new RangeError('La file de commandes doit compter 1 à 1 000 lignes.')
     const { grouping, caps } = layout.demand
     if (grouping !== undefined && grouping !== 'line' && grouping !== 'batch') throw new RangeError('Regroupement inconnu : une ligne par visite ou batch par référence.')

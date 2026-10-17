@@ -17,6 +17,8 @@ import { DEFAULT_CONTROL } from './sim/control.ts'
 import { loadConfiguration, saveConfiguration } from './preferences.ts'
 import { LiveLab } from './Lab.tsx'
 import { ARTICLES } from './sim/articles.ts'
+import { demandSettings } from './sim/demand.ts'
+import { referenceColor } from './colors.ts'
 
 const SPEEDS = [1, 2, 5, 10]
 const MAX_STEPS_PER_FRAME = 100 // au-delà (onglet en arrière-plan), on lâche le retard
@@ -44,14 +46,18 @@ function Robots({ sim, onSelect }: { sim: State; onSelect: (id: number) => void 
     const binCur = binPrev.map((p) => ({ ...p }))
     const binPrevVisible = sim.bins.map(binVisible)
     const articleBins: number[][] = ARTICLES.map(() => [])
-    // Forme et couleur = référence modulo le catalogue de formes (rendu provisoire avant la légende à N références).
+    // Forme = référence modulo le catalogue de formes ; couleur = rang de popularité (posée au montage).
     const articleIndices = sim.bins.map((b) => { const group = articleBins[b.article % ARTICLES.length]; group.push(b.id); return group.length - 1 })
     return { prev, cur, binPrev, binCur, binPrevVisible, articleBins, articleIndices, transform: new Object3D() }
   }, [sim])
   useLayoutEffect(() => {
-    const color = new Color()
-    for (const b of sim.bins) { color.set(PALETTE.contents[b.article % ARTICLES.length]); tubs.current[1].setColorAt(b.id, color) }
+    const color = new Color(), references = demandSettings(sim.layout).references
+    for (const b of sim.bins) {
+      color.set(referenceColor(b.article, references))
+      tubs.current[1].setColorAt(b.id, color); contents.current[b.article % ARTICLES.length].setColorAt(buffers.articleIndices[b.id], color)
+    }
     tubs.current[1].instanceColor!.needsUpdate = true
+    for (const m of contents.current) if (m.instanceColor) m.instanceColor.needsUpdate = true
     const snapshot = { sim, mesh: mesh.current, bins: bins.current, robotMeshes: bodies.current, binMeshes: tubs.current, articleMeshes: contents.current, articleBins: buffers.articleBins, geometry: GEOMETRY }
     window.kinesis = snapshot
     return () => { if (window.kinesis === snapshot) delete window.kinesis }

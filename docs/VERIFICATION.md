@@ -476,3 +476,13 @@ reprise, fermeture au clavier, disparition du Worker, table/export conformes ; c
 control/settings sur ordinateur et mobile réellement inspectées. Le temps réel exporté
 couvre simulation, pilotage et collecte, chauffe incluse ; ce n'est pas un temps isolé
 du solveur. Pas de garantie de progrès de la méthode priorisée sur tous les plans.
+
+Demande dans Concevoir et lignes/h dans Simuler (17 octobre, étape Demande, CAP-5) :
+`check/demand.mjs` contrôle la carte Demande (défauts, carte jamais touchée = plan sans
+`demand`, réglage concentré 30/70, 12 références, file 80, batch et plafond, annulation,
+brouillon isolé, application, rechargement, plan enregistré, modèle et génération qui gardent
+la demande, profil uniforme avec X/Y masqués, cinq valeurs hors bornes refusées avec message),
+les lignes/h et lignes en attente affichées égales au moteur (début de run et après service),
+la fiche du robot (référence, lignes portées), la couleur des bacs et contenus par rang de
+popularité, et la mise en page mobile (tableau des plafonds défilant, sans débordement).
+Captures `demand-desktop.png`, `demand-mobile.png`. Un seul run, chauffe incluse.

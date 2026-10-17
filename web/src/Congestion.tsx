@@ -1,17 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { DataTexture, NearestFilter, SRGBColorSpace } from 'three'
-import { completedServices, DT, elevation, type State } from './sim/sim.ts'
+import { completedServices, DT, elevation, linesPerHour, pendingLines, type State } from './sim/sim.ts'
+import { VIRIDIS, viridis } from './colors.ts'
 
-// Échelle séquentielle viridis (perceptuellement uniforme, lisible par les daltoniens).
-export const VIRIDIS = ['#440154', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725']
-const STOPS = VIRIDIS.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
 const REFRESH = .25 // s réelles : chiffres et cartes à 4 Hz, pas à chaque image
-
-function viridis(t: number, out: Uint8Array | Uint8ClampedArray, o: number): void {
-  const f = Math.min(1, t) * (STOPS.length - 1), i = Math.min(STOPS.length - 2, Math.floor(f)), k = f - i
-  for (let c = 0; c < 3; c++) out[o + c] = STOPS[i][c] + (STOPS[i + 1][c] - STOPS[i][c]) * k
-}
 
 // Maximum sur tous les niveaux : une même couleur vaut la même durée d'une coupe à l'autre.
 function maxLost(s: State): number {
@@ -83,7 +76,9 @@ export function CongestionPanel({ sim, level, onLevel }: { sim: State; level: nu
       ctx.putImageData(image, 0, 0)
       const hours = sim.tick * DT / 3600, tasks = completedServices(sim)
       const share = sim.freeSteps ? Math.round(sim.lostSteps / sim.freeSteps * 100) : 0
-      live.current.textContent = `t = ${seconds(sim.tick)} s · débit ${hours ? Math.round(tasks / hours).toLocaleString('fr-FR') : 0} bacs/h ` +
+      live.current.textContent = `t = ${seconds(sim.tick)} s · ${Math.round(linesPerHour(sim)).toLocaleString('fr-FR')} lignes/h ` +
+        `(${sim.demand.served.toLocaleString('fr-FR')} servies, ${pendingLines(sim).toLocaleString('fr-FR')} en attente) · ` +
+        `débit ${hours ? Math.round(tasks / hours).toLocaleString('fr-FR') : 0} bacs/h ` +
         `(${tasks} servis) · temps perdu ${seconds(sim.lostSteps)} s, ${share} % du trajet libre`
       scale.current.textContent = `${seconds(max)} s`
       peak.current.textContent = top === -1 ? `Aucun temps perdu à ce niveau${level && (!sim.layout.profile || sim.layout.profile === 'skypod') ? ' : la colonne est réservée avant la montée.' : '.'}`

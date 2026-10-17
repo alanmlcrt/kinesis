@@ -90,8 +90,12 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
   validation passe par `sim/layout.ts`.
   Choix de rangement illustrés par des schémas de principe statiques, sans calcul de
   placement dans React ; radios natives, descriptions et aide au réapprovisionnement.
+  Carte « Demande » : écrit `draft.demand` au premier réglage (annulable), conservé par les
+  modèles et « Générer le plan » (références ramenées au nombre de bacs) ; carte jamais
+  touchée = plan sans `demand`.
   Ne connaît pas la scène ; rend la main par `onApply(layout, count)`.
-- `Lab.tsx`, `Congestion.tsx` : lecture à 4 Hz du `State` ; historique borné.
+- `Lab.tsx`, `Congestion.tsx` : lecture à 4 Hz du `State` ; historique borné ; lignes/h et
+  en attente lus par `linesPerHour` / `pendingLines` du moteur, avant bacs/h.
 - `Analysis.tsx` : toujours monté (un calcul continue hors de l’onglet) ; valeurs
   impossibles grisées d’avance via `checkPoint` ; jusqu’à 4 Workers, résultats rangés par
   simulation/graine avant `analyzeStudy` ; export JSON recalculable (manifeste).
@@ -101,8 +105,9 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
   en seconde moitié. Un effet incomplet reste sans classement chiffré.
 - Styles : jetons (`--accent`, `--radius`, `--shadow`…) sur `:root` dans `index.html`,
   écrans dans `lab.css`. Couleurs de la scène : `PALETTE` dans `scene/assets.ts`.
-  `colors.ts` partage les quatre couleurs d'articles entre cette palette et les
-  schémas de rangement de l'éditeur ; aucun import de three.js dans l'éditeur.
+  `colors.ts` définit viridis (temps perdu) et `POPULARITY` / `referenceColor` (rang de
+  popularité des références, posé par instance au montage sur bacs et contenus, schémas et
+  légende de l'éditeur) ; aucun import de three.js dans l'éditeur.
   `binParts` comporte trois pièces ; `articleParts` est instancié par référence, une
   instance par bac du groupe (trois objets de cette même référence dans sa géométrie).
   `Bin.article` vient du moteur, index et groupes mémorisés à l’initialisation. Le liseré

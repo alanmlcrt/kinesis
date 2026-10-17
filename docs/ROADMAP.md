@@ -14,7 +14,8 @@ Ordre adapté à la demande du 10 octobre 2026 : étape 5 réalisée avant l'ét
 l'étiquette des bacs) ; 2) étape **Demande** (commandes tirées d'un profil, lignes/h,
 regroupement, règle de choix du bac par architecture) ; 3) étape **Lab** (Analyser
 refait : cahier des charges, verdict « moins de robots pour l'objectif », arrêt à ±5 %,
-tableau des essais). 1) réalisé le 17 octobre ; étape en cours : 2) Demande, cadrée le
+tableau des essais). 1) réalisé le 17 octobre ; 2) Demande réalisée le 17 octobre (`npm run verify` complet,
+153 tests, 0 erreur console), cadrée le
 17 octobre dans `docs/bmad/specs/spec-demande/SPEC.md` (cinq capacités : commandes
 monolignes en file pleine, profil uniforme/concentré, regroupement ligne/batch, bac au
 coût d'accès le plus faible, stock constant, plafond de batch par référence dans un
@@ -22,7 +23,8 @@ tableau (3 par défaut), 1 à 500 références (20 par défaut), seuil du concen
 (20 %/80 % par défaut)) ; spec finalisée. Implémentation par `bmad-build`, un lot à la
 fois : 0) mesure lignes/h définie dans `experiment-protocol` (fait le 17 octobre) ;
 1) CAP-1 commandes (fait le 17 octobre, `sim/demand.ts`) ; 2) CAP-2 missions (fait le 17 octobre : bac de la ligne au coût d'accès le plus faible ; scène provisoire à 4 formes) ; 3) CAP-4 compteurs (fait le 17 octobre : `Demand.served`, lignes en attente et lignes/h lus dans `sim/`, campagne et Analyser encore en bacs/h jusqu'au Lab) ; 4) CAP-3 regroupement (fait le 17 octobre : `grouping` une ligne par visite par défaut ou batch par référence, plafond `caps` par référence, 3 par défaut, service station 16 pas par ligne ; moteur seul) ;
-5) CAP-5 Concevoir et Simuler. Taille de file réglable, 50 lignes par défaut (1 à 1 000).
+5) CAP-5 Concevoir et Simuler (fait le 17 octobre : carte Demande, lignes/h et lignes en attente du moteur dans Simuler,
+un seul run ; couleur des bacs = rang de popularité). Étape en cours : 3) Lab.
 Contradictions de `SCOPE.md` corrigées le 17 octobre. Demandé pour plus tard par l'utilisateur : stock fini, ruptures,
 mesure du réapprovisionnement et contenance par article.
 
@@ -69,6 +71,8 @@ dynamique d'arrivées arbitraires.
 Schémas colorés comme les articles de la scène, lettres A/B/C/D pour les quatre
 références ; A supposé le plus vendu, puis B, C et D. Choix « Par popularité » dans
 Concevoir (valeur enregistrée `abc` conservée), sans données de vente réelles.
+Le 17 octobre (étape Demande) : lettres A-D remplacées par les références numérotées et
+une échelle de couleur par rang de popularité.
 Le 14 octobre : réglage de flotte par un seul curseur, borné au nombre de robots
 compatible avec le plan (300 au plus), nombre choisi sur la ligne du titre.
 Champ et boutons −/+ retirés ; flotte ajustée si la capacité du plan diminue.
@@ -76,7 +80,8 @@ Champ et boutons −/+ retirés ; flotte ajustée si la capacité du plan diminu
 - [ ] **Articles, demande et méthodes de stockage (demande du 13 octobre).** Bacs
   monoarticle, contenu visuel associé aux références ; comparaison des placements et
   des architectures sur les mêmes commandes. Proposition et ordre : `docs/STORAGE.md`.
-  Commandes, stock quantifié et méthodes fondées sur une demande réelle non implémentés.
+  Commandes monolignes, profil et regroupement réalisés à l'étape Demande (17 octobre) ;
+  stock quantifié et méthodes fondées sur une demande réelle non implémentés.
   Précision utilisateur : stations de charge pour recevoir/ranger les articles et
   stations de décharge pour les prélever ; flux entrants/sortants et flotte commune
   proposés dans `docs/STORAGE.md`. Flux de caisses entières avec réapprovisionnement
