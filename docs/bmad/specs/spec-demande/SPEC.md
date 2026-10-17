@@ -41,7 +41,9 @@ est le prérequis de l'étape Lab (décision du 17 octobre).
 
 ## Constraints
 
-- File de commandes toujours pleine : on mesure la capacité maximale (stress test), pas un taux de service.
+- File de commandes toujours pleine : on mesure la capacité maximale (stress test), pas un taux de service. Taille de la file réglable dans Concevoir, 50 lignes par défaut, de 1 à 1 000.
+- Une ligne est servie à la fin du service à la station de préparation, en flux comme en cycle fermé.
+- Le robot sert la plus ancienne ligne en attente dont la référence a un bac libre ; départage déterministe. Station de sortie : règle actuelle `(id + retours) % sorties`, coût d'accès calculé vers elle.
 - Règle de choix du bac, commune au moteur et non réglable : le bac libre de la référence au coût d'accès le plus faible (trajet jusqu'à la station, niveau, profondeur de pile pour AutoStore), départage déterministe.
 - Profil de commandes à deux valeurs : uniforme ou concentré. Le seuil du concentré (X % des références font Y % de la demande) est réglable dans Concevoir, 20 % / 80 % par défaut, affiché comme hypothèse illustrative.
 - Regroupement à deux valeurs : une ligne par visite, ou batch par référence (un bac présenté sert les lignes en attente de sa référence, jusqu'au plafond de cette référence). Plafond réglé par référence dans un simple tableau de paramètres dans Concevoir, 3 lignes par défaut. Pas de vague.
@@ -74,4 +76,7 @@ exactement les mêmes commandes. Simuler affiche pour chacun ses lignes de comma
 
 ## Open Questions
 
-- **SCOPE** (signalé, non tranché) : la demande y est dite réglable mais n'existe pas ; la base de normalisation choisie par l'utilisateur y contredit les contraintes client de la forge ; l'utilisateur cible n'y est pas défini.
+Aucune.
+
+Contradictions de `SCOPE.md` corrigées le 17 octobre à la demande d'Alan : demande définie,
+base de normalisation remplacée au Lab par les contraintes client, utilisateur cible défini.

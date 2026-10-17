@@ -79,6 +79,31 @@ précision.
   ne sont plus distinguables). L'exploration 7d utilise des points numérotés et un tableau.
 - Toute nouvelle mesure reçoit une définition écrite ici avant d'être affichée.
 
+## Lignes de commande/h (étape Demande, 17 octobre 2026)
+
+- Une ligne = une commande monoligne (une référence), servie par une présentation de
+  bac. **Événement compté** : fin du service à la station de préparation (16 pas),
+  le même en flux et en cycle fermé. Un bac présenté sert 1 ligne (« une ligne par
+  visite ») ou de 1 au plafond de sa référence (batch). Bacs/h garde sa définition.
+- **Lignes/h** = lignes servies sur [0, T] / T en durée complète (défaut) ; après
+  chauffe, MSER-5 sur les lignes servies par fenêtre de 10 s, mêmes règles que les bacs.
+- **File toujours pleine** (taille réglable, 50 lignes par défaut, 1 à 1 000, exportée) : débit de saturation, une
+  capacité, pas un taux de service. Tenir un objectif = borne basse de l'IC 95 % au-dessus
+  (étape Lab).
+- **En attente** = générées − servies, lignes déjà affectées à un robot incluses.
+  Conservation vérifiée par test : générées = servies + en attente.
+- **Demande commune** : la référence de la k-ième ligne dépend seulement de la graine de
+  demande, du profil et de k ; identique pour tous les candidats comparés, indépendante
+  des graines de placement et de pilotage. Une graine de demande dérivée par
+  réplication, enregistrée.
+- Lignes/h est l'unité principale ; bacs/h secondaire (il pénalise le batch à tort).
+  Lignes par présentation = lignes servies / présentations, exporté.
+- Profil concentré (20 % des références pour 80 % de la demande par défaut) :
+  hypothèse illustrative, sans données de vente réelles.
+- Export : profil, seuil, nombre de références, regroupement, plafonds, taille de file,
+  graine de demande, compteurs bruts.
+- Débits mesurés avant l'étape Demande (bacs/h, sans demande) : non comparables.
+
 ## Banc d'essai (Analyser, 14 octobre 2026)
 
 - Correction du 15 octobre : mode par défaut **durée complète**, démarrage inclus,
@@ -180,7 +205,8 @@ précision.
 - Une comparaison d'architectures exige une **base de normalisation choisie par
   l'utilisateur** (capacité de stockage égale, emprise au sol égale, ou front de Pareto).
   Jamais de valeur par défaut. La base est affichée sur le graphique et écrite dans
-  l'export.
+  l'export. À l'étape Lab, elle sera remplacée par les contraintes du client (stock à
+  loger, surface maximale, éliminatoires) ; voir `docs/SCOPE.md`.
 - Même protocole (R, chauffe, durée, demande) pour toutes les configurations comparées.
 
 ## Validation

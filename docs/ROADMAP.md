@@ -19,8 +19,11 @@ tableau des essais). 1) réalisé le 17 octobre ; étape en cours : 2) Demande, 
 monolignes en file pleine, profil uniforme/concentré, regroupement ligne/batch, bac au
 coût d'accès le plus faible, stock constant, plafond de batch par référence dans un
 tableau (3 par défaut), 1 à 500 références (20 par défaut), seuil du concentré réglable
-(20 %/80 % par défaut)) ; spec finalisée, implémentation à lancer avec `bmad-build`,
-en commençant par définir la mesure lignes/h dans `experiment-protocol`. Demandé pour plus tard par l'utilisateur : stock fini, ruptures,
+(20 %/80 % par défaut)) ; spec finalisée. Implémentation par `bmad-build`, un lot à la
+fois : 0) mesure lignes/h définie dans `experiment-protocol` (fait le 17 octobre) ;
+1) CAP-1 commandes ; 2) CAP-2 missions ; 3) CAP-4 compteurs ; 4) CAP-3 regroupement ;
+5) CAP-5 Concevoir et Simuler. Taille de file réglable, 50 lignes par défaut (1 à 1 000).
+Contradictions de `SCOPE.md` corrigées le 17 octobre. Demandé pour plus tard par l'utilisateur : stock fini, ruptures,
 mesure du réapprovisionnement et contenance par article.
 
 Affinement visuel demandé le 11 octobre 2026 : interface et scène passées à un thème

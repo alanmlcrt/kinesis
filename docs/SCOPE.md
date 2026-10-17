@@ -17,6 +17,16 @@ lancement explicite, inspection d’un robot au clic et courbes du run activable
 Les instruments décrivent la simulation illustrative ; les campagnes avec
 réplications restent nécessaires pour comparer les configurations.
 
+Décision du 17 octobre 2026 (forge `docs/bmad/forge/lab-de-mesure-analyser/`) : la
+question devient **« quel candidat tient l'objectif du client, en lignes de commande/h,
+avec le moins de robots ? »**. La courbe débit/robots, donc le seuil de saturation, en
+reste l'instrument.
+
+**Utilisateur cible** : la personne qui dimensionne un entrepôt robotisé pour un cahier
+des charges client (objectif en lignes de commande/h, profil de commandes, stock à loger
+et surface au sol facultatifs). Elle explore dans Concevoir et Simuler (un seul run) ;
+Analyser tranche entre ses candidats. Pas d'optimiseur.
+
 On y va **étape par étape** (`docs/ROADMAP.md`). On commence petit : une scène fluide et
 juste vaut mieux qu'un logiciel complet qui marche à moitié.
 
@@ -78,6 +88,12 @@ capacité de stockage égale, emprise au sol égale, ou front de Pareto. Changer
 changer le vainqueur. La base est donc un paramètre choisi par l'utilisateur, jamais une
 valeur par défaut, affichée à côté de tout graphique comparatif et écrite dans tout export.
 
+Cette règle vaut pour les écrans de comparaison actuels. À l'étape Lab, décidée le
+17 octobre 2026, la base de normalisation est remplacée par les contraintes du client :
+stock à loger et surface au sol maximale, facultatives et distinctes. Un candidat qui ne
+les respecte pas est éliminé, motif affiché ; les autres se comparent sur l'objectif en
+lignes de commande/h et le nombre de robots.
+
 ## Rigueur (dès qu'on affiche une mesure)
 
 - **Déterminisme** : même graine, mêmes paramètres ⇒ même résultat. La graine fait partie
@@ -95,8 +111,15 @@ valeur par défaut, affichée à côté de tout graphique comparatif et écrite 
 ## Ce qui est réglable
 
 Structure (dimensions, niveaux, allées, racks, colonnes, stations), flotte (nombre de
-robots, vitesses, temps de prise et de dépose), demande (arrivée des commandes),
-mode de rangement (aléatoire, au plus proche), profil d'architecture, base de comparaison.
+robots, vitesses, temps de prise et de dépose), mode de rangement (aléatoire, au plus
+proche), profil d'architecture, base de comparaison (jusqu'à l'étape Lab).
+
+Demande (étape Demande, en cours, `docs/bmad/specs/spec-demande/SPEC.md`) : commandes
+monolignes tirées d'un profil (uniforme ou concentré, seuil réglable), nombre de
+références, regroupement (une ligne par visite ou batch par référence plafonné) et
+taille de la file. La file est toujours pleine : on mesure une capacité, pas un taux
+de service ; pas de débit d'arrivée, de calendrier ni de vague. Tant que l'étape n'est
+pas livrée, la demande n'existe pas dans le moteur.
 
 ## Hors périmètre pour l'instant
 
@@ -110,12 +133,13 @@ le modèle de demande et les quantités d’articles ne sont pas encore impléme
 Les plans prêts intègrent désormais réception et expédition avec convoyeurs : les
 caisses sortent réellement du stock et disparaissent ; remplacement automatique
 par une nouvelle caisse de même référence, réception et rangement par la flotte.
-Ce flux synthétique de caisses ne représente pas encore un calendrier de commandes.
-L’extension élargira l’exclusion ci-dessous pour la
-demande et l’affectation minimale nécessaire à l’exécution des commandes.
+Ce flux synthétique de caisses ne représente pas un calendrier de commandes.
+Stock fini, ruptures, mesure du réapprovisionnement et contenance par article :
+demandés pour plus tard.
 
-Choix de l'emplacement à récupérer et affectation robot→tâche (règles simples, fixes),
-énergie et recharge, pannes, humains dans les allées, coordination décentralisée.
+Choix de l'emplacement à récupérer et affectation robot→tâche restent des règles
+simples et fixes, non réglables : à l'étape Demande, bac libre de la référence au coût
+d'accès le plus faible. Également hors périmètre : énergie et recharge, pannes, humains dans les allées, coordination décentralisée.
 Le code doit permettre de les ajouter plus tard sans tout refaire.
 
 ## Références
