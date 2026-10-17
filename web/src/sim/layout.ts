@@ -1,3 +1,4 @@
+import type { DemandSettings } from './demand.ts'
 export type Point = { x: number; z: number }
 export type Station = Point & { kind?: 'inbound' | 'outbound' }
 export type Layout = {
@@ -5,6 +6,7 @@ export type Layout = {
   lifts?: Point[]; liftSteps?: number
   generation?: '2025+' | 'classic'
   flow?: 'through'
+  demand?: DemandSettings
   width: number; depth: number; levels: number; fill: number; storage: 'random' | 'near-station' | 'by-article' | 'abc'
   racks: Point[]; stations: Station[]
 }
@@ -201,6 +203,14 @@ export function validateLayout(layout: Layout): number {
       used.add(c)
     }
   }
+  if (layout.demand !== undefined) {
+    const { profile, references, hot, share, queue } = layout.demand ?? {} as DemandSettings
+    const bins = binCount(layout)
+    if (profile !== 'uniform' && profile !== 'concentrated') throw new RangeError('Profil de commandes inconnu.')
+    if (!Number.isInteger(references) || references < 1 || references > 500 || references > bins) throw new RangeError(`Choisir 1 à ${Math.min(500, bins)} références (au plus le nombre de bacs du plan).`)
+    if (!Number.isInteger(hot) || !Number.isInteger(share) || hot < 1 || hot >= share || share > 99) throw new RangeError('Profil concentré : X % des références pour Y % de la demande, entiers, 1 ≤ X < Y ≤ 99.')
+    if (!Number.isInteger(queue) || queue < 1 || queue > 1000) throw new RangeError('La file de commandes doit compter 1 à 1 000 lignes.')
+  }
   const floor = layoutFloor(layout), first = stations[0].z * width + stations[0].x
   const seen = new Set([first]), queue = [first]
   for (let i = 0; i < queue.length; i++) {
@@ -333,10 +343,13 @@ export function parseLayout(value: unknown): Layout {
     ...(plan.lifts ? { lifts: plan.lifts.map(({ x, z }) => ({ x, z })), liftSteps: plan.liftSteps } : {}),
     ...(plan.generation ? { generation: plan.generation } : {}),
     ...(plan.flow ? { flow: plan.flow } : {}),
+    ...(plan.demand ? { demand: { profile: plan.demand.profile, references: plan.demand.references, hot: plan.demand.hot, share: plan.demand.share, queue: plan.demand.queue } } : {}),
     racks: plan.racks.map(({ x, z }) => ({ x, z })), stations: plan.stations.map(({ x, z, kind }) => ({ x, z, ...(kind ? { kind } : {}) })) }
 }
 
 // Bases de normalisation : emplacements de stockage (travées × niveaux) et emprise au sol (cases).
 // Deux bacs par niveau et par travée Skypod/ascenseurs (un de chaque côté), un par pile AutoStore.
 export const storageSlots = (layout: Layout) => layout.racks.length * layout.levels * (layout.profile === 'autostore' ? 1 : 2)
+// Bacs présents au démarrage : remplissage arrondi à l'inférieur, au moins un (règle de createSim).
+export function binCount(layout: Layout): number { return Math.max(1, Math.floor(storageSlots(layout) * layout.fill / 100)) }
 export const footprint = (layout: Layout) => layout.width * layout.depth

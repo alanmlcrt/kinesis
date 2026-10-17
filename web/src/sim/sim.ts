@@ -1,8 +1,9 @@
 // TypeScript pur. Géométrie illustrative, dimensions et durées non calibrées Exotec.
-import { DEFAULT_LAYOUT, layoutFloor, validateFleet, validateLayout, validateSeed, type Layout, type Floor } from './layout.ts'
+import { binCount, DEFAULT_LAYOUT, layoutFloor, validateFleet, validateLayout, validateSeed, type Layout, type Floor } from './layout.ts'
 import { DEFAULT_CONTROL, moveSteps, nodeOf, route, search, validateControl, type Control, type ControlStats } from './control.ts'
 import { GEOMETRY, LEVEL_HEIGHT } from './geometry.ts'
 import { assignArticles } from './articles.ts'
+import { createDemand, type Demand } from './demand.ts'
 import { advanceFlow, conveyorPosition, createPorts, DOCK_DISTANCE, type FlowPort } from './flow.ts'
 export { LEVEL_HEIGHT } from './geometry.ts'
 export const DT = 0.1
@@ -42,6 +43,7 @@ export type State = {
   control: Control; controlStats: ControlStats
   lifts: { cell: number; owner: number }[]; stacks: number[][]; buffers: number[][]
   ports: FlowPort[]; inlets: number[]; outlets: number[]; created: number; received: number; shipped: number; nextSerial: number
+  demand: Demand
 }
 
 // Skypod : un robot en hauteur libère sa cellule au sol ; un autre robot peut passer dessous.
@@ -68,14 +70,15 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   // Copie canonique : l'édition d'un brouillon ne peut pas modifier un run en cours.
   const plan: Layout = { ...layout, racks: layout.racks.map((p) => ({ ...p })).sort((a, b) => a.x - b.x || a.z - b.z),
     stations: layout.stations.map((p) => ({ ...p })).sort((a, b) => a.x - b.x || a.z - b.z),
-    ...(layout.lifts ? { lifts: layout.lifts.map((p) => ({ ...p })).sort((a, b) => a.x - b.x || a.z - b.z) } : {}) }
+    ...(layout.lifts ? { lifts: layout.lifts.map((p) => ({ ...p })).sort((a, b) => a.x - b.x || a.z - b.z) } : {}),
+    ...(layout.demand ? { demand: { ...layout.demand } } : {}) }
   const { width, depth, levels } = plan, cells = width * depth
   const floor = layoutFloor(plan), nodes = floor.length
   const s: State = { width, depth, levels, layout: plan, seed, rng: seed, tick: 0, robots: [], columns: [], bins: [], stations: [],
     floor, occupied: Array(nodes).fill(-1), reserved: Array(nodes).fill(-1), parent: Array(nodes).fill(-1), queue: Array(nodes).fill(0),
     lost: Array((levels + (plan.profile === 'autostore' ? 2 : 1)) * cells).fill(0), lostSteps: 0, freeSteps: 0, control: { ...control }, controlStats: { operations: 0, searches: 0, exhausted: 0 },
     lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1 })), stacks: [], buffers: [],
-    ports: createPorts(plan), inlets: [], outlets: [], created: 0, received: 0, shipped: 0, nextSerial: 0 }
+    ports: createPorts(plan), inlets: [], outlets: [], created: 0, received: 0, shipped: 0, nextSerial: 0, demand: createDemand(seed, plan) }
   s.ports.forEach((p, i) => { (p.kind === 'inbound' ? s.inlets : s.outlets).push(i) })
   for (const { x, z } of plan.racks) {
       const cell = z * width + x
@@ -99,7 +102,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
       }
       selected.sort((a, b) => distance(a) - distance(b) || s.bins[a].level - s.bins[b].level || a - b)
     }
-    const keep = new Set(selected.slice(0, Math.max(1, Math.floor(selected.length * plan.fill / 100))))
+    const keep = new Set(selected.slice(0, binCount(plan)))
     s.bins = s.bins.filter((b) => keep.has(b.id)).map((b, id) => ({ ...b, id, serial: id }))
   }
   s.stacks = s.columns.map((_, column) => s.bins.filter((b) => b.column === column).map((b) => b.id))

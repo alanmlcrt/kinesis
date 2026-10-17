@@ -53,6 +53,7 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | `geometry.ts` | Contrat géométrique partagé moteur/plan/scène | `GEOMETRY`, `LEVEL_HEIGHT` |
 | `layout.ts` | Plan : type `Layout`, validation, graphe du sol, générateurs, édition | `validateLayout` → nb de baies ; `layoutFloor` ; `editLayout` ; `resizeLayout` ; `regularLayout` ; `aisleLayout` ; `withProfile` ; `layoutMetrics` ; `parseConfiguration` |
 | `articles.ts` | Catalogue d’exemple et affectation initiale des références aux bacs | `ARTICLES`, `assignArticles` ; graine indépendante des missions, stock par référence identique entre règles |
+| `demand.ts` | Demande client : commandes monolignes tirées d'un profil, file toujours pleine | `DEFAULT_DEMAND`, `createDemand`, `serveLine` ; réglages dans `Layout.demand`, état `State.demand`, générateur propre dérivé de la graine du run (jamais `s.rng`) ; aucun consommateur avant CAP-2 |
 | `flow.ts` | Ports, progression des convoyeurs et réapprovisionnement synthétique | `createPorts`, `advanceFlow`, `conveyorPosition`, `binVisible` ; état sérialisable, durée fixe, une caisse par port |
 | `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` ; `robotPosition` / `binPosition` pour le rendu |
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) | `route`, `search`, `Control` |
