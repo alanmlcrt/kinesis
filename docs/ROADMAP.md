@@ -24,7 +24,7 @@ tableau (3 par défaut), 1 à 500 références (20 par défaut), seuil du concen
 fois : 0) mesure lignes/h définie dans `experiment-protocol` (fait le 17 octobre) ;
 1) CAP-1 commandes (fait le 17 octobre, `sim/demand.ts`) ; 2) CAP-2 missions (fait le 17 octobre : bac de la ligne au coût d'accès le plus faible ; scène provisoire à 4 formes) ; 3) CAP-4 compteurs (fait le 17 octobre : `Demand.served`, lignes en attente et lignes/h lus dans `sim/`, campagne et Analyser encore en bacs/h jusqu'au Lab) ; 4) CAP-3 regroupement (fait le 17 octobre : `grouping` une ligne par visite par défaut ou batch par référence, plafond `caps` par référence, 3 par défaut, service station 16 pas par ligne ; moteur seul) ;
 5) CAP-5 Concevoir et Simuler (fait le 17 octobre : carte Demande, lignes/h et lignes en attente du moteur dans Simuler,
-un seul run ; couleur des bacs = rang de popularité). Étape en cours : 3) Lab.
+un seul run ; couleur des bacs = rang de popularité). Étape en cours : 3) Lab, cadrée le 17 octobre dans `docs/bmad/specs/spec-lab/SPEC.md` (8 capacités dont règles de sécurité contre les blocages, aucune question ouverte ; spec prête pour `bmad-build`). Sous-étapes A2 et B du parcours retirées le 17 octobre (A2 dépendait du banc supprimé, B couverte par le Lab).
 Contradictions de `SCOPE.md` corrigées le 17 octobre. Demandé pour plus tard par l'utilisateur : stock fini, ruptures,
 mesure du réapprovisionnement et contenance par article.
 
@@ -115,10 +115,7 @@ Champ et boutons −/+ retirés ; flotte ajustée si la capacité du plan diminu
     Correction du 15 octobre vérifiée (100 tests, build, navigateur, Edge/Firefox) : durée complète (démarrage inclus) ou
     après chauffe, débits début/fin, classement incomplet sans effet « net » ; le
     débit sur durée complète ne constitue pas une mesure du régime établi.
-  - [ ] **A2. Croisement de deux paramètres** : grille de toutes les combinaisons, carte de
-    chaleur avec IC, interaction signalée (remplace l’ancienne exploration bloc × allée).
-  - [ ] **B. Missions chiffrées** : objectif atteint seulement si la borne basse de l’IC
-    le dépasse ; record personnel et plan associé ; écarts affichés dans Concevoir.
+    Remplacé par l'écran de l'étape Lab (décision du 17 octobre).
   - [ ] **C. Indicateurs resserrés** : densité, robots au coude, productivité par robot,
     occupation des stations (nouveau compteur moteur).
   - [ ] **D. Hypothèses** par architecture (vitesses, durées), marquées non calibrées.
