@@ -6,11 +6,11 @@ import { windowSearch } from './rhcr.ts'
 
 // lead : cycles d'avance permis sur le robot le plus lent (anti-famine) ; 0 = toute la flotte attend le dernier.
 // stationQueue : robots servis ou en route par station (défaut STATION_QUEUE dans sim.ts).
-export type Control = { method: 'whole' | 'window' | 'rhcr'; horizon: number; budget: number; lead?: number; stationQueue?: number }
+export type Control = { method: 'whole' | 'window' | 'rhcr' | 'yield'; horizon: number; budget: number; lead?: number; stationQueue?: number }
 export const DEFAULT_CONTROL: Control = { method: 'whole', horizon: 8, budget: 100000 }
-export type ControlStats = { operations: number; searches: number; exhausted: number }
+export type ControlStats = { operations: number; searches: number; exhausted: number; yields?: number }
 export function validateControl(c: Control): void {
-  if (!c || !['whole', 'window', 'rhcr'].includes(c.method) || !Number.isInteger(c.horizon) || c.horizon < 2 || c.horizon > 32 ||
+  if (!c || !['whole', 'window', 'rhcr', 'yield'].includes(c.method) || !Number.isInteger(c.horizon) || c.horizon < 2 || c.horizon > 32 ||
       !Number.isInteger(c.budget) || c.budget < 100 || c.budget > 1000000 || c.lead !== undefined && (!Number.isInteger(c.lead) || c.lead < 0 || c.lead > 10) ||
       c.stationQueue !== undefined && !(Number.isInteger(c.stationQueue) && c.stationQueue >= 1)) {
     throw new RangeError('Pilotage : méthode entière ou fenêtre, horizon de 2 à 32 déplacements, budget de 100 à 1000000 opérations par recherche, avance de 0 à 10 cycles, file de station d’au moins 1 robot.')
@@ -24,6 +24,8 @@ export const nodeOf = (s: State, r: Robot) => r.z * s.width + r.x + (s.layout.pr
 export const moveSteps = (s: State, from: number, to: number) => s.layout.profile === 'lifts' && Math.abs(to - from) === s.width * s.depth ? s.layout.liftSteps! : STEPS_PER_CELL
 // Skypod : l'allée de grimpe se traverse au sol, même pendant qu'un robot grimpe au-dessus.
 const transit = (s: State, n: number) => s.floor[n] === 'lane' || s.floor[n] === 'lift' || s.floor[n] === 'column' && s.layout.profile !== 'lifts'
+// « yield » : RHCR plus cession de place (voir clear).
+const rolling = (s: State) => s.control.method === 'rhcr' || s.control.method === 'yield'
 const shaftFree = (s: State, n: number, id: number) => !s.lifts.some((l) => l.cell === n % (s.width * s.depth) && l.owner !== -1 && l.owner !== id)
 
 // BFS libre également utilisé par le moteur pour mesurer les détours.
@@ -80,7 +82,7 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
   const cells = s.floor.length, horizon = s.control.horizon, ticks = horizon * STEPS_PER_CELL
   const from = nodeOf(s, r), distances = new Int32Array(cells).fill(-1), open = [goal]
   distances[goal] = 0
-  if (s.control.method === 'rhcr') {
+  if (rolling(s)) {
     // Un robot arrêté à son but est déjà réservé immobile sur toute la fenêtre.
     // Le contourner dans l'heuristique évite de viser sans fin le raccourci occupé.
     const blocked = new Set(s.robots.filter((other) => other.id !== r.id && onGround(s, other) && other.pathIndex >= other.pathLength && nodeOf(s, other) === other.goal).map((other) => nodeOf(s, other)))
@@ -123,7 +125,7 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
     }
     return true
   }
-  if (s.control.method === 'rhcr') {
+  if (rolling(s)) {
     const path = windowSearch({ from, goal, nodes: cells, horizon,
       neighbors: (c) => neighbors(s, c).filter((n) => n >= 0 && s.floor[n] !== 'blocked' && (n === goal || n === from || transit(s, n)) && shaftFree(s, n, r.id)).map((n) => ({ to: n, duration: moveSteps(s, c, n) / STEPS_PER_CELL })),
       distance: (c) => distances[c] < 0 ? Infinity : distances[c], spend,
@@ -192,13 +194,52 @@ export function route(s: State, r: Robot, to: number, phase: Phase): boolean {
       path.reverse()
     }
   } else path = windowPath(s, r, to, spend)
+  if (!path && s.control.method === 'yield') path = clear(s, r, to, spend)
   s.controlStats.operations += used
   s.controlStats.exhausted += Number(exhausted)
   if (!path) return false
+  commit(s, r, path)
+  if (s.control.method === 'whole') for (const c of path) s.reserved[c] = r.id
+  r.goal = to; r.phase = phase
+  return true
+}
+
+function commit(s: State, r: Robot, path: number[]): void {
   for (const lift of s.lifts) if (path.some((n) => n % (s.width * s.depth) === lift.cell)) lift.owner = r.id
   for (let i = 0; i < path.length; i++) r.path[i] = path[i]
-  if (s.control.method === 'whole') for (const c of path) s.reserved[c] = r.id
-  else if (path[0] !== from) s.reserved[path[0]] = r.id
-  r.goal = to; r.pathLength = path.length; r.pathIndex = 0; r.phase = phase; r.progress = 0
-  return true
+  if (s.control.method !== 'whole' && path[0] !== nodeOf(s, r)) s.reserved[path[0]] = r.id
+  r.pathLength = path.length; r.pathIndex = 0; r.progress = 0
+}
+
+// Cession : le premier robot arrêté sur le trajet libre de r, en attente de son propre trajet
+// (ni en service, ni en manutention), s'écarte vers une case voisine hors de ce trajet. Il garde
+// but et phase, puis replanifie normalement. Le détour compte comme temps perdu.
+// ponytail: un seul bloqueur par échec, un pas de côté, pas de chaîne de cessions.
+function clear(s: State, r: Robot, to: number, spend: () => boolean): number[] | null {
+  const from = nodeOf(s, r)
+  if (!search(s, from, to, false, spend)) return null
+  const way: number[] = []
+  for (let c = to; c !== from; c = s.parent[c]) way.push(c)
+  way.reverse()
+  const c = way.find((n) => s.occupied[n] !== -1)
+  if (c === undefined) return null
+  const b = s.robots[s.occupied[c]]
+  // Ordre strict (cycles terminés, puis identifiant) : deux robots ne se cèdent jamais la place tour à tour.
+  if (b.returns < r.returns || b.returns === r.returns && b.id < r.id) return null
+  if (b.pathIndex < b.pathLength || !onGround(s, b) || nodeOf(s, b) === b.goal) return null
+  for (const n of neighbors(s, c)) {
+    if (n < 0 || n === from || way.includes(n) || !transit(s, n) || s.occupied[n] !== -1 || s.reserved[n] !== -1) continue
+    const side = windowPath(s, b, n, spend)
+    if (side?.at(-1) !== n) continue
+    // Cession utile seulement si r obtient un trajet avec ce pas de côté ; engagé aussitôt,
+    // il empêche le cédant de revenir sur la case (pas d'oscillation).
+    for (let i = 0; i < side.length; i++) b.path[i] = side[i]
+    b.pathIndex = 0; b.pathLength = side.length
+    const path = windowPath(s, r, to, spend)
+    b.pathIndex = b.pathLength = 0
+    if (!path) continue
+    commit(s, b, side); s.controlStats.yields = (s.controlStats.yields ?? 0) + 1
+    return path
+  }
+  return null
 }

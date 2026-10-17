@@ -36,8 +36,25 @@ résultats du dernier passage sont consignés dans `JOURNAL.md` et `VERIFICATION
   capteurs, évents, guides de support et étiquette d'identification décorative.
 - Bacs : fond et parois réellement ouverts, poignées traversantes, lèvre
   d'empilage, nervures et étiquettes. Le support rejoint le dessous du bac porté.
+  Depuis le 13 octobre : trois objets de la même référence par bac, catalogue
+  d’exemple (boîtes, pièces cylindriques, flacons, paquets), géométries et couleurs
+  distinctes. Le liseré identifie aussi la référence. Affectation dans le moteur,
+  instances groupées par référence et matrice identique au bac ; objets sous la lèvre.
+  Ces trois objets constituent une représentation, sans quantité d’articles simulée.
 - Racks : profils en C, pieds et ancrages, rails avec dents représentées,
   tablettes à bords pliés et runners de support. Stations avec rouleaux.
+- Stations depuis le 13 octobre : réception avec portique, alimentation à rouleaux,
+  cartons et panneau ENTRÉE ; préparation avec table, carton ouvert, terminal et
+  panneau SORTIE. Socle robot commun, emprise contenue dans une cellule, pieds aux
+  coins et ouverture centrale pour la montée de la caisse, sur le plateau élévateur
+  du robot. Au poste, centre du bac à 1,34 cellule au-dessus de la surface de circulation.
+  Modèles illustratifs, non calibrés industriellement. Les articles sur le convoyeur
+  de réception sont un décor du modèle physique ; aucun stock métier associé.
+- Convoyeurs de flux : rouleaux, rails, pieds externes et flèches orientées vers/depuis
+  les stations ; trois géométries fusionnées pour tous les ports, sans objets par image.
+  Pose des caisses pilotée par `sim/flow.ts`, montée/dépose ou prise/descente animées
+  dans `binPosition`. Instances absentes à échelle zéro ; contenus synchronisés.
+  Sol et cadrage incluent les convoyeurs externes ; AutoStore les place au toit.
 - Matériaux distincts pour polymère, caoutchouc et métal. Éclairage d'environnement
   généré localement, deux lumières directionnelles et une carte d'ombres de 2048².
 - Géométries fusionnées par matériau, puis instanciées. Aucun téléchargement

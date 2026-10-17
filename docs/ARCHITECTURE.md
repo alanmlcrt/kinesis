@@ -2,9 +2,14 @@
 
 Carte du code pour reprendre le projet vite et le faire évoluer sans tout relire.
 À tenir à jour à chaque changement de structure (nouveau module, nouvelle frontière,
-nouveau point d’extension). Dernière mise à jour : 12 octobre 2026.
+nouveau point d’extension). Dernière mise à jour : 17 octobre 2026.
 
 ## Vue d’ensemble
+
+Outillage des agents : BMAD Method 6.12.4 dans `_bmad/`, 29 skills `bmad-*` dans
+`.agents/skills/`, partagés avec Claude par la jonction existante. Configuration
+durable dans `_bmad/custom/config.toml`, productions dans `docs/bmad/` ; guide
+d'installation et d'utilisation : `docs/BMAD.md`. Aucun module applicatif ajouté.
 
 ```
 web/src/
@@ -14,12 +19,13 @@ web/src/
   Editor.tsx      écran Concevoir (matrice + cartes)
   Lab.tsx         instruments de Simuler (fiche robot, courbes en direct)
   Congestion.tsx  « Où ça bloque » : carte de temps perdu 3D + coupe 2D
-  Campaign.tsx    Analyser : campagnes de saturation et comparaisons (fenêtre)
-  Exploration.tsx Analyser : balayage densité/débit (fenêtre)
-  *.worker.ts     calculs de campagne/exploration hors du fil d’affichage
+  Analysis.tsx    écran Analyser : banc d’essai, un paramètre à la fois (résultats + cartes)
+  replication.worker.ts  une réplication hors du fil d’affichage (pool de Workers)
   preferences.ts  sauvegarde locale (configuration appliquée, plans nommés)
   lab.css         styles des écrans ; jetons de couleur et base dans index.html
 web/check/        contrôles navigateur Playwright (npm run check), captures, results.json
+  mapf3d.mjs     import/audit CSV MAPF officiel, contrôle mobile et sondes dérivées séparées
+  mapf3d.test.mjs régressions des imports/audit, incluses dans npm test, sans archives
 scripts/repo.mjs  garde-fous du dépôt (documents, hook pre-commit, jonction des skills)
 ```
 
@@ -46,11 +52,13 @@ sur les mêmes fonctions `sim/` que les tests Node).
 |---|---|---|
 | `geometry.ts` | Contrat géométrique partagé moteur/plan/scène | `GEOMETRY`, `LEVEL_HEIGHT` |
 | `layout.ts` | Plan : type `Layout`, validation, graphe du sol, générateurs, édition | `validateLayout` → nb de baies ; `layoutFloor` ; `editLayout` ; `resizeLayout` ; `regularLayout` ; `aisleLayout` ; `withProfile` ; `layoutMetrics` ; `parseConfiguration` |
+| `articles.ts` | Catalogue d’exemple et affectation initiale des références aux bacs | `ARTICLES`, `assignArticles` ; graine indépendante des missions, stock par référence identique entre règles |
+| `flow.ts` | Ports, progression des convoyeurs et réapprovisionnement synthétique | `createPorts`, `advanceFlow`, `conveyorPosition`, `binVisible` ; état sérialisable, durée fixe, une caisse par port |
 | `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` ; `robotPosition` / `binPosition` pour le rendu |
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) | `route`, `search`, `Control` |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
 | `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `analyzeFleet`, `pareto` |
-| `exploration.ts` | Balayage densité/débit à emprise égale | `explorationPlans`, `analyzeExploration`, `saturation` |
+| `study.ts` | Banc d’essai : points « un paramètre à la fois », effets, plans régénérés | `pointOf`, `studyPlan`, `studyJobs`, `analyzeStudy` |
 
 Modèle de cellules : sol `width × depth`, 4 voisins. Cases paires (x et z pairs) =
 emplacements (baie de stationnement, station, accès de grimpe) ; lignes et colonnes
@@ -76,21 +84,48 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
   Hors de Simuler, le `Canvas` passe en `frameloop="never"` : la scène cachée ne se
   redessine plus pendant Concevoir et Analyser.
 - `Editor.tsx` : brouillon local (`draft`, historique de 50), gestes pointeur (peinture
-  interpolée, clic droit = gomme, ligne/zone, poignées) et clavier ; grille et équipements
+  interpolée, clic droit = gomme, clic maintenu, poignées) et clavier ; grille et équipements
   mémorisés (le survol ne les recrée pas) ; bornes de pose lues dans `rackBounds`, toute
   validation passe par `sim/layout.ts`.
+  Choix de rangement illustrés par des schémas de principe statiques, sans calcul de
+  placement dans React ; radios natives, descriptions et aide au réapprovisionnement.
   Ne connaît pas la scène ; rend la main par `onApply(layout, count)`.
 - `Lab.tsx`, `Congestion.tsx` : lecture à 4 Hz du `State` ; historique borné.
-- `Campaign.tsx`, `Exploration.tsx` : paramètres → Worker → résultats + export JSON
-  recalculable (manifeste). Encore en fenêtres superposées.
+- `Analysis.tsx` : toujours monté (un calcul continue hors de l’onglet) ; valeurs
+  impossibles grisées d’avance via `checkPoint` ; jusqu’à 4 Workers, résultats rangés par
+  simulation/graine avant `analyzeStudy` ; export JSON recalculable (manifeste).
+  Mesure durée complète (par défaut) ou après chauffe, choisie dans `StudyParams` ;
+  `analyzeFleet` reçoit explicitement le choix d'inclure le démarrage. `analyzeStudy`
+  calcule aussi les débits des deux moitiés et le nombre de réplications sans sortie
+  en seconde moitié. Un effet incomplet reste sans classement chiffré.
 - Styles : jetons (`--accent`, `--radius`, `--shadow`…) sur `:root` dans `index.html`,
   écrans dans `lab.css`. Couleurs de la scène : `PALETTE` dans `scene/assets.ts`.
+  `colors.ts` partage les quatre couleurs d'articles entre cette palette et les
+  schémas de rangement de l'éditeur ; aucun import de three.js dans l'éditeur.
+  `binParts` comporte trois pièces ; `articleParts` est instancié par référence, une
+  instance par bac du groupe (trois objets de cette même référence dans sa géométrie).
+  `Bin.article` vient du moteur, index et groupes mémorisés à l’initialisation. Le liseré
+  du bac est teinté par référence. Corps et contenu partagent la même matrice animée.
+  Deux pièces de `transferLiftParts` suivent le dessous de la caisse pendant son
+  élévation. `binPosition` décrit la pose au poste et `stationStage` les trois étapes ;
+  l’affichage les interpole, sans calculer les règles de service.
+  Stations : socle commun `stationParts`, portique `receivingParts` pour la réception,
+  poste `dispatchParts` pour la préparation, instanciés par type dans `Warehouse`.
+  `Layout.stations` accepte `kind: inbound | outbound`, conservé en JSON et au
+  redimensionnement ; absence de type = préparation (anciens plans compatibles).
+  Le type choisit le modèle physique et le rôle en flux de caisses (`Layout.flow`).
+  Les plans prêts activent ce flux dans Concevoir ; anciens plans sans `flow` en cycle
+  fermé. `Bin.id` est un index stable de créneau ; `serial` identifie la caisse physique.
+  Sortie → absent → nouvelle arrivée → prise → stockage : tableaux d'instances bornés,
+  caisse absente masquée (articles inclus), interpolation interrompue à sa réapparition.
+  `conveyorParts` fusionne trois géométries pour tous les ports, libérées au remplacement.
+  Ports en bordure, orientation vers le bord le plus proche ; AutoStore au toit.
 
 ## Points d’extension (recettes)
 
 - **Nouvelle mesure du plan** : l’ajouter à `layoutMetrics` (+ test), l’afficher dans la
   carte « Bilan du plan » de `Editor.tsx`. Si elle sert aux comparaisons, l’ajouter au
-  manifeste dans `Campaign.tsx` et à `experiment-protocol` (définition, unité).
+  manifeste dans `Analysis.tsx` et à `experiment-protocol` (définition, unité).
 - **Nouvelle mesure de run** : compteur dans `State` incrémenté par `step()` (+ test
   d’invariant), lu par `Lab.tsx` (`metrics`) et, pour les campagnes, par
   `runReplication`/`analyzeFleet`.
@@ -105,7 +140,9 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
   (`Editor.tsx`), géométrie dans `scene/assets.ts`, test de cycles dans `profiles.test.ts`,
   hypothèses dans `docs/PROFILES.md`.
 - **Nouvelle méthode de pilotage** : `Control['method']` et branche dans `control.ts`,
-  option dans `Controls` (`main.tsx`) et `Campaign.tsx`.
+  option dans `Controls` (`main.tsx`), `METHODS` (`Editor.tsx`) et `NAMES` (`Analysis.tsx`).
+- **Nouveau paramètre du banc d’essai** : branche dans `pointOf` (`study.ts`, + test), entrée
+  dans `FACTORS` (`Analysis.tsx`), définition dans `experiment-protocol`.
 - **Nouvel onglet/écran** : entrée dans la liste des onglets de `App`, composant dédié ;
   le run se met en pause hors de Simuler (`navigate`).
 
@@ -114,14 +151,26 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
 - `main.tsx` mélange coquille d’app, scène 3D et commandes (≈ 390 lignes) : à découper
   en `Scene.tsx` / `Controls.tsx` quand un deuxième écran 3D ou une nouvelle commande
   l’exigera.
-- Analyser repose sur deux fenêtres superposées (`Campaign`, `Exploration`) plutôt qu’un
-  écran ; c’est le prochain chantier d’interface si l’utilisateur le valide.
+- Libellés courts des méthodes/rangements dupliqués entre `Editor.tsx` et `Analysis.tsx`.
+- `campaign.ts` garde `pareto`, `peak` et les bases capacité/Pareto, plus utilisés par
+  l’interface depuis le banc d’essai (testés, conservés pour le croisement à venir).
 - La plupart des styles de base sont dans `index.html`.
 - Les contrôles navigateur s’appuient sur les libellés accessibles et quelques attributs
   (`data-cell`, `data-preset`, `name`) : changer un libellé impose de mettre à jour
   `web/check/*.mjs`.
 
 ## Vérifier
+
+`npm run benchmark -- --audit-only` écrit `check/mapf3d/audit.json` sans solveur ;
+`--require-mobile` refuse un corpus sans paire officielle mobile après écriture du
+rapport. Le benchmark sans option conserve les sondes dérivées dans un autre rapport,
+`check/mapf3d/results.json` ; aucune réussite de l’audit ne valide le solveur.
+`runRoundTrip` dans `check/mapf3d.mjs` orchestre les tâches de benchmark
+départ–but–départ autour de `rollingWindow` inchangé ; les buts partagés sont libérés
+individuellement et les robots terminés restent présents. Le contrôleur indépendant
+relit les trajectoires exécutées ; le rapport garde tâches, visites/retours, états
+finaux, limites, hash de trajectoire et empreintes des deux sources exécutées.
+Cette orchestration de benchmark ne change pas les missions de l’application.
 
 Correctif suivant (15 octobre) : `rollingWindow` guide les détours autour des robots
 déjà à leur but par un guide spatial dirigé, dans le budget de recherche ; le guide

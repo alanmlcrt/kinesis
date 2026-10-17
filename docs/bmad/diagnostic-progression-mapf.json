@@ -1,0 +1,1191 @@
+{
+  "date": "2026-10-15T20:03:19.797Z",
+  "revision": "b42f62ae9571c47ad9b5632fc6d2cdb7df459dbf",
+  "source": {
+    "url": "https://mapf-16a81affbd82.herokuapp.com/",
+    "downloaded": "2026-10-11",
+    "matchesRecordedDownload": true,
+    "mapsSha256": "337917b9c966f3b7e01b9716a286dc9d1a872131af456264821f5c39dc6b072e",
+    "scenariosSha256": "7a6aa76a6da58ebd03bd183d041e915afae11d5325715440eae423856826f8dd"
+  },
+  "baselineSha256": "bde38ec75f678df977150fa47825a798117dd2a6f0cc09a5eb21bdd418c4d435",
+  "code": {
+    "web/check/mapf3d.mjs": "cfbd2b6f1f512da1fe3ba1f2daea58b68def71f29d74a0e603c030d5bb20bd29",
+    "web/src/sim/rhcr.ts": "644e6c6b37ad48e2f5f7835683e4af1b9d94bbeacefc009f84bdf757e4edf2cd"
+  },
+  "diagnosticSha256": "bc84314b7b62a05e9e19b92504551fc7e25da0948f671f4a159a3de4d367dd16",
+  "protocol": {
+    "horizon": 8,
+    "period": 1,
+    "budget": 100000,
+    "limit": 160,
+    "lowerBound": "d(start,goal) + d(goal,start), directed graph without robots",
+    "selection": "seed 0, both maps, fleet 20/300, groups 1/8",
+    "frozen": "No first-step move for every fleet-sized priority rotation from the same final state; phases fixed",
+    "cutByDone": "Current target unreachable after removing completed robots, which remain stationary under this policy",
+    "ablations": "Une seule décision depuis le même état à epoch=0 ; retirer les terminés modifie le modèle, sans valeur de correction",
+    "extension": "Grande carte : même configuration jusqu’à 640 pas, préfixe 160 vérifié identique",
+    "status": "diagnostic déterministe, scénarios dérivés ; solveur non validé"
+  },
+  "lowerBounds": [
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 1,
+      "min": 18,
+      "max": 82,
+      "over160": 0,
+      "unfinishedWithin160": 5,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 2,
+      "min": 26,
+      "max": 88,
+      "over160": 0,
+      "unfinishedWithin160": 6,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 8,
+      "min": 10,
+      "max": 98,
+      "over160": 0,
+      "unfinishedWithin160": 5,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 100,
+      "groupSize": 1,
+      "min": 4,
+      "max": 96,
+      "over160": 0,
+      "unfinishedWithin160": 71,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 100,
+      "groupSize": 2,
+      "min": 2,
+      "max": 92,
+      "over160": 0,
+      "unfinishedWithin160": 58,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 100,
+      "groupSize": 8,
+      "min": 4,
+      "max": 100,
+      "over160": 0,
+      "unfinishedWithin160": 72,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 1,
+      "min": 4,
+      "max": 98,
+      "over160": 0,
+      "unfinishedWithin160": 290,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 2,
+      "min": 2,
+      "max": 104,
+      "over160": 0,
+      "unfinishedWithin160": 293,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 8,
+      "min": 4,
+      "max": 102,
+      "over160": 0,
+      "unfinishedWithin160": 282,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 20,
+      "groupSize": 1,
+      "min": 18,
+      "max": 96,
+      "over160": 0,
+      "unfinishedWithin160": 5,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 20,
+      "groupSize": 2,
+      "min": 18,
+      "max": 92,
+      "over160": 0,
+      "unfinishedWithin160": 7,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 20,
+      "groupSize": 8,
+      "min": 8,
+      "max": 82,
+      "over160": 0,
+      "unfinishedWithin160": 9,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 100,
+      "groupSize": 1,
+      "min": 4,
+      "max": 88,
+      "over160": 0,
+      "unfinishedWithin160": 67,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 100,
+      "groupSize": 2,
+      "min": 10,
+      "max": 106,
+      "over160": 0,
+      "unfinishedWithin160": 64,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 100,
+      "groupSize": 8,
+      "min": 8,
+      "max": 96,
+      "over160": 0,
+      "unfinishedWithin160": 84,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 300,
+      "groupSize": 1,
+      "min": 2,
+      "max": 96,
+      "over160": 0,
+      "unfinishedWithin160": 284,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 300,
+      "groupSize": 2,
+      "min": 4,
+      "max": 96,
+      "over160": 0,
+      "unfinishedWithin160": 287,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 1,
+      "fleet": 300,
+      "groupSize": 8,
+      "min": 4,
+      "max": 98,
+      "over160": 0,
+      "unfinishedWithin160": 289,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 20,
+      "groupSize": 1,
+      "min": 4,
+      "max": 84,
+      "over160": 0,
+      "unfinishedWithin160": 4,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 20,
+      "groupSize": 2,
+      "min": 12,
+      "max": 84,
+      "over160": 0,
+      "unfinishedWithin160": 8,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 20,
+      "groupSize": 8,
+      "min": 16,
+      "max": 88,
+      "over160": 0,
+      "unfinishedWithin160": 3,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 100,
+      "groupSize": 1,
+      "min": 8,
+      "max": 94,
+      "over160": 0,
+      "unfinishedWithin160": 78,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 100,
+      "groupSize": 2,
+      "min": 4,
+      "max": 96,
+      "over160": 0,
+      "unfinishedWithin160": 69,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 100,
+      "groupSize": 8,
+      "min": 4,
+      "max": 104,
+      "over160": 0,
+      "unfinishedWithin160": 65,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 300,
+      "groupSize": 1,
+      "min": 2,
+      "max": 104,
+      "over160": 0,
+      "unfinishedWithin160": 288,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 300,
+      "groupSize": 2,
+      "min": 2,
+      "max": 98,
+      "over160": 0,
+      "unfinishedWithin160": 288,
+      "exhausted": 0
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 2,
+      "fleet": 300,
+      "groupSize": 8,
+      "min": 4,
+      "max": 104,
+      "over160": 0,
+      "unfinishedWithin160": 289,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 1,
+      "min": 58,
+      "max": 282,
+      "over160": 8,
+      "unfinishedWithin160": 1,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 2,
+      "min": 20,
+      "max": 208,
+      "over160": 7,
+      "unfinishedWithin160": 0,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 8,
+      "min": 30,
+      "max": 206,
+      "over160": 5,
+      "unfinishedWithin160": 0,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 100,
+      "groupSize": 1,
+      "min": 20,
+      "max": 294,
+      "over160": 33,
+      "unfinishedWithin160": 19,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 100,
+      "groupSize": 2,
+      "min": 28,
+      "max": 254,
+      "over160": 30,
+      "unfinishedWithin160": 34,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 100,
+      "groupSize": 8,
+      "min": 28,
+      "max": 260,
+      "over160": 33,
+      "unfinishedWithin160": 38,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 1,
+      "min": 12,
+      "max": 268,
+      "over160": 105,
+      "unfinishedWithin160": 87,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 2,
+      "min": 16,
+      "max": 262,
+      "over160": 95,
+      "unfinishedWithin160": 121,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 8,
+      "min": 26,
+      "max": 280,
+      "over160": 77,
+      "unfinishedWithin160": 163,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 20,
+      "groupSize": 1,
+      "min": 38,
+      "max": 258,
+      "over160": 6,
+      "unfinishedWithin160": 0,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 20,
+      "groupSize": 2,
+      "min": 44,
+      "max": 204,
+      "over160": 5,
+      "unfinishedWithin160": 2,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 20,
+      "groupSize": 8,
+      "min": 30,
+      "max": 228,
+      "over160": 2,
+      "unfinishedWithin160": 10,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 100,
+      "groupSize": 1,
+      "min": 28,
+      "max": 274,
+      "over160": 29,
+      "unfinishedWithin160": 19,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 100,
+      "groupSize": 2,
+      "min": 32,
+      "max": 250,
+      "over160": 21,
+      "unfinishedWithin160": 34,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 100,
+      "groupSize": 8,
+      "min": 16,
+      "max": 258,
+      "over160": 28,
+      "unfinishedWithin160": 41,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 300,
+      "groupSize": 1,
+      "min": 18,
+      "max": 294,
+      "over160": 97,
+      "unfinishedWithin160": 92,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 300,
+      "groupSize": 2,
+      "min": 14,
+      "max": 262,
+      "over160": 77,
+      "unfinishedWithin160": 112,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 1,
+      "fleet": 300,
+      "groupSize": 8,
+      "min": 10,
+      "max": 264,
+      "over160": 98,
+      "unfinishedWithin160": 127,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 20,
+      "groupSize": 1,
+      "min": 44,
+      "max": 208,
+      "over160": 4,
+      "unfinishedWithin160": 0,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 20,
+      "groupSize": 2,
+      "min": 24,
+      "max": 266,
+      "over160": 7,
+      "unfinishedWithin160": 3,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 20,
+      "groupSize": 8,
+      "min": 24,
+      "max": 198,
+      "over160": 2,
+      "unfinishedWithin160": 9,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 100,
+      "groupSize": 1,
+      "min": 28,
+      "max": 270,
+      "over160": 28,
+      "unfinishedWithin160": 13,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 100,
+      "groupSize": 2,
+      "min": 10,
+      "max": 248,
+      "over160": 28,
+      "unfinishedWithin160": 21,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 100,
+      "groupSize": 8,
+      "min": 14,
+      "max": 258,
+      "over160": 30,
+      "unfinishedWithin160": 32,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 300,
+      "groupSize": 1,
+      "min": 14,
+      "max": 292,
+      "over160": 101,
+      "unfinishedWithin160": 92,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 300,
+      "groupSize": 2,
+      "min": 20,
+      "max": 262,
+      "over160": 92,
+      "unfinishedWithin160": 97,
+      "exhausted": 0
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 2,
+      "fleet": 300,
+      "groupSize": 8,
+      "min": 10,
+      "max": 274,
+      "over160": 87,
+      "unfinishedWithin160": 147,
+      "exhausted": 0
+    }
+  ],
+  "probes": [
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 1,
+      "reached": 18,
+      "returned": 15,
+      "lastMove": 57,
+      "movementsLast20": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frozenAllPriorities": true,
+      "rotationExhausted": 0,
+      "cutByDone": 1,
+      "ablations": {
+        "epoch": 0,
+        "original": {
+          "firstStepMoves": 0,
+          "plannedMovesLater": 0,
+          "exhausted": 0
+        },
+        "horizon32": {
+          "firstStepMoves": 1,
+          "plannedMovesLater": 1,
+          "exhausted": 0
+        },
+        "removeCompleted": {
+          "firstStepMoves": 2,
+          "plannedMovesLater": 2,
+          "exhausted": 0
+        }
+      },
+      "extended": null,
+      "solo": {
+        "agentId": 8,
+        "lowerBound": 82,
+        "returnedAt": 82
+      },
+      "traceSha256": "6f672b785b29fbccbdd6ac0708d880cd9f206ad5e04f160f7ecbb0b71f0e3291"
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 8,
+      "reached": 20,
+      "returned": 15,
+      "lastMove": 98,
+      "movementsLast20": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frozenAllPriorities": true,
+      "rotationExhausted": 0,
+      "cutByDone": 0,
+      "ablations": {
+        "epoch": 0,
+        "original": {
+          "firstStepMoves": 0,
+          "plannedMovesLater": 0,
+          "exhausted": 0
+        },
+        "horizon32": {
+          "firstStepMoves": 3,
+          "plannedMovesLater": 3,
+          "exhausted": 0
+        },
+        "removeCompleted": {
+          "firstStepMoves": 3,
+          "plannedMovesLater": 3,
+          "exhausted": 0
+        }
+      },
+      "extended": null,
+      "solo": {
+        "agentId": 8,
+        "lowerBound": 98,
+        "returnedAt": 98
+      },
+      "traceSha256": "75e870d06e9cd79bea817dca713b120442eb63b4c0c3c3f635912cbcda55d019"
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 1,
+      "reached": 20,
+      "returned": 10,
+      "lastMove": 50,
+      "movementsLast20": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frozenAllPriorities": true,
+      "rotationExhausted": 0,
+      "cutByDone": 0,
+      "ablations": {
+        "epoch": 0,
+        "original": {
+          "firstStepMoves": 0,
+          "plannedMovesLater": 0,
+          "exhausted": 0
+        },
+        "horizon32": {
+          "firstStepMoves": 18,
+          "plannedMovesLater": 21,
+          "exhausted": 0
+        },
+        "removeCompleted": {
+          "firstStepMoves": 1,
+          "plannedMovesLater": 2,
+          "exhausted": 0
+        }
+      },
+      "extended": null,
+      "solo": {
+        "agentId": 63,
+        "lowerBound": 98,
+        "returnedAt": 98
+      },
+      "traceSha256": "08d02670a89d17fa320c4a65a555ff3a311565ea7f2a0c521bbddc7579b8e59d"
+    },
+    {
+      "map": "25_5_2_5_2_1",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 8,
+      "reached": 35,
+      "returned": 18,
+      "lastMove": 66,
+      "movementsLast20": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frozenAllPriorities": true,
+      "rotationExhausted": 0,
+      "cutByDone": 0,
+      "ablations": {
+        "epoch": 0,
+        "original": {
+          "firstStepMoves": 0,
+          "plannedMovesLater": 0,
+          "exhausted": 0
+        },
+        "horizon32": {
+          "firstStepMoves": 37,
+          "plannedMovesLater": 50,
+          "exhausted": 0
+        },
+        "removeCompleted": {
+          "firstStepMoves": 7,
+          "plannedMovesLater": 7,
+          "exhausted": 0
+        }
+      },
+      "extended": null,
+      "solo": {
+        "agentId": 97,
+        "lowerBound": 102,
+        "returnedAt": 102
+      },
+      "traceSha256": "f885ffe48b205eddca38d335e2f73bab3f49ccfdda570e7739399161a90a66cf"
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 1,
+      "reached": 18,
+      "returned": 11,
+      "lastMove": 160,
+      "movementsLast20": [
+        9,
+        9,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ],
+      "frozenAllPriorities": false,
+      "rotationExhausted": 0,
+      "cutByDone": 0,
+      "ablations": null,
+      "extended": {
+        "limit": 640,
+        "ticks": 640,
+        "reached": 18,
+        "returned": 18,
+        "complete": false,
+        "lastMove": 282,
+        "idleTail": 358,
+        "frozenFullPriorityCycle": true,
+        "exhausted": 0,
+        "traceSha256": "11091a9d026200fad66a1f4e8ca1722103b189cbd570b92011c748f8a739568d"
+      },
+      "solo": {
+        "agentId": 11,
+        "lowerBound": 282,
+        "returnedAt": 282
+      },
+      "traceSha256": "e0141fb7eb01a2733b91b8ef32efa53ba67087a5864db2c17f1b23f8b5130c4e"
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 20,
+      "groupSize": 8,
+      "reached": 20,
+      "returned": 15,
+      "lastMove": 160,
+      "movementsLast20": [
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        7,
+        6,
+        6,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "frozenAllPriorities": false,
+      "rotationExhausted": 0,
+      "cutByDone": 0,
+      "ablations": null,
+      "extended": {
+        "limit": 640,
+        "ticks": 214,
+        "reached": 20,
+        "returned": 20,
+        "complete": true,
+        "lastMove": 214,
+        "idleTail": 0,
+        "frozenFullPriorityCycle": false,
+        "exhausted": 0,
+        "traceSha256": "85962eb77efa2f51c63a606b2a73cb2519c2afb875e4dedc3adea4a0f2322f30"
+      },
+      "solo": {
+        "agentId": 9,
+        "lowerBound": 206,
+        "returnedAt": 206
+      },
+      "traceSha256": "1d75d081ce6e00bac60d341b3578652d32df85e0309de4abc9c9b79946801c8d"
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 1,
+      "reached": 188,
+      "returned": 108,
+      "lastMove": 160,
+      "movementsLast20": [
+        56,
+        56,
+        54,
+        53,
+        51,
+        50,
+        49,
+        48,
+        45,
+        43,
+        44,
+        43,
+        43,
+        42,
+        42,
+        42,
+        40,
+        39,
+        38,
+        39
+      ],
+      "frozenAllPriorities": false,
+      "rotationExhausted": 0,
+      "cutByDone": 0,
+      "ablations": null,
+      "extended": {
+        "limit": 640,
+        "ticks": 640,
+        "reached": 188,
+        "returned": 140,
+        "complete": false,
+        "lastMove": 267,
+        "idleTail": 373,
+        "frozenFullPriorityCycle": true,
+        "exhausted": 0,
+        "traceSha256": "ff8a47e513dbd9ad0e77d5e501161d508db672827eda8b39daddefb899d0057e"
+      },
+      "solo": {
+        "agentId": 263,
+        "lowerBound": 268,
+        "returnedAt": 268
+      },
+      "traceSha256": "7d3431bda56a51b8c7ece210476877f93780792f2352097dcf50c84a26d52848"
+    },
+    {
+      "map": "50_10_5_10_5_2",
+      "seed": 0,
+      "fleet": 300,
+      "groupSize": 8,
+      "reached": 112,
+      "returned": 60,
+      "lastMove": 160,
+      "movementsLast20": [
+        19,
+        18,
+        17,
+        17,
+        17,
+        17,
+        16,
+        16,
+        16,
+        16,
+        15,
+        15,
+        14,
+        13,
+        13,
+        12,
+        10,
+        10,
+        10,
+        10
+      ],
+      "frozenAllPriorities": false,
+      "rotationExhausted": 0,
+      "cutByDone": 0,
+      "ablations": null,
+      "extended": {
+        "limit": 640,
+        "ticks": 640,
+        "reached": 112,
+        "returned": 68,
+        "complete": false,
+        "lastMove": 217,
+        "idleTail": 423,
+        "frozenFullPriorityCycle": true,
+        "exhausted": 0,
+        "traceSha256": "5333f91ade3c0bd6e329c784686a43f72b07e9ac6269a559f287825e13d0f075"
+      },
+      "solo": {
+        "agentId": 8,
+        "lowerBound": 280,
+        "returnedAt": 280
+      },
+      "traceSha256": "edc18d1d8022a60311133d73cbb8d5ec77ef3da344b7c0a4c8c617a03d88fbde"
+    }
+  ],
+  "witness": {
+    "graph": [
+      [
+        1,
+        4,
+        5
+      ],
+      [
+        0,
+        2,
+        3
+      ],
+      [
+        1,
+        14
+      ],
+      [
+        1
+      ],
+      [
+        0
+      ],
+      [
+        0,
+        6
+      ],
+      [
+        5,
+        7
+      ],
+      [
+        6,
+        8
+      ],
+      [
+        7,
+        9
+      ],
+      [
+        8,
+        10
+      ],
+      [
+        9,
+        11
+      ],
+      [
+        10,
+        12
+      ],
+      [
+        11,
+        13
+      ],
+      [
+        12,
+        14
+      ],
+      [
+        13,
+        2
+      ]
+    ],
+    "starts": [
+      0,
+      1
+    ],
+    "goals": [
+      2,
+      4
+    ],
+    "limit": 20,
+    "solverMoves": 0,
+    "feasiblePaths": [
+      [
+        0,
+        0,
+        1,
+        2,
+        2,
+        2,
+        14,
+        13,
+        12,
+        11,
+        10,
+        9,
+        8,
+        7,
+        6,
+        5,
+        0
+      ],
+      [
+        1,
+        3,
+        3,
+        1,
+        0,
+        4,
+        0,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    ],
+    "note": "Le second robot reste chez lui après t=7 ; le premier termine à t=16 par le détour."
+  }
+}

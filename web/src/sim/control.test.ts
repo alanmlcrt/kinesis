@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_CONTROL, route, validateControl } from './control.ts'
 import { createSim, robotPosition, step, type State, onGround } from './sim.ts'
-import { regularLayout, DEFAULT_LAYOUT, PRESETS } from './layout.ts'
+import { regularLayout, DEFAULT_LAYOUT, PRESETS, templateLayout } from './layout.ts'
 import { runReplication, validateCampaign } from './campaign.ts'
 
 const windowControl = { ...DEFAULT_CONTROL, method: 'window' as const }
@@ -148,4 +148,17 @@ test('campagne : séries et opérations identiques au moteur, méthodes actuelle
 test('fenêtre : flotte de 300 robots, réservations et occupations sûres', () => {
   const s = createSim(0xffffffff, 300, DEFAULT_LAYOUT, windowControl)
   for (let i = 0; i < 300; i++) { step(s); invariant(s) }
+})
+
+test('cession : invariants, déterminisme et places cédées sur plan dense', () => {
+  const layout = templateLayout('skypod-dense', DEFAULT_LAYOUT.width, DEFAULT_LAYOUT.depth, DEFAULT_LAYOUT.levels, 2)
+  const run = () => {
+    const s = createSim(1, 60, layout, { ...DEFAULT_CONTROL, method: 'yield' })
+    for (let i = 0; i < 3000; i++) { step(s); if (i % 50 === 0) invariant(s) }
+    invariant(s)
+    return s
+  }
+  const a = run(), b = run()
+  assert.ok((a.controlStats.yields ?? 0) > 0, 'aucune cession')
+  assert.deepEqual(a.robots.map((r) => [r.x, r.z, r.level, r.phase, r.visits]), b.robots.map((r) => [r.x, r.z, r.level, r.phase, r.visits]))
 })

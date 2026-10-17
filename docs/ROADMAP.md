@@ -1,21 +1,32 @@
 # Feuille de route
 
+Outillage du 15 octobre 2026 : BMAD Method 6.12.4 installé localement pour Claude
+Code et Codex (guide `docs/BMAD.md`). L'étape produit en cours reste inchangée.
+
 Une étape à la fois. Une étape n'est cochée que si son critère « fini quand » est vérifié
 dans le navigateur (`npm run check`) et rapporté. Les cadences sont mesurées, jamais estimées.
 
 Ordre adapté à la demande du 10 octobre 2026 : étape 5 réalisée avant l'étape 4.
 
+**Décision du 17 octobre 2026** (séance de forge, `docs/bmad/forge/lab-de-mesure-analyser/forged-idea.md`) :
+étape 9 suspendue, seule sa détection de blocage passe à l'étape Lab. Ordre :
+1) retirer « Rangement » du banc actuel (effet affiché = bruit, ABC ne change que
+l'étiquette des bacs) ; 2) étape **Demande** (commandes tirées d'un profil, lignes/h,
+regroupement, règle de choix du bac par architecture) ; 3) étape **Lab** (Analyser
+refait : cahier des charges, verdict « moins de robots pour l'objectif », arrêt à ±5 %,
+tableau des essais). 1) réalisé le 17 octobre ; étape en cours : 2) Demande, à cadrer
+par `bmad-spec`.
+
 Affinement visuel demandé le 11 octobre 2026 : interface et scène passées à un thème
-clair et sobre, contrôlé sur ordinateur et fenêtre mobile. Étapes 7 (7a–7e) et 8 réalisées ; étape 9 en cours.
+clair et sobre, contrôlé sur ordinateur et fenêtre mobile. Étapes 7 (7a–7e) et 8 réalisées ; étape 9 suspendue le 17 octobre.
 Affinement demandé ensuite : configurateur compact organisé autour d’un motif de
 rangée, de blocs répétés et d’un aperçu avant génération ; édition manuelle et
-implantation régulière conservées. La validation scientifique de l’étape 9 reste ouverte.
+implantation régulière conservées. La validation scientifique de l’étape 9 reste ouverte (suspendue).
 
 Demande suivante du 11 octobre : priorité à un laboratoire ludique, avec parcours
 Concevoir → Simuler → Analyser, lancement explicite, inspection des robots et courbes
-du run activables : laboratoire interactif réalisé et vérifié. La prochaine étape
-reste la poursuite de la validation scientifique ouverte ; le laboratoire ne valide
-pas le solveur.
+du run activables : laboratoire interactif réalisé et vérifié. Le laboratoire ne valide
+pas le solveur ; prochaine étape : voir la décision du 17 octobre ci-dessus.
 
 - [x] **Concevoir en écran, matrice interactive, travée à 2 cellules (demande du 11 octobre).**
   Concevoir n’est plus une modale : matrice au centre (peinture à la souris, fantôme de
@@ -34,12 +45,64 @@ pas le solveur.
   de Simuler ; flotte plus active (avance de 3 cycles au lieu d’attendre le dernier robot).
   Fusion du pinceau cloud (67a9ced) ; file de station à 2 robots contre le blocage
   définitif de la flotte autour des stations ; traînée du robot sélectionné dans Simuler.
+  Le 13 octobre : quatrième pilotage « RHCR + cession » (un robot arrêté qui barre le
+  passage s’écarte si cela débloque l’autre), non validé.
+  Correction ciblée du 13 octobre : modèle dense à rangées jointives sur toute la largeur,
+  sans la colonne vide introduite après chaque bloc de 12 rangées ; tests ciblés et
+  application dans le navigateur vérifiés (suite complète dispensée par l’utilisateur).
+
+Le 13 octobre : choix de pinceau Point/Ligne/Zone retiré de Concevoir ; dessin direct
+au clic ou clic maintenu, gomme au clic droit et annulation par geste conservés.
+Configuration affinée ensuite : Stock et flux / Rangement / Flotte, quatre choix de
+rangement illustrés et aide sur le réapprovisionnement. « Rangement initial » devient
+« Rangement » ; le flux actuel conserve les références/créneaux, sans affectation
+dynamique d'arrivées arbitraires.
+Schémas colorés comme les articles de la scène, lettres A/B/C/D pour les quatre
+références ; A supposé le plus vendu, puis B, C et D. Choix « Par popularité » dans
+Concevoir (valeur enregistrée `abc` conservée), sans données de vente réelles.
+Le 14 octobre : réglage de flotte par un seul curseur, borné au nombre de robots
+compatible avec le plan (300 au plus), nombre choisi sur la ligne du titre.
+Champ et boutons −/+ retirés ; flotte ajustée si la capacité du plan diminue.
+
+- [ ] **Articles, demande et méthodes de stockage (demande du 13 octobre).** Bacs
+  monoarticle, contenu visuel associé aux références ; comparaison des placements et
+  des architectures sur les mêmes commandes. Proposition et ordre : `docs/STORAGE.md`.
+  Commandes, stock quantifié et méthodes fondées sur une demande réelle non implémentés.
+  Précision utilisateur : stations de charge pour recevoir/ranger les articles et
+  stations de décharge pour les prélever ; flux entrants/sortants et flotte commune
+  proposés dans `docs/STORAGE.md`. Flux de caisses entières avec réapprovisionnement
+  synthétique réalisé ; calendrier de demande et prélèvement d'unités à venir. Modèles physiques des deux
+  stations réalisés (portique d’entrée, poste de sortie), posables et sauvegardés par
+  type dans Concevoir ; cycle fermé conservé pour les anciens plans.
+  - [x] Modèles physiques réception/préparation : pose, annulation, JSON, emprise et
+    passage du robot chargé contrôlés ; 90 tests, build et contrôle navigateur réussis,
+    captures ordinateur/mobile inspectées (13 octobre).
+    Choix de charge/décharge désormais visible dès l’ouverture de Concevoir et activant
+    directement la pose, correction vérifiée sur localhost:5173 (contrôle ciblé).
+  - [x] Bacs monoarticle et rangement initial : quatre références d’exemple, formes et
+    couleurs distinctes, aléatoire/proximité/par référence/ABC illustratif ; contenus
+    et liserés conformes à `Bin.article`, transférés avec la caisse.
+  - [x] Transfert animé robot/poste/robot : plateau élévateur, trois étapes moteur,
+    pause et continuité ; durée de service illustrative passée à 1,6 s, mesures
+    antérieures non directement comparables. Demande et prélèvement d’unités à venir.
+  - [x] Entrées/sorties et convoyeurs dans les huit plans prêts : caisses expédiées
+    réellement retirées, nouvelles caisses entrantes et rangement par la flotte,
+    réapprovisionnement synthétique de même référence ; compteur de sorties en fin
+    de convoyeur. Flux désactivable, anciens plans en cycle fermé. 99 tests et
+    `npm run verify` complet réussis, 0 erreur console, captures ordinateur/mobile
+    inspectées. Calendriers de commandes et quantités restent à réaliser.
 
 - [ ] **Parcours, comparaison et missions (proposition validée le 12 octobre).** Étapes,
   une à la fois :
-  - [ ] **A. Banc d’essai** : Analyser en un écran ; plans enregistrés en cartes, 2–3 à
-    comparer, ce qui varie (plan / pilotage / flotte), même protocole, courbe débit/flotte
-    avec IC et front capacité/débit.
+  - [x] **A. Banc d’essai (refait le 14 octobre)** : Analyser en un écran ; référence =
+    plan appliqué, un paramètre à la fois (robots, pilotage, technologie,
+    remplissage, niveaux, entrées, allée, rangées par bloc, stations, plans enregistrés),
+    même protocole, effets classés avec IC 95 %. Vérifié : `npm run verify`, `bench.mjs`.
+    Correction du 15 octobre vérifiée (100 tests, build, navigateur, Edge/Firefox) : durée complète (démarrage inclus) ou
+    après chauffe, débits début/fin, classement incomplet sans effet « net » ; le
+    débit sur durée complète ne constitue pas une mesure du régime établi.
+  - [ ] **A2. Croisement de deux paramètres** : grille de toutes les combinaisons, carte de
+    chaleur avec IC, interaction signalée (remplace l’ancienne exploration bloc × allée).
   - [ ] **B. Missions chiffrées** : objectif atteint seulement si la borne basse de l’IC
     le dépasse ; record personnel et plan associé ; écarts affichés dans Concevoir.
   - [ ] **C. Indicateurs resserrés** : densité, robots au coude, productivité par robot,
@@ -146,7 +209,8 @@ pas le solveur.
   vérifiés ; rendu conforme au moteur, parcours éditeur/campagne/export et captures
   ordinateur/mobile contrôlés, vérification complète réussie.
 
-- [ ] **9. Passage à l'échelle et validation.** Solveur à fenêtre glissante (RHCR), validation
+- [ ] **9. Passage à l'échelle et validation (suspendue le 17 octobre 2026 ; détection de
+  blocage reprise par l'étape Lab).** Solveur à fenêtre glissante (RHCR), validation
   contre le jeu MAPF 3D (ICAPS 2024) ; décider, mesures à l'appui, si la simulation doit
   changer de technologie pour tenir des centaines de robots.
   RHCR priorisé ajouté au moteur, au run et aux campagnes ; noyau partagé avec les
@@ -155,6 +219,30 @@ pas le solveur.
   Validation scientifique encore ouverte : archives officielles téléchargées avec
   toutes les paires départ = arrivée ; scénarios mobiles dérivés explicitement,
   progression incomplète en flotte dense. Résultats et limites : `docs/VALIDATION.md`.
+  Cadrage documentaire du 15 octobre :
+  `docs/bmad/specs/spec-validation-etape-9/SPEC.md` et sa matrice de validation
+  distinguent corpus officiel mobile, tâches encore absentes, progression dense,
+  campagnes longues et décision de passage à l’échelle. Source officielle exploitable,
+  critères de progression, matrice des campagnes et budgets d’acceptation restent à
+  préciser ; aucune nouvelle mesure ni clôture de l’étape par ce cadrage.
+  Premier lot implémenté le 15 octobre : audit CSV autonome et contrôle explicite
+  du corpus officiel mobile (`benchmark -- --audit-only --require-mobile`), rapport
+  écrit avant refus ; 290 000 paires locales stationnaires confirmées. Sondes dérivées
+  conservées séparément. Ce lot outille CAP-1 sans lever le manque de corpus mobile.
+  Vérifié : huit tests dédiés, 108 tests au total, benchmark puis `npm run verify`
+  complets réussis, zéro erreur console, captures ordinateur/mobile inspectées.
+  Lot CAP-2 : tâches aller-retour et buts partagés ajoutés au benchmark, sans changer
+  le noyau. 54 sondes dérivées, aucun conflit détecté, mais aucune flotte entièrement
+  revenue dans les 160 pas ; visites et retours séparés, scénarios et traces rejouables.
+  Les 18 anciennes sondes gardent leurs résultats déterministes. Étape toujours ouverte.
+  Vérifié : 16 tests ciblés, 116 tests au total, build et contrôle navigateur complet
+  réussis, zéro erreur console, captures ordinateur/mobile inspectées.
+  Diagnostic du 15 octobre : `docs/bmad/diagnostic-progression-mapf.md` et preuves
+  rejouables. 1 135 occurrences de tâches demandent plus de 160 pas sans trafic ;
+  huit cas rejoués, dont sept atteignent un état figé démontré sous la politique
+  actuelle, un termine à 214 pas. Aucun budget de recherche épuisé. Horizon court,
+  dégagement coopératif et occupation par les robots terminés à traiter ; simple
+  prolongement insuffisant. Moteur inchangé, aucun verdict de validation acquis.
   Lot de détour (17 octobre 2026) : contournement d'un robot arrêté à son but,
   sans le déplacer, dans le benchmark et le pilotage RHCR de l'entrepôt ; guide
   spatial borné et préfixe sûr conservé. Régression de 11 pas, graphes dirigés,

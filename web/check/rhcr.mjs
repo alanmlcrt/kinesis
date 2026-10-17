@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { runReplication } from '../src/sim/campaign.ts'
 
 // Le pilotage se choisit dans Concevoir (carte « Pilotage des robots ») puis s'applique avec le plan.
 async function pilot(page, method) {
@@ -12,9 +10,16 @@ async function pilot(page, method) {
 }
 
 export async function checkRhcr({ page, measure }) {
-  const layout = await page.evaluate(() => JSON.stringify(window.kinesis.sim.layout))
   const wasPaused = await page.getByRole('button', { name: 'Lecture', exact: true }).count() === 1
   if (!wasPaused) await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  // RHCR + cession : choisi dans Concevoir, appliqué, la flotte avance.
+  await pilot(page, 'yield')
+  await page.locator('#tab-concevoir').click()
+  await page.screenshot({ path: fileURLToPath(new URL('./yield-editor.png', import.meta.url)) })
+  await page.locator('#tab-simulation').click()
+  if (await page.getByRole('button', { name: 'Lecture', exact: true }).count()) await page.getByRole('button', { name: 'Lecture', exact: true }).click()
+  assert.ok((await measure(1)).totalMove > 0)
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await pilot(page, 'whole') // part d'un autre pilotage pour vérifier le changement
   await pilot(page, 'rhcr')
   if (await page.getByRole('button', { name: 'Pause', exact: true }).count()) await page.getByRole('button', { name: 'Pause', exact: true }).click()
@@ -39,33 +44,10 @@ export async function checkRhcr({ page, measure }) {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: fileURLToPath(new URL('./rhcr-live-mobile.png', import.meta.url)) })
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.locator('#tab-analyser').click()
-  const dialog = page.locator('section[aria-labelledby="campaign-title"]')
-  await dialog.getByRole('checkbox', { name: 'Comparer trajet entier / fenêtre glissante' }).check()
-  const rolling = dialog.getByRole('checkbox', { name: 'RHCR priorisé : replanifier au premier arrêt sûr' })
-  await rolling.focus(); await page.keyboard.press('Space'); assert.equal(await rolling.isChecked(), true)
-  await dialog.getByRole('radio', { name: 'Emprise au sol égale', exact: true }).check()
-  for (const [name, value] of Object.entries({ fleets: '2', replications: '2', seconds: '800', seed: '3' })) await dialog.locator(`[name="${name}"]`).fill(value)
-  await page.screenshot({ path: fileURLToPath(new URL('./rhcr-settings.png', import.meta.url)) })
-  await page.setViewportSize({ width: 390, height: 844 })
-  assert.ok(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
-  await page.screenshot({ path: fileURLToPath(new URL('./rhcr-mobile.png', import.meta.url)) })
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await dialog.getByRole('button', { name: 'Lancer la campagne', exact: true }).click()
-  await dialog.getByRole('heading', { name: 'Coût de calcul du pilotage' }).waitFor({ timeout: 60000 })
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
-  const data = JSON.parse(await readFile(await download.path(), 'utf8'))
-  const p = data.manifeste.parametres
-  assert.deepEqual(p.configurations.map((c) => c.control.method), ['whole', 'rhcr'])
-  assert.ok(data.manifeste.solveur.includes('non validé'))
-  for (const r of data.replications) assert.deepEqual(r, runReplication(p.configurations[r.configuration].layout, r.fleet, r.seed, p.seconds, r.configuration, p.configurations[r.configuration].control))
-  await page.keyboard.press('Escape')
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'tab-simulation')
-  assert.equal(await page.evaluate(() => JSON.stringify(window.kinesis.sim.layout)), layout)
   await pilot(page, 'whole')
   await page.reload()
   await page.waitForFunction(() => window.kinesis?.sim.control.method === 'whole') // pilotage conservé au rechargement
   if (!wasPaused && await page.getByRole('button', { name: 'Lecture', exact: true }).count()) await page.getByRole('button', { name: 'Lecture', exact: true }).click()
-  console.log(`RHCR navigateur : quatre réplications conformes à Node ; ${live.fps.toFixed(1)} images/s, p95 ${live.p95.toFixed(1)} ms`)
-  return { live, fleets, params: p, results: data.resultats }
+  console.log(`RHCR navigateur : ${live.fps.toFixed(1)} images/s, p95 ${live.p95.toFixed(1)} ms`)
+  return { live, fleets }
 }

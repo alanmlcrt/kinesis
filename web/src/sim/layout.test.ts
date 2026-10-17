@@ -158,6 +158,29 @@ test('Skypod : un robot au sol traverse l’allée de grimpe pendant qu’un aut
   }
 })
 
+test('types de station : pose, validation, copie JSON et redimensionnement', () => {
+  const initial = structuredClone(DEFAULT_LAYOUT)
+  const incoming = editLayout(initial, 'station', 0, 0, 'inbound')
+  const outgoing = editLayout(incoming, 'station', 2, 0, 'outbound')
+  assert.equal(outgoing.stations.at(-2)?.kind, 'inbound')
+  assert.equal(outgoing.stations.at(-1)?.kind, 'outbound')
+  const saved = parseConfiguration({ version: 1, seed: 1, count: 20, layout: outgoing }).layout
+  assert.deepEqual(saved, outgoing)
+  assert.deepEqual(resizeLayout(resizeLayout(saved, 60, 40), 48, 32), outgoing)
+  assert.equal(createSim(1, 20, saved).layout.stations.find((p) => p.x === 0)?.kind, 'inbound')
+  assert.throws(() => validateLayout({ ...initial, stations: [{ x: 0, z: 0, kind: 'other' }] } as unknown as Layout), /Type de station/)
+  assert.equal(editLayout(initial, 'station', 0, 0).stations.at(-1)?.kind, undefined, 'ancienne station compatible')
+})
+
+test('modèle dense : rayonnages jointifs après la douzième rangée et jusqu’au bord droit', () => {
+  for (const width of [16, 24, 48, 64, 80]) {
+    const plan = templateLayout('skypod-dense', width, 32, 4, 4)
+    const xs = [...new Set(plan.racks.map((p) => p.x))]
+    assert.deepEqual(xs, Array.from({ length: Math.floor((width - 8) / 3) + 1 }, (_, i) => 4 + i * 3))
+    assert.ok(validateLayout(plan) > 0)
+  }
+})
+
 test('modèles par technologie : plans valides à toute taille raisonnable, cycles complets', () => {
   for (const t of TEMPLATES) {
     for (const [w, d] of [[24, 20], [48, 32], [80, 64]]) {

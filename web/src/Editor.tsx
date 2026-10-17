@@ -2,18 +2,26 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ke
 import { editLayout, layoutMetrics, rackBounds, regularLayout, resizeLayout, TEMPLATES, templateLayout, validateLayout, profileLabel, withProfile, type Architecture, type Layout } from './sim/layout.ts'
 import { loadPlans, savePlans } from './preferences.ts'
 import type { Control } from './sim/control.ts'
+import { ARTICLES } from './sim/articles.ts'
+import { ARTICLE_COLORS } from './colors.ts'
 
 type Tool = 'rack' | 'station' | 'lift' | 'erase'
-type Mode = 'point' | 'line' | 'area'
 type Cell = { x: number; z: number }
 type Method = Control['method']
 // Pilotage des robots au sol ; détails et limites dans docs/VALIDATION.md.
 const METHODS: [Method, string, string][] = [
   ['rhcr', 'RHCR priorisé', 'Par défaut. Recherche espace-temps par ordre de priorité, replanifiée au premier arrêt sûr (version simplifiée de la méthode MAPF). Le plus de robots en mouvement, mais le plus coûteux en calcul.'],
+  ['yield', 'RHCR + cession', 'RHCR priorisé ; en plus, un robot arrêté qui barre le passage d’un autre s’écarte sur une case voisine dès qu’il n’est ni en service ni en manutention, puis reprend sa route.'],
   ['window', 'Fenêtre glissante', 'Réserve seulement les prochains déplacements, puis replanifie.'],
   ['whole', 'Trajet entier', 'Chaque robot réserve tout son trajet avant de partir. Le plus prudent, mais les robots attendent beaucoup dès que la flotte grandit.'],
 ]
 const ARCHITECTURES: [Architecture, string][] = [['skypod', 'Skypod 2025+'], ['classic', 'Skypod classique'], ['lifts', 'Ascenseurs'], ['autostore', 'AutoStore']]
+const STORAGE = [
+  { value: 'random', name: 'Aléatoire', description: 'Références mélangées, sans zone dédiée.', cells: '1324241331422431' },
+  { value: 'near-station', name: 'Près des stations', description: 'À stock partiel, les places proches des stations sont remplies en premier.', cells: '........12341234' },
+  { value: 'by-article', name: 'Par référence', description: 'Les bacs du même article sont regroupés.', cells: '1234123412341234' },
+  { value: 'abc', name: 'Par popularité', description: 'A, le plus vendu, près des sorties ; puis B, C et D aux accès plus éloignés.', cells: '4444333322221111' },
+] as const
 // Ce qu'il faut savoir d'une technologie pour la configurer ; hypothèses détaillées dans docs/SKYPOD.md et docs/PROFILES.md.
 const HOW: Record<Architecture, string> = {
   skypod: 'Le robot roule au sol, passe sous les rayonnages et grimpe dans l’allée entre deux rayonnages face à face : un bac de chaque côté par niveau.',
@@ -59,8 +67,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   const [liftSteps, setLiftSteps] = useState(String(layout.liftSteps ?? 15))
   const [storage, setStorage] = useState(layout.storage)
   const [tool, setTool] = useState<Tool>('rack')
-  const [mode, setMode] = useState<Mode>('point')
-  const [shape, setShape] = useState<{ tool: Tool; start: Cell; end: Cell } | null>(null)
+  const [stationKind, setStationKind] = useState<'inbound' | 'outbound'>('outbound')
   const [method, setMethod] = useState(initialMethod)
   const [cursor, setCursor] = useState({ x: 2, z: 2 })
   const [hover, setHover] = useState<Cell | null>(null)
@@ -70,9 +77,9 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   const [notice, setNotice] = useState('Brouillon : la simulation en cours continue jusqu’à « Appliquer le plan ».')
   const svg = useRef<SVGSVGElement>(null)
   const current = useRef(draft); current.current = draft
-  // Geste en cours : trait de pinceau (un seul pas d'annulation), ligne/zone, ou poignée de redimensionnement (base figée au début du geste).
+  // Geste en cours : trait de pinceau (un seul pas d'annulation) ou poignée de redimensionnement (base figée au début du geste).
   type Stroke = { kind: 'paint'; tool: Tool; last: Cell; seen: Set<string>; base: Layout; done: number; skipped: number; error: string }
-  const gesture = useRef<Stroke | { kind: 'shape'; tool: Tool; start: Cell; end: Cell } | { kind: 'resize'; axis: 'x' | 'z' | 'xz'; x: number; y: number; scale: number; base: Layout } | null>(null)
+  const gesture = useRef<Stroke | { kind: 'resize'; axis: 'x' | 'z' | 'xz'; x: number; y: number; scale: number; base: Layout } | null>(null)
 
   const commit = (plan: Layout, record = true) => {
     const previous = current.current
@@ -104,7 +111,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
       const c = snap(g.tool, { x: from.x + (to.x - from.x) * i / Math.max(1, n), z: from.z + (to.z - from.z) * i / Math.max(1, n) }), id = `${c.x},${c.z}`
       if (g.seen.has(id)) continue
       g.seen.add(id)
-      try { const next = editLayout(plan, g.tool, c.x, c.z); if (items(next) !== items(plan)) { plan = next; g.done++ } } catch (e) { g.skipped++; g.error ||= (e as Error).message }
+      try { const next = editLayout(plan, g.tool, c.x, c.z, stationKind); if (items(next) !== items(plan)) { plan = next; g.done++ } } catch (e) { g.skipped++; g.error ||= (e as Error).message }
       setCursor(c)
     }
     g.last = to
@@ -112,7 +119,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   }
   const use = (x: number, z: number) => {
     setCursor({ x, z })
-    try { commit(editLayout(current.current, tool, x, z)) } catch (e) { fail(e) }
+    try { commit(editLayout(current.current, tool, x, z, stationKind)) } catch (e) { fail(e) }
   }
   const resize = (width: number, depth: number, base = current.current, record = true) => {
     try { commit(resizeLayout(base, width, depth), record) } catch (e) { setError(`Sol ${width} × ${depth} impossible : ${(e as Error).message}`) }
@@ -138,10 +145,8 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
       // Clic droit : gomme le temps du geste, quel que soit l'outil choisi.
       const t: Tool = e.button === 2 ? 'erase' : tool
       setHover(null)
-      if (mode === 'point') {
-        const g: Stroke = { kind: 'paint', tool: t, last: p, seen: new Set(), base: current.current, done: 0, skipped: 0, error: '' }
-        gesture.current = g; paint(g, p, true)
-      } else { const c = { x: Math.floor(p.x), z: Math.floor(p.z) }; const sh = { tool: t, start: c, end: c }; gesture.current = { kind: 'shape', ...sh }; setShape(sh) }
+      const g: Stroke = { kind: 'paint', tool: t, last: p, seen: new Set(), base: current.current, done: 0, skipped: 0, error: '' }
+      gesture.current = g; paint(g, p, true)
     }
     svg.current!.setPointerCapture(e.pointerId)
   }
@@ -156,36 +161,8 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
     }
     const p = pointAt(e), l = current.current
     if (g?.kind === 'paint') { paint(g, { x: Math.max(0, Math.min(l.width - .01, p.x)), z: Math.max(0, Math.min(l.depth - .01, p.z)) }); return }
-    if (g?.kind === 'shape') {
-      const c = { x: Math.max(0, Math.min(l.width - 1, Math.floor(p.x))), z: Math.max(0, Math.min(l.depth - 1, Math.floor(p.z))) }
-      if (g.end.x !== c.x || g.end.z !== c.z) { g.end = c; setShape({ tool: g.tool, start: g.start, end: c }) }
-      return
-    }
     const c = onFloor(p) ? snap(tool, p) : null
     setHover((h) => h?.x === c?.x && h?.z === c?.z ? h : c)
-  }
-  // Ligne (horizontale ou verticale selon le geste) ou zone : la sélection couvre des cellules ; on y loge le plus
-  // de positions possible. Travées à 4 cellules d'écart, calées pour équilibrer les marges des deux côtés.
-  const shapeCells = (t: Tool, start: Cell, end: Cell): Cell[] => {
-    const l = draft, b = rackBounds(l)
-    const horizontal = mode === 'area' || Math.abs(end.x - start.x) >= Math.abs(end.z - start.z)
-    const [x0, x1] = horizontal ? [Math.min(start.x, end.x), Math.max(start.x, end.x)] : [start.x, start.x]
-    const [z0, z1] = mode === 'area' || !horizontal ? [Math.min(start.z, end.z), Math.max(start.z, end.z)] : [start.z, start.z]
-    const seq = (a: number, z: number, step: number) => { const out: number[] = []; for (let v = a; v <= z; v += step) out.push(v); return out }
-    const up2 = (v: number) => Math.ceil(v / 2) * 2
-    let xs: number[], zs: number[]
-    if (t === 'rack' && l.profile !== 'autostore') {
-      // Une travée occupe x − 1 à x + 1 : elle doit tenir dans la sélection (une colonne cliquée suffit en vertical).
-      // Classique : allées paires à 4 cellules ; 2025+ : rayonnages jointifs, allées à 3 cellules.
-      const classic = l.generation === 'classic', pitch = classic ? 4 : 3, align = classic ? up2 : Math.ceil
-      const lo = Math.max(b.x0, align(x0 === x1 ? snap('rack', { x: x0 + .5, z: 0 }).x : x0 + 1)), hi = Math.min(b.x1, x0 === x1 ? lo : classic ? Math.floor((x1 - 1) / 2) * 2 : x1 - 1)
-      const options = (classic ? [0, 2] : [0, 1, 2]).map((d) => seq(lo + d, hi, pitch)).filter((o) => o.length)
-      const gap = (o: number[]) => Math.abs((o[0] - 1 - x0) - (x1 - o[o.length - 1] - 1))
-      xs = options.sort((a, c) => c.length - a.length || gap(a) - gap(c))[0] ?? []
-      zs = seq(Math.max(b.z0, z0), Math.min(b.z1, z1), 1)
-    } else if (t === 'rack') { xs = seq(Math.max(b.x0, x0), Math.min(b.x1, x1), 1); zs = seq(Math.max(b.z0, z0), Math.min(b.z1, z1), 1) }
-    else { xs = seq(up2(x0), x1, 2); zs = seq(up2(z0), z1, 2) }
-    return xs.flatMap((x) => zs.map((z) => ({ x, z })))
   }
   const up = () => {
     const g = gesture.current
@@ -193,22 +170,6 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
       const plan = current.current
       if (plan !== g.base) { setHistory((items) => [...items.slice(-49), g.base]); setNotice(`${g.done} ${g.tool === 'erase' ? 'retrait' : 'ajout'}${g.done > 1 ? 's' : ''}${g.skipped ? ` · ${g.skipped} position${g.skipped > 1 ? 's' : ''} sautée${g.skipped > 1 ? 's' : ''} (occupée ou hors règles)` : ''}. « Appliquer le plan » redémarre la simulation avec ce plan.`) }
       else if (g.error) setError(g.error) // trait sans effet : raison du refus (gomme comprise, ex. dernière travée)
-    }
-    // Sélection lue dans le geste, pas dans l'état React : un relâchement rapide arrive avant le rendu.
-    if (g?.kind === 'shape') {
-      const { tool: t, start, end } = g
-      let plan = current.current, done = 0, skipped = 0
-      if (t === 'erase') {
-        // Gomme en zone : tout équipement qui touche la sélection, en une seule validation.
-        const [x0, x1, z0, z1] = [Math.min(start.x, end.x), Math.max(start.x, end.x), Math.min(start.z, end.z), Math.max(start.z, end.z)]
-        const w = plan.profile === 'autostore' ? 0 : 1, hit = (p: Cell, r: number) => p.x + r >= x0 && p.x - r <= x1 && p.z >= z0 && p.z <= z1
-        const next = { ...plan, racks: plan.racks.filter((p) => !hit(p, w)), stations: plan.stations.filter((p) => !hit(p, 0)), ...(plan.lifts ? { lifts: plan.lifts.filter((p) => !hit(p, 0)) } : {}) }
-        done = items(plan) - items(next)
-        try { if (done) { validateLayout(next); plan = next } } catch (e) { skipped = done; done = 0; fail(e) }
-      } else for (const p of shapeCells(t, start, end)) { try { plan = editLayout(plan, t, p.x, p.z); done++ } catch { skipped++ } }
-      if (plan !== current.current) commit(plan)
-      setNotice(`${done} ${t === 'erase' ? 'retrait' : 'ajout'}${done > 1 ? 's' : ''}${skipped ? ` · ${skipped} ignoré${skipped > 1 ? 's' : ''} (occupé ou hors règles)` : ''}.`)
-      setShape(null)
     }
     gesture.current = null; setFrame(null)
   }
@@ -231,7 +192,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
       return rack && !autostore ? { x: rack.x - 1, w: 3, valid: true } : { x: ghost.x, w: 1, valid: !!rack || other }
     }
     let valid = true
-    try { editLayout(draft, tool, ghost.x, ghost.z) } catch { valid = false }
+    try { editLayout(draft, tool, ghost.x, ghost.z, stationKind) } catch { valid = false }
     return tool === 'rack' && !autostore ? { x: ghost.x - 1, w: 3, valid } : { x: ghost.x, w: 1, valid }
   }, [draft, tool, ghost?.x, ghost?.z])
 
@@ -250,8 +211,9 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   }), [arch, draft.width, draft.depth, fields.levels, fields.stations])
   const useTemplate = (plan: Layout) => {
     try {
-      const next = { ...plan, fill: Number(fields.fill), storage, ...(plan.profile === 'lifts' ? { liftSteps: Number(liftSteps) } : {}) }
+      const next = { ...plan, flow: 'through' as const, fill: Number(fields.fill), storage, ...(plan.profile === 'lifts' ? { liftSteps: Number(liftSteps) } : {}) }
       validateLayout(next); commit(next); setTool('rack'); setCursor({ x: 2, z: 2 })
+      setFields((f) => ({ ...f, stations: String(plan.stations.length) }))
     } catch (e) { fail(e) }
   }
   const build = () => {
@@ -277,7 +239,9 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   const autostore = draft.profile === 'autostore', classic = draft.generation === 'classic'
   const pilot: Method = classic ? 'whole' : method
   const view = frame ?? { w: draft.width, d: draft.depth }
-  const fleetShare = metrics ? Math.min(1, Number(robots) / Math.max(1, metrics.fleet)) : 0
+  const fleetLimit = Math.min(300, metrics?.fleet ?? 300)
+  const sliderMax = Math.max(1, fleetLimit)
+  useLayoutEffect(() => { setRobots((value) => String(Math.min(sliderMax, Math.max(1, Number(value) || 1)))) }, [sliderMax])
 
   // Couches mémorisées : survoler le plan ne redessine ni la grille (jusqu'à 5 120 cases) ni les équipements.
   const grid = useMemo(() => Array.from({ length: draft.width * draft.depth }, (_, i) => {
@@ -291,7 +255,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
       <rect x={p.x + .08} y={p.z + .08} width=".84" height=".84" rx=".2" />
       <text x={p.x + .5} y={p.z + .7} style={{ fontSize: '.6px' }}>{autostore ? 'P' : 'R'}</text></g>)}
     {draft.lifts?.map((p) => <g key={`l${p.x}-${p.z}`} className="plan-station plan-lift"><rect x={p.x + .08} y={p.z + .08} width=".84" height=".84" rx=".2" /><text x={p.x + .5} y={p.z + .7}>L</text></g>)}
-    {draft.stations.map((p) => <g key={`s${p.x}-${p.z}`} className="plan-station"><rect x={p.x + .08} y={p.z + .08} width=".84" height=".84" rx=".2" /><text x={p.x + .5} y={p.z + .7}>S</text></g>)}
+    {draft.stations.map((p) => <g key={`s${p.x}-${p.z}`} className="plan-station"><title>{p.kind === 'inbound' ? 'Réception · charge' : 'Préparation · décharge'}</title><rect x={p.x + .08} y={p.z + .08} width=".84" height=".84" rx=".2" /><text x={p.x + .5} y={p.z + .7}>{p.kind === 'inbound' ? 'E' : 'S'}</text></g>)}
   </>, [draft, autostore])
 
   return <section className="editor studio" aria-labelledby="editor-title">
@@ -304,15 +268,19 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           {(['rack', 'station', ...(draft.profile === 'lifts' ? ['lift'] as const : []), 'erase'] as const).map((t) => <button key={t} type="button" className={`tool tool-${t}`} aria-pressed={tool === t} onClick={() => setTool(t)}>
             <i aria-hidden="true" />{t === 'rack' ? (autostore ? 'Pile' : 'Travée') : t === 'station' ? 'Station' : t === 'lift' ? 'Ascenseur' : 'Gomme'}</button>)}
         </div>
-        <div className="seg modes" role="group" aria-label="Tracé">
-          {([['point', 'Point'], ['line', 'Ligne'], ['area', 'Zone']] as const).map(([m, text]) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{text}</button>)}
-        </div>
         <button type="button" className="undo" disabled={!history.length} onClick={() => {
           const previous = history[history.length - 1]
           if (tool === 'lift' && previous.profile !== 'lifts') setTool('rack')
           current.current = previous; setDraft(previous); setSize({ width: String(previous.width), depth: String(previous.depth) }); setLiftSteps(String(previous.liftSteps ?? 15)); setStorage(previous.storage)
           setHistory(history.slice(0, -1)); setCursor({ x: 2, z: 2 }); setError(''); setNotice('Dernière modification du plan annulée.')
         }}><span aria-hidden="true">↶ </span>Annuler la modification</button>
+      </div>
+      <div className="toolbar">
+        <div className="seg" role="group" aria-label="Type de station">
+          <button type="button" aria-pressed={tool === 'station' && stationKind === 'inbound'} onClick={() => { setTool('station'); setStationKind('inbound') }}>Charger l’entrepôt</button>
+          <button type="button" aria-pressed={tool === 'station' && stationKind === 'outbound'} onClick={() => { setTool('station'); setStationKind('outbound') }}>Décharger les articles</button>
+        </div>
+        <p className="meta">Entrée / sortie de marchandises · poser en bordure du plan pour relier les convoyeurs.</p>
       </div>
       <div className="matrix">
         <div className="ruler ruler-x"><span className="ruler-line" aria-hidden="true" />
@@ -335,18 +303,14 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           <rect className="plan-ground" width={draft.width} height={draft.depth} rx=".6" />
           {grid}
           {equipment}
-          {ghostShape && !shape && <rect className={`plan-ghost${ghostShape.valid ? '' : ' invalid'}${tool === 'erase' ? ' erase' : ''}`} x={ghostShape.x} y={ghost!.z} width={ghostShape.w} height="1" rx=".25" />}
-          {shape && <rect className={`plan-selection${shape.tool === 'erase' ? ' erase' : ''}`} x={Math.min(shape.start.x, shape.end.x)} y={Math.min(shape.start.z, shape.end.z)}
-            width={Math.abs(shape.end.x - shape.start.x) + 1} height={Math.abs(shape.end.z - shape.start.z) + 1} rx=".3" />}
-          {shape && shape.tool !== 'erase' && shapeCells(shape.tool, shape.start, shape.end).slice(0, 2500).map((p) => <rect key={`g${p.x}-${p.z}`} className="plan-ghost" x={shape.tool === 'rack' && !autostore ? p.x - 1 : p.x} y={p.z}
-            width={shape.tool === 'rack' && !autostore ? 3 : 1} height="1" rx=".25" />)}
+          {ghostShape && <rect className={`plan-ghost${ghostShape.valid ? '' : ' invalid'}${tool === 'erase' ? ' erase' : ''}`} x={ghostShape.x} y={ghost!.z} width={ghostShape.w} height="1" rx=".25" />}
           <rect className="plan-cursor" x={cursor.x} y={cursor.z} width="1" height="1" rx=".25" />
           <rect className="handle" data-handle="x" x={draft.width + .5} y={draft.depth / 2 - 2.5} width="1" height="5" rx=".5"><title>Étirer la largeur</title></rect>
           <rect className="handle" data-handle="z" x={draft.width / 2 - 2.5} y={draft.depth + .5} width="5" height="1" rx=".5"><title>Étirer la profondeur</title></rect>
           <circle className="handle" data-handle="xz" cx={draft.width + 1} cy={draft.depth + 1} r=".9"><title>Étirer le sol</title></circle>
         </svg>
       </div>
-      <p id="plan-help" className="meta">Point : cliquer ou glisser pour peindre, la travée se centre sous le pointeur. Clic droit : gommer. Ligne : glisser, horizontale ou verticale. Zone : glisser un rectangle, rempli au mieux. Poignées pour étirer le sol ; au clavier : flèches puis Entrée. {autostore ? 'Une pile occupe une cellule.' : `Une travée = allée de grimpe R entre deux rayonnages, un bac de chaque côté par niveau ; ${classic ? 'deux allées voisines à 4 cellules (cellule pleine entre les rayonnages)' : 'rayonnages voisins dos à dos, sans case vide'}.`}</p>
+      <p id="plan-help" className="meta">Cliquer pour poser, maintenir le clic et glisser pour dessiner. Clic droit : gommer. Poignées pour étirer le sol ; au clavier : flèches puis Entrée. {autostore ? 'Une pile occupe une cellule.' : `Une travée = allée de grimpe R entre deux rayonnages, un bac de chaque côté par niveau ; ${classic ? 'deux allées voisines à 4 cellules (cellule pleine entre les rayonnages)' : 'rayonnages voisins dos à dos, sans case vide'}.`}</p>
       <span className="sr-only" role="status">Emplacement x {cursor.x}, z {cursor.z}.</span>
     </div>
 
@@ -362,16 +326,55 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           </div></div>
       </div>
       <div className="card">
-        <h2>Stockage et flotte</h2>
+        <h2>Stock et flux</h2>
+        <label className="choice"><input type="checkbox" checked={draft.flow === 'through'} onChange={(e) => {
+          try { const next = { ...draft, flow: e.target.checked ? 'through' as const : undefined }; validateLayout(next); commit(next) } catch (e) { fail(e) }
+        }} />Flux entrée → stock → sortie</label>
+        <p className="meta">{draft.flow ? 'Les caisses quittent le stock et disparaissent en bout de convoyeur. De nouvelles caisses arrivent par les entrées.' : 'Cycle fermé : le robot rapporte la caisse en stock.'}</p>
         {draft.profile === 'lifts' && <Stepper id="lift-duration" label="Ascenseur · pas par niveau (0,1 s)" value={liftSteps} min={5} max={100} step={5} onChange={setLiftSteps} />}
         <div className="field-grid">
           <Stepper id="edit-levels" label="Niveaux" value={fields.levels} min={1} max={8} onChange={(v) => setFields({ ...fields, levels: v })} />
           <Stepper id="edit-fill" label="Remplissage (%)" value={fields.fill} min={1} max={100} step={5} onChange={(v) => setFields({ ...fields, fill: v })} />
         </div>
-        <Pills name="storage" legend="Rangement initial" value={storage} options={[['random', 'Aléatoire'], ['near-station', 'Près des stations']]} onChange={setStorage} />
-        <Stepper id="edit-robots" label="Robots" value={robots} min={1} max={300} onChange={setRobots} />
-        {metrics && <div className="gauge" aria-hidden="true"><span style={{ width: `${fleetShare * 100}%` }} className={Number(robots) > metrics.fleet ? 'over' : ''} /></div>}
-        {metrics && <p className="meta">{robots || 0} robots pour {metrics.fleet} baies de stationnement au plus.</p>}
+        <p className="meta">Le remplissage fixe le stock présent au lancement. Un seul type d’article par bac.</p>
+      </div>
+      <div className="card storage-card">
+        <fieldset className="storage-options" aria-describedby="storage-key">
+          <legend>Rangement</legend>
+          {STORAGE.map((option) => <label className="storage-option" key={option.value}>
+            <input type="radio" name="storage" value={option.value} checked={storage === option.value} onChange={() => setStorage(option.value)} aria-labelledby={`storage-${option.value}-name`} aria-describedby={`storage-${option.value}-help`} />
+            <span className="storage-name" id={`storage-${option.value}-name`}>{option.name}<span className="storage-check" aria-hidden="true">{storage === option.value ? '✓' : ''}</span></span>
+            <span className="storage-sketch" aria-hidden="true">
+              <span className="storage-grid">{[...option.cells].map((ref, i) => {
+                const article = Number(ref) - 1
+                return <span className={`storage-cell${ref === '.' ? ' empty' : ''}`} key={i} style={ref === '.' ? undefined : { backgroundColor: ARTICLE_COLORS[article] }}>
+                  {ref !== '.' && <span className="storage-letter">{'ABCD'[article]}</span>}
+                </span>
+              })}</span>
+              <span className="storage-station">↓ {option.value === 'near-station' ? 'stations' : 'sortie'}</span>
+            </span>
+            <span className="meta" id={`storage-${option.value}-help`}>{option.description}</span>
+          </label>)}
+        </fieldset>
+        <div className="storage-legend" id="storage-key">{ARTICLES.map((article, i) => <span key={article.id}>
+          <span className="article-swatch" style={{ backgroundColor: ARTICLE_COLORS[i] }}><span className="storage-letter">{'ABCD'[i]}</span></span>
+          {article.name}
+        </span>)}</div>
+        <p className="meta">A = le plus vendu → B → C → D = le moins vendu. Ordre supposé pour cet exemple. Case vide : place libre.</p>
+        <details className="storage-help">
+          <summary>Comment sont rangées les nouvelles caisses ?</summary>
+          <p className="meta">Le choix organise le stock au lancement. En flux entrée → stock → sortie, une caisse entrante reprend la référence et l’emplacement d’une caisse sortie : les robots conservent ainsi le rangement, sans déplacer les autres bacs.</p>
+          <p className="meta">AutoStore : insertion au sommet de la pile. Le rangement par popularité privilégie A, puis B, C et D selon l’accès aux sorties, hauteur ou profondeur incluses. Cet ordre est une hypothèse : aucune donnée de vente réelle n’est utilisée.</p>
+        </details>
+      </div>
+      <div className="card fleet-card">
+        <h2 className="fleet-heading">Flotte <output id="fleet-value" htmlFor="edit-robots-slider">{robots} robot{Number(robots) > 1 ? 's' : ''}</output></h2>
+        <label htmlFor="edit-robots-slider" className="sr-only">Nombre de robots</label>
+        <input id="edit-robots-slider" className="fleet-slider" name="robots-slider" type="range" min={1} max={sliderMax} step={1}
+          value={Math.min(sliderMax, Math.max(1, Number(robots) || 1))} disabled={fleetLimit < 1} aria-describedby="fleet-capacity"
+          onChange={(e) => setRobots(e.target.value)} />
+        <div className="fleet-bounds meta" aria-hidden="true"><span>1 robot</span><span>{fleetLimit} robots max</span></div>
+        <p id="fleet-capacity" className="meta">{metrics ? `${robots || 0} robots pour ${metrics.fleet} baies de stationnement au plus.` : 'De 1 à 300 robots ; la compatibilité du plan est vérifiée à l’application.'}</p>
       </div>
       <div className="card">
         <Pills name="method" legend="Pilotage des robots (recherche de chemin)" value={pilot} options={METHODS.filter(([v]) => !classic || v === 'whole').map(([v, text]) => [v, text])} onChange={setMethod} />

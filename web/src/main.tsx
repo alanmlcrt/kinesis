@@ -5,23 +5,25 @@ import { Grid, OrbitControls } from '@react-three/drei'
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Line, LineBasicMaterial, Object3D, PMREMGenerator, type Mesh, type InstancedMesh, type PerspectiveCamera } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { type OrbitControls as OrbitControl } from 'three/addons/controls/OrbitControls.js'
-import { binParts, PALETTE, rackParts, robotParts, stationParts } from './scene/assets.ts'
-import { binPosition, createSim, DT, LEVEL_HEIGHT, elevation, surfaceLevel, robotPosition, step, type State } from './sim/sim.ts'
+import { articleParts, binParts, conveyorParts, dispatchParts, PALETTE, rackParts, receivingParts, robotParts, stationParts, transferLiftParts } from './scene/assets.ts'
+import { binPosition, binSupport, createSim, DT, LEVEL_HEIGHT, elevation, surfaceLevel, robotPosition, step, type State } from './sim/sim.ts'
+import { binVisible } from './sim/flow.ts'
 import { validateLayout, profileLabel, type Layout } from './sim/layout.ts'
 import { Editor } from './Editor.tsx'
 import { CongestionPanel, HeatLayer } from './Congestion.tsx'
-import { Campaign } from './Campaign.tsx'
+import { Analysis } from './Analysis.tsx'
 import { GEOMETRY } from './sim/geometry.ts'
 import { DEFAULT_CONTROL } from './sim/control.ts'
 import { loadConfiguration, saveConfiguration } from './preferences.ts'
 import { LiveLab } from './Lab.tsx'
+import { ARTICLES } from './sim/articles.ts'
 
 const SPEEDS = [1, 2, 5, 10]
 const MAX_STEPS_PER_FRAME = 100 // au-delà (onglet en arrière-plan), on lâche le retard
 
 declare global {
   interface Window {
-    kinesis?: { sim: State; mesh: InstancedMesh; bins: InstancedMesh; robotMeshes: InstancedMesh[]; binMeshes: InstancedMesh[]; geometry: typeof GEOMETRY }
+    kinesis?: { sim: State; mesh: InstancedMesh; bins: InstancedMesh; robotMeshes: InstancedMesh[]; binMeshes: InstancedMesh[]; articleMeshes: InstancedMesh[]; articleBins: number[][]; geometry: typeof GEOMETRY }
     kinesisView: RootState
   }
 }
@@ -33,15 +35,23 @@ function Robots({ sim, onSelect }: { sim: State; onSelect: (id: number) => void 
   const bins = useRef<InstancedMesh>(null!)
   const bodies = useRef<InstancedMesh[]>([])
   const tubs = useRef<InstancedMesh[]>([])
+  const contents = useRef<InstancedMesh[]>([])
+  const lifts = useRef<InstancedMesh[]>([])
   const buffers = useMemo(() => {
     const prev = sim.robots.map((r) => { const p = { x: 0, y: 0, z: 0 }; robotPosition(sim, r, p); return p })
     const cur = sim.robots.map((r) => { const p = { x: 0, y: 0, z: 0 }; robotPosition(sim, r, p); return p })
     const binPrev = sim.bins.map((b) => { const p = { x: 0, y: 0, z: 0 }; binPosition(sim, b, p); return p })
     const binCur = binPrev.map((p) => ({ ...p }))
-    return { prev, cur, binPrev, binCur, transform: new Object3D() }
+    const binPrevVisible = sim.bins.map(binVisible)
+    const articleBins: number[][] = ARTICLES.map(() => [])
+    const articleIndices = sim.bins.map((b) => { const group = articleBins[b.article]; group.push(b.id); return group.length - 1 })
+    return { prev, cur, binPrev, binCur, binPrevVisible, articleBins, articleIndices, transform: new Object3D() }
   }, [sim])
   useLayoutEffect(() => {
-    const snapshot = { sim, mesh: mesh.current, bins: bins.current, robotMeshes: bodies.current, binMeshes: tubs.current, geometry: GEOMETRY }
+    const color = new Color()
+    for (const b of sim.bins) { color.set(PALETTE.contents[b.article]); tubs.current[1].setColorAt(b.id, color) }
+    tubs.current[1].instanceColor!.needsUpdate = true
+    const snapshot = { sim, mesh: mesh.current, bins: bins.current, robotMeshes: bodies.current, binMeshes: tubs.current, articleMeshes: contents.current, articleBins: buffers.articleBins, geometry: GEOMETRY }
     window.kinesis = snapshot
     return () => { if (window.kinesis === snapshot) delete window.kinesis }
   }, [sim])
@@ -56,13 +66,14 @@ function Robots({ sim, onSelect }: { sim: State; onSelect: (id: number) => void 
     const until = performance.now() + 20
     while (clock.acc >= DT && n++ < MAX_STEPS_PER_FRAME && (n === 1 || performance.now() < until)) {
       for (let i = 0; i < sim.robots.length; i++) robotPosition(sim, sim.robots[i], buffers.prev[i])
-      for (let i = 0; i < sim.bins.length; i++) binPosition(sim, sim.bins[i], buffers.binPrev[i])
+      for (let i = 0; i < sim.bins.length; i++) { binPosition(sim, sim.bins[i], buffers.binPrev[i]); buffers.binPrevVisible[i] = binVisible(sim.bins[i]) }
       step(sim)
       clock.acc -= DT
     }
     if (clock.acc >= DT) clock.acc = 0
     // Interpolation d'affichage entre les deux derniers pas (seule logique côté rendu).
     const a = clock.acc / DT
+    buffers.transform.scale.set(1, 1, 1)
     for (let i = 0; i < sim.robots.length; i++) {
       const prev = buffers.prev[i], cur = buffers.cur[i]
       robotPosition(sim, sim.robots[i], cur)
@@ -75,18 +86,38 @@ function Robots({ sim, onSelect }: { sim: State; onSelect: (id: number) => void 
       for (let j = 0; j < bodies.current.length; j++) bodies.current[j].setMatrixAt(i, buffers.transform.matrix)
     }
     for (let j = 0; j < bodies.current.length; j++) bodies.current[j].instanceMatrix.needsUpdate = true
+    buffers.transform.scale.set(0, 0, 0); buffers.transform.updateMatrix()
+    for (let i = 0; i < sim.robots.length; i++) for (let j = 0; j < lifts.current.length; j++) lifts.current[j].setMatrixAt(i, buffers.transform.matrix)
     for (let i = 0; i < sim.bins.length; i++) {
       const prev = buffers.binPrev[i], cur = buffers.binCur[i]
+      const bin = sim.bins[i], visible = binVisible(bin), alpha = visible && buffers.binPrevVisible[i] ? a : 1
       binPosition(sim, sim.bins[i], cur)
       buffers.transform.position.set(
-        prev.x + (cur.x - prev.x) * a - sim.width / 2 + 0.5,
-        prev.y + (cur.y - prev.y) * a,
-        prev.z + (cur.z - prev.z) * a - sim.depth / 2 + 0.5,
+        prev.x + (cur.x - prev.x) * alpha - sim.width / 2 + 0.5,
+        prev.y + (cur.y - prev.y) * alpha,
+        prev.z + (cur.z - prev.z) * alpha - sim.depth / 2 + 0.5,
       )
+      buffers.transform.scale.setScalar(visible ? 1 : 0)
       buffers.transform.updateMatrix()
       for (let j = 0; j < tubs.current.length; j++) tubs.current[j].setMatrixAt(i, buffers.transform.matrix)
+      contents.current[bin.article].setMatrixAt(buffers.articleIndices[i], buffers.transform.matrix)
+      const support = binSupport(sim, bin)
+      if (visible && support !== -1) {
+        const rPrev = buffers.prev[support], rCur = buffers.cur[support]
+        const extension = Math.max(0, buffers.transform.position.y - (rPrev.y + (rCur.y - rPrev.y) * a + GEOMETRY.carriedBinOffsetY))
+        if (extension > .0001) {
+          const bottom = buffers.transform.position.y + GEOMETRY.binBottomY
+          buffers.transform.position.y = bottom - .0125
+          buffers.transform.updateMatrix(); lifts.current[0].setMatrixAt(support, buffers.transform.matrix)
+          buffers.transform.position.y = bottom - extension
+          buffers.transform.scale.set(1, extension, 1)
+          buffers.transform.updateMatrix(); lifts.current[1].setMatrixAt(support, buffers.transform.matrix)
+        }
+      }
     }
     for (let j = 0; j < tubs.current.length; j++) tubs.current[j].instanceMatrix.needsUpdate = true
+    for (let j = 0; j < contents.current.length; j++) contents.current[j].instanceMatrix.needsUpdate = true
+    for (let j = 0; j < lifts.current.length; j++) lifts.current[j].instanceMatrix.needsUpdate = true
   })
 
   return (
@@ -102,6 +133,10 @@ function Robots({ sim, onSelect }: { sim: State; onSelect: (id: number) => void 
       ref={(m) => { tubs.current[i] = m!; if (i === 0) {
         bins.current = m!
       } }} />)}
+    {articleParts.map((p, i) => <instancedMesh key={`article-${i}`} name={`article-${i}`} args={[p.geometry, p.material, buffers.articleBins[i].length]}
+      frustumCulled={false} receiveShadow ref={(m) => { contents.current[i] = m! }} />)}
+    {transferLiftParts.map((p, i) => <instancedMesh key={`lift-${i}`} name={`transfer-lift-${i}`} args={[p.geometry, p.material, sim.robots.length]}
+      frustumCulled={false} receiveShadow ref={(m) => { lifts.current[i] = m! }} />)}
     </>
   )
 }
@@ -228,6 +263,8 @@ function Warehouse({ sim }: { sim: State }) {
   useLayoutEffect(() => () => {
     for (const part of rackAssets) { part.geometry.dispose(); part.material.dispose() }
   }, [rackAssets])
+  const conveyors = useMemo(() => sim.layout.flow ? conveyorParts(sim.ports, sim.width, sim.depth, elevation(sim, surfaceLevel(sim))) : [], [sim])
+  useLayoutEffect(() => () => { for (const p of conveyors) { p.geometry.dispose(); p.material.dispose() } }, [conveyors])
   const structure = useMemo(() => {
     const parking: Placement[] = []
     for (const r of sim.robots) for (const dx of [-.40, .40]) {
@@ -253,12 +290,17 @@ function Warehouse({ sim }: { sim: State }) {
         for (let z = 0; z < sim.depth; z++) profile.push([(sim.width - 1) / 2, y, z, sim.width, .04, .025])
       }
     }
-    return { columns: sim.columns.map((c) => c.cell), parking, blocked, profile }
+    const receiving = sim.layout.stations.filter((p) => p.kind === 'inbound').map((p) => p.z * sim.width + p.x)
+    const dispatch = sim.layout.stations.filter((p) => p.kind !== 'inbound').map((p) => p.z * sim.width + p.x)
+    return { columns: sim.columns.map((c) => c.cell), parking, blocked, profile, receiving, dispatch }
   }, [sim])
   return <>
     {sim.layout.profile !== 'autostore' && <StaticAsset parts={rackAssets} cells={structure.columns} sim={sim} name="rack" />}
     {structure.profile.length > 0 && <Structure placements={structure.profile} color={PALETTE.cell} sim={sim} name="profile-structure" />}
     <StaticAsset parts={stationParts} cells={sim.stations} sim={sim} name="station" />
+    {structure.receiving.length > 0 && <StaticAsset parts={receivingParts} cells={structure.receiving} sim={sim} name="receiving" />}
+    {structure.dispatch.length > 0 && <StaticAsset parts={dispatchParts} cells={structure.dispatch} sim={sim} name="dispatch" />}
+    {conveyors.map((p, i) => <mesh key={`conveyor-${i}`} name={`conveyor-${i}`} geometry={p.geometry} material={p.material} receiveShadow castShadow={i === 0} />)}
     <Structure placements={structure.parking} color={PALETTE.section} sim={sim} />
     {structure.blocked.length > 0 && <Structure placements={structure.blocked} color={PALETTE.rack} sim={sim} name="blocked-floor" />}
   </>
@@ -291,7 +333,8 @@ function CameraFit({ sim }: { sim: State }) {
   useLayoutEffect(() => {
     const cam = camera as PerspectiveCamera
     const targetY = elevation(sim, sim.layout.profile === 'autostore' ? surfaceLevel(sim) : sim.levels) / 3
-    const radius = Math.hypot(sim.width / 2, sim.depth / 2, targetY)
+    const margin = sim.layout.flow ? 3 : 0
+    const radius = Math.hypot(sim.width / 2 + margin, sim.depth / 2 + margin, targetY)
     const halfFov = Math.min(cam.fov * Math.PI / 360, Math.atan(Math.tan(cam.fov * Math.PI / 360) * size.width / size.height))
     const distance = radius / Math.sin(halfFov) * .78
     camera.position.set(distance * .59, targetY + distance * .51, distance * .63)
@@ -332,9 +375,9 @@ function Controls({ count, onCount, sim, onEdit, error }: { count: number; onCou
       {error && <p role="alert" className="error">{error}</p>}
       <details className="meta">
         <summary>{profileLabel(sim.layout)} · modèle illustratif</summary>
-        <p>{sim.levels} niveaux · {sim.columns.length} colonnes de stockage · {sim.bins.length} bacs · {sim.stations.length} stations.</p>
+        <p>{sim.levels} niveaux · {sim.columns.length} colonnes de stockage · {sim.bins.length} bacs initiaux · {sim.stations.length} stations.</p>
         {(!sim.layout.profile || sim.layout.profile === 'skypod') && <>
-          <p>{sim.layout.generation === 'classic' ? 'Emprise des racks bloquée ; accès par les allées.' : 'Circulation sous racks.'} Baies d’attente · {sim.control.method === 'whole' ? 'trajets réservés entièrement' : sim.control.method === 'rhcr' ? 'replanification au premier arrêt sûr' : 'préfixes engagés'}.</p>
+          <p>{sim.layout.generation === 'classic' ? 'Emprise des racks bloquée ; accès par les allées.' : 'Circulation sous racks.'} Baies d’attente · {sim.control.method === 'whole' ? 'trajets réservés entièrement' : sim.control.method === 'rhcr' ? 'replanification au premier arrêt sûr' : sim.control.method === 'yield' ? 'replanification au premier arrêt sûr, cession de place' : 'préfixes engagés'}.</p>
           <p>Un robot par colonne. Dimensions et durées non calibrées Exotec.</p></>}
         {sim.layout.profile === 'lifts' && <p>{sim.lifts.length} gaines · un robot par gaine · {sim.layout.liftSteps! * DT} s / niveau. Gaine réservée pendant le trajet ; accès direct aux bacs.</p>}
         {sim.layout.profile === 'autostore' && <p>Robots au sommet, creusage par le dessus, puits temporaire privé, restitution de la pile. Ports abstraits, durées non calibrées.</p>}
@@ -358,26 +401,19 @@ function App() {
   const [selected, setSelected] = useState<number | null>(null)
   const navigate = (next: string) => {
     setTab(next); location.hash = next
-    setMeasuring(next === 'analyser')
     if (next !== 'simulation') { clock.playing = false; clock.resumed = true }
   }
   useEffect(() => {
     const changed = () => {
       const requested = location.hash.slice(1)
       const next = ['concevoir', 'simulation', 'analyser'].includes(requested) ? requested : 'concevoir'
-      setTab(next); setMeasuring(next === 'analyser')
+      setTab(next)
       if (next !== 'simulation') { clock.playing = false; clock.resumed = true }
     }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
   const [cut, setCut] = useState(surfaceLevel(sim))
-  const [measuring, setMeasuring] = useState(location.hash === '#analyser')
-  const closeCampaign = () => {
-    setMeasuring(false)
-    if (tab === 'analyser') { navigate('simulation'); document.getElementById('tab-simulation')?.focus() }
-    else document.getElementById('open-campaign')?.focus()
-  }
   const level = Math.min(cut, sim.levels + (sim.layout.profile === 'autostore' ? 1 : 0))
   const [error, setError] = useState(initial.current.warning)
   const apply = (layout: Layout, n: number, method = sim.control.method) => {
@@ -410,7 +446,7 @@ function App() {
       <color attach="background" args={[PALETTE.background]} />
       <StudioLight sim={sim} />
       <mesh name="warehouse-floor" rotation={[-Math.PI / 2, 0, 0]} position={[0, -.018, 0]} receiveShadow>
-        <planeGeometry args={[sim.width, sim.depth]} />
+        <planeGeometry args={[sim.width + (sim.layout.flow ? 6 : 0), sim.depth + (sim.layout.flow ? 6 : 0)]} />
         <meshStandardMaterial color={PALETTE.floor} roughness={.87} metalness={.12} />
       </mesh>
       <Grid
@@ -442,8 +478,9 @@ function App() {
     {tab === 'concevoir' && <div id="space-concevoir" role="tabpanel" aria-labelledby="tab-concevoir">
       <Editor key={revision} layout={sim.layout} count={count} method={sim.control.method} onApply={(layout, n, method) => { apply(layout, n, method); navigate('simulation'); document.getElementById('tab-simulation')?.focus() }} />
       {error && <p className="workshop-error error" role="alert">{error}</p>}</div>}
-    {tab === 'analyser' && <div id="space-analyser" role="tabpanel" aria-labelledby="tab-analyser" />}
-    {measuring && <Campaign layout={sim.layout} onClose={closeCampaign} />}
+    {/* Toujours monté : un calcul en cours continue quand on change d'onglet. */}
+    <div id="space-analyser" role="tabpanel" aria-labelledby="tab-analyser" hidden={tab !== 'analyser'}>
+      <Analysis active={tab === 'analyser'} layout={sim.layout} fleet={count} control={sim.control} onEdit={() => { navigate('concevoir'); document.getElementById('tab-concevoir')?.focus() }} /></div>
   </>
   )
 }

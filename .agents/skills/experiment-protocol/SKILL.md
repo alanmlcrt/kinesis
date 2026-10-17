@@ -19,7 +19,7 @@ précision.
 
 ## Chauffe
 
-- Le régime transitoire du démarrage (entrepôt vide, robots au repos) est **détecté et
+- Pour une estimation du régime établi, le régime transitoire du démarrage (entrepôt vide, robots au repos) est **détecté et
   écarté** avant de mesurer. Méthode choisie et documentée ; la durée retenue est écrite
   dans le manifeste. Pas de durée fixe inventée.
 - Méthode retenue (étape 6, `sim/campaign.ts`) : **MSER-5** sur les bacs servis par fenêtre
@@ -29,6 +29,22 @@ précision.
   = la plus longue de ses réplications, appliquée à toutes.
 
 ## Définitions
+
+- Flux de caisses (`Layout.flow = through`) : une sortie est comptée seulement à la
+  fin du convoyeur (40 pas = 4 s simulées). `shipped` alimente débit, courbes et
+  campagnes via `completedServices`. En cycle fermé, la fin du service station reste
+  l'événement compté. Ne pas mélanger ces deux charges dans une comparaison causale.
+  Réapprovisionnement synthétique : après une sortie et 10 pas d'attente, première
+  entrée libre, nouvelle caisse de même référence destinée au créneau libéré.
+  `created` compte les arrivées ; `received` les mises en stock. Durées illustratives,
+  non calibrées ; pas de commandes ni de quantités prélevées. Les cycles incluent aussi
+  les missions d'entrée ; capacité du convoyeur : une caisse par station.
+
+- Transfert station ajouté le 13 octobre 2026 : service de 16 pas (1,6 s simulée),
+  contre 8 pas auparavant, pour rendre visibles montée, manipulation et retour de la
+  caisse. Durée illustrative, non calibrée industriellement ; mesures de débit avant
+  et après ce changement non directement comparables. Le catalogue/placement ABC
+  d’exemple ne constitue pas une simulation de demande ou de prélèvement d’unités.
 
 - **Temps perdu** : temps réel de passage moins temps de trajet libre, par cellule et au
   total, rapporté au temps de trajet libre. Mise en œuvre (`sim/sim.ts`, étape 4) : par
@@ -40,7 +56,8 @@ précision.
   comptée tant qu'aucun refus n'a eu lieu. En 7e, une attente inscrite dans le plan
   espace-temps pour éviter un conflit compte aussi, pas à pas à sa case ; elle ne compte
   pas comme déplacement et ne libère pas la colonne. Total rapporté aux trajets libres terminés.
-- **Débit** : tâches terminées par unité de temps simulé, après la chauffe.
+- **Débit** : tâches terminées par unité de temps simulé ; après chauffe pour le
+  régime établi, démarrage inclus pour la mesure explicite sur durée complète.
 - **Emplacements** : travées × niveaux × 2 (un bac de chaque côté de l'allée de grimpe ;
   × 1 pour une pile AutoStore) — modèle du 12 octobre 2026. **Emprise** : largeur × profondeur
   du sol, en cases de simulation (non calibrées en mètres).
@@ -62,7 +79,49 @@ précision.
   ne sont plus distinguables). L'exploration 7d utilise des points numérotés et un tableau.
 - Toute nouvelle mesure reçoit une définition écrite ici avant d'être affichée.
 
-## Exploration densité/débit (7d)
+## Banc d'essai (Analyser, 14 octobre 2026)
+
+- Correction du 15 octobre : mode par défaut **durée complète**, démarrage inclus,
+  sans troncature. Débit = sorties de 0 à T / T, même T pour tous les points ; IC
+  Student entre réplications. Mesure d'une exploitation de durée finie, pas du régime
+  établi. Le mode après chauffe reste disponible séparément, jamais mélangé dans un
+  classement. Débits première/seconde moitié et nombre de réplications sans sortie
+  en seconde moitié permettent de repérer vidange et arrêt (sans prouver un blocage).
+  Classement incomplet : aucun écart ni mention « net » si une valeur manque.
+
+- Un paramètre à la fois autour d'une référence (plan appliqué, sa flotte et son
+  pilotage) ; tous les autres restent à leur valeur de référence. Module pur `sim/study.ts`.
+- Paramètres : robots, pilotage, remplissage, niveaux (sur le plan même) ; rangement
+  retiré le 17 octobre 2026 (référence/ABC sans effet sur les missions : effet = bruit) ;
+  technologie, largeur d'allée, rangées par bloc, stations (plan régénéré depuis le modèle
+  équilibré de la technologie, à la taille de la référence ; allées sans objet en
+  AutoStore) ; plans enregistrés de même sol. En flux : nombre d'entrées (k stations du plan en
+  entrée, réparties régulièrement, mêmes positions).
+- **Flux et régime établi** (mesuré le 14 octobre, skypod-dense 40 × 22, 52 robots,
+  fenêtre, 3 réplications de 3 h) : le stock initial se vide d'abord (≈ 2 200 bacs/h la
+  première demi-heure) puis le débit se fixe sur la capacité des entrées (1 entrée :
+  203 ± 70 ; 2 : 391 ± 40 ; 4 : 765 ± 46 bacs/h), chauffe retenue 4 100 à 5 250 s.
+  Un run de 1 800 s ne voit que la vidange : chauffe non détectée. Durée par défaut du
+  banc : 10 800 s. Réapprovisionnement synthétique : conclusion propre au modèle. Le flux entrée/sortie n'est pas un paramètre
+  (charges différentes, voir Définitions).
+- **Base : emprise au sol égale par construction** (dimensions jamais modifiées) ; affichée
+  à côté des résultats et écrite dans l'export. Capacité de chaque point dans le tableau.
+- Mesure : débit à flotte fixe (la flotte est elle-même un paramètre), R réplications,
+  mêmes graines partout, IC 95 % Student. En mode après chauffe : MSER-5 par simulation ;
+  chauffe non détectée, aucun débit établi affiché. La durée est un multiple de 10 s,
+  pour que durée demandée et durée observée coïncident.
+  Un point identique à la référence n'est calculé qu'une fois. 600 simulations au plus.
+- **Effet** d'un paramètre : plus haute moins plus basse moyenne de débit parmi ses
+  valeurs testées mesurables dans le mode choisi ; absent si une valeur manque,
+  dépend des valeurs choisies. **Net** : IC 95 % de
+  ces deux valeurs disjoints. Repère descriptif, sans correction des comparaisons
+  multiples ; un plan « un à la fois » ne voit pas les interactions (croisement de deux
+  paramètres : étape suivante). Classement des paramètres par effet décroissant.
+- Export : paramètres, plans complets de chaque simulation, points, graines, chauffe,
+  séries brutes et durées réelles par réplication (machine, sans IC) ; recalculable par
+  `analyzeStudy`.
+
+## Exploration densité/débit (7d, écran retiré le 14 octobre, remplacé par le banc d'essai)
 
 - Famille : balayage des rangées par bloc et des largeurs d'allée, dimensions, niveaux,
   génération, stations, remplissage et rangement fixes. Plans identiques dédoublonnés,
@@ -143,6 +202,20 @@ précision.
   Comparaisons avant/après : mêmes tâches, cartes, graines, horizon, durée et budget ;
   comptes déterministes par cas, temps bruts sans conclusion matérielle causale.
 
+- Sondes MAPF aller-retour (CAP-2) : une visite est la première présence au but
+  intermédiaire ; un retour est la première présence au départ après cette visite.
+  Dates relues dans les trajectoires exécutées, `null` si absentes. Départ = but :
+  tâche dégénérée terminée à t = 0, comptée séparément, sans preuve de mouvement.
+  Retour individuel au pas suivant, sans délai de service ajouté ; le robot reste
+  au départ une fois terminé. But partagé séquentiellement, jamais occupation simultanée.
+- Groupes de 1/2/8 au plus, dernier groupe éventuellement plus court ; effectifs,
+  tâches dérivées, positions finales, empreinte des trajectoires et des sources exportés.
+  Limite de 160 pas dans les premières sondes : retour manquant = essai inachevé,
+  pas une preuve d’impossibilité ou de blocage. Totaux du lot = occurrences de tâches
+  sur des cas différents, sans moyenne comparative ni débit stationnaire implicite.
+  Temps réel individuel : préparation des distances, exécution et contrôle inclus ;
+  import et sérialisation exclus. Un seul run par cas/graine ; pas d’IC sur ces temps
+  bruts ni de chauffe MSER, aucun classement statistique ou résultat industriel déduit.
 
 - Étape 9 : audit des 15 graphes MAPF 3D et 150 CSV livrés ; les paires actuellement
   téléchargées ont départ = arrivée. Les essais mobiles utilisent une permutation
@@ -165,7 +238,7 @@ précision.
 
 - Lecture descriptive à 4 Hz réelles, 120 derniers relevés au plus ; abscisse en
   secondes simulées. Pas de nouveau relevé quand le compteur de pas est inchangé.
-- Débit cumulé = visites en station / durée simulée depuis le lancement, en bacs/h.
+- Débit cumulé = `completedServices` / durée simulée depuis le lancement, en bacs/h.
 - Temps perdu / trajet libre = lostSteps / freeSteps × 100 ; indéfini avant un trajet
   libre terminé, peut dépasser 100 %. Ce n’est pas une part du temps total.
 - Cycle terminé : lancement initial (ou fin du précédent cycle du robot) jusqu’au

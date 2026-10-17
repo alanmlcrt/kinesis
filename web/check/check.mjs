@@ -4,18 +4,19 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { checkRemaining } from './remaining.mjs'
 import { checkClassic } from './classic.mjs'
 import { checkTheme } from './theme.mjs'
-import { checkExploration } from './exploration.mjs'
-import { checkControl } from './control.mjs'
+import { checkBench } from './bench.mjs'
 import { checkProfiles } from './profiles.mjs'
 import { checkRhcr } from './rhcr.mjs'
 import { checkLab } from './lab.mjs'
 import { checkBrush } from './brush.mjs'
-import { expected, resetPlan, usePlan } from './plans.mjs'
-import { PRESETS, storageSlots } from '../src/sim/layout.ts'
+import { checkStations } from './stations.mjs'
+import { checkArticles } from './articles.mjs'
+import { checkFlow } from './flow.mjs'
+import { expected, resetPlan, usePlan, setFleet } from './plans.mjs'
 
 const SECONDS = 5
 
@@ -44,9 +45,15 @@ try {
 
   // GPU réel si possible ; le moteur de rendu effectivement utilisé est relevé plus bas.
   browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-gpu'] })
+  const articles = await checkArticles({ browser, PAGE })
+  console.log(`Articles et transferts vérifiés : ${JSON.stringify(articles)}`)
+  const stations = await checkStations({ browser, PAGE })
+  console.log(`Stations 3D vérifiées : ${JSON.stringify(stations)}`)
+  const flow = await checkFlow({ browser, PAGE })
+  console.log(`Flux et convoyeurs vérifiés : ${JSON.stringify(flow)}`)
   const lab = await checkLab({ browser, PAGE })
   const brush = await checkBrush({ browser, PAGE })
-  console.log(`Pinceau vérifié : trait rapide sans trou, travée centrée, clic droit = gomme, zone jusqu’au bord droit ; survol 80 × 64 : ${brush.hoverMs} ms par déplacement`)
+  console.log(`Pinceau vérifié : trait rapide sans trou, travée centrée, clic droit = gomme, aucun selecteur de trace ; survol 80 × 64 : ${brush.hoverMs} ms par déplacement`)
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
   const errors = []
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -56,7 +63,7 @@ try {
   const assertRenderedPlan = async () => {
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     await page.evaluate(() => {
-      const { sim, robotMeshes, binMeshes, geometry } = window.kinesis
+      const { sim, robotMeshes, binMeshes, articleMeshes, articleBins, geometry } = window.kinesis
       const { scene } = window.kinesisView
       const checkInstances = (meshes, count) => {
         for (const mesh of meshes) {
@@ -67,6 +74,18 @@ try {
         }
       }
       checkInstances(robotMeshes, sim.robots.length); checkInstances(binMeshes, sim.bins.length)
+      if (binMeshes.length !== 3 || articleMeshes.length !== 4) throw new Error('Contenu des bacs absent')
+      for (const [article, mesh] of articleMeshes.entries()) {
+        mesh.geometry.computeBoundingBox()
+        const bounds = mesh.geometry.boundingBox
+        if (bounds.min.x <= -.2875 || bounds.max.x >= .2875 || bounds.min.z <= -.3145 ||
+            bounds.max.z >= .3145 || bounds.min.y < -.1876 || bounds.max.y >= geometry.binTopY) throw new Error('Articles hors du bac')
+        if (mesh.count !== articleBins[article].length) throw new Error('Nombre d’articles différent du moteur')
+        for (const [slot, bin] of articleBins[article].entries()) {
+          if (sim.bins[bin].article !== article) throw new Error('Référence différente du moteur')
+          for (let j = 0; j < 16; j++) if (mesh.instanceMatrix.array[slot * 16 + j] !== binMeshes[0].instanceMatrix.array[bin * 16 + j]) throw new Error('Articles désynchronisés du bac')
+        }
+      }
       for (const parts of [robotMeshes, binMeshes]) for (const mesh of parts.slice(1)) {
         const expected = parts[0].instanceMatrix.array, actual = mesh.instanceMatrix.array
         for (let i = 0; i < expected.length; i++) {
@@ -329,6 +348,7 @@ try {
   await page.getByRole('button', { name: 'Annuler la modification', exact: true }).click()
   assert.equal(await page.locator('.plan-rack').count(), racksBefore, 'un geste de peinture doit s’annuler en une fois')
   await page.locator('[data-preset="skypod-balanced"]').click() // un modèle s'applique sur le sol courant
+  await page.getByLabel('Flux entrée → stock → sortie', { exact: true }).uncheck() // ce parcours exerce le générateur historique à une station
   await page.getByLabel('Largeur (cellules)').fill('16')
   await page.locator('.regular-settings summary').click()
   await page.getByLabel('Rangées', { exact: true }).fill('12')
@@ -343,7 +363,7 @@ try {
   await page.getByLabel('Niveaux', { exact: true }).fill('3')
   await page.getByLabel('Remplissage (%)').fill('50')
   await page.locator(`[name=\"storage\"][value=\"${'near-station'}\"]`).check()
-  await page.getByLabel('Robots', { exact: true }).last().fill('17')
+  await setFleet(page, 17)
   await page.getByRole('button', { name: 'Générer le plan' }).click()
   await page.getByRole('button', { name: 'Gomme', exact: true }).click()
   const plan = page.locator('svg.plan')
@@ -487,7 +507,7 @@ try {
   for (const preset of ['skypod-dense', 'skypod-flow', 'skypod-balanced', 'skypod-flow', 'skypod-balanced']) {
     await page.getByRole('button', { name: 'Construire', exact: true }).click()
     await page.locator(`[data-preset="${preset}"]`).click()
-    await page.getByLabel('Robots', { exact: true }).last().fill('20')
+    await setFleet(page, 20)
     await page.getByRole('button', { name: 'Appliquer le plan →' }).click()
     await page.waitForTimeout(100)
     await assertRenderedPlan()
@@ -507,9 +527,9 @@ try {
   await page.getByRole('button', { name: 'Construire', exact: true }).click()
   await page.locator('[data-preset="skypod-dense"]').click()
   const saved = await page.evaluate(() => localStorage.getItem('kinesis.configuration.v1'))
-  await page.getByLabel('Robots', { exact: true }).last().fill('301')
+  await page.getByLabel('Remplissage (%)').fill('101')
   await page.getByRole('button', { name: 'Appliquer le plan →' }).click()
-  await page.getByRole('alert').filter({ hasText: '1 à 300 robots' }).waitFor()
+  await page.getByRole('alert').filter({ hasText: 'remplissage' }).waitFor()
   assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), 64, 'plan invalide appliqué')
   assert.equal(await page.evaluate(() => localStorage.getItem('kinesis.configuration.v1')), saved, 'sauvegarde écrasée par un plan invalide')
   await page.locator('#tab-simulation').click()
@@ -542,112 +562,6 @@ try {
     }
     await probe.close()
   }
-  // Étape 6 : campagne dans un Worker, export recalculé ici (Node) avec le même module pur.
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.locator('#tab-analyser').click()
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'campaign-title')
-  const dialog = page.locator('section[aria-labelledby="campaign-title"]')
-  const fill = async (values) => { for (const [name, value] of Object.entries(values)) await dialog.locator(`input[name="${name}"]`).fill(value) }
-  for (const [values, message] of [[{ fleets: '0' }, 'robot'], [{ fleets: '20, 20' }, 'double'], [{ fleets: '20', replications: '1' }, '2 à 30'],
-    [{ replications: '3', seconds: '10' }, 'durée'], [{ seconds: '1200', seed: '-4' }, 'raine']]) {
-    await fill(values)
-    await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-    await dialog.getByRole('alert').filter({ hasText: message }).waitFor()
-  }
-  // Annulation : aucun résultat partiel affiché.
-  await fill({ fleets: '300', replications: '30', seconds: '86400', seed: '5' })
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  await dialog.getByRole('status').filter({ hasText: 'réplications' }).waitFor()
-  await dialog.getByRole('button', { name: 'Annuler' }).click()
-  assert.equal(await dialog.locator('table').count(), 0, 'résultat affiché après annulation')
-  // Fluidité de la scène pendant un calcul long (le Worker ne bloque pas le fil d'affichage).
-  await fill({ fleets: '100, 300', replications: '30', seconds: '1200' })
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  const progressed = () => dialog.locator('progress').evaluate((p) => p.value)
-  await dialog.locator('progress').waitFor()
-  const before = await progressed()
-  const during = await measure(2)
-  // Le calcul doit réellement avancer pendant la mesure : sinon la fluidité ne prouve rien.
-  assert.ok(await dialog.getByRole('status').count() === 1, 'campagne terminée avant la mesure de fluidité')
-  assert.ok(await progressed() > before, 'aucune réplication calculée pendant la mesure de fluidité')
-  assert.ok(during.p95 < 34, `scène gelée pendant la campagne (p95 ${during.p95} ms)`)
-  await dialog.getByRole('button', { name: 'Annuler' }).click()
-  await fill({ fleets: '20, 100, 300', replications: '3', seconds: '1200', seed: '5' })
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  const campaignRows = dialog.locator('table').nth(1).locator('tbody tr')
-  await campaignRows.nth(2).waitFor({ timeout: 60000 })
-  for (const label of ['R = 3 réplications', 'IC 95 %', 'MSER-5', 'solveur non validé', 'une seule configuration, aucune comparaison']) {
-    assert.ok((await dialog.innerText()).includes(label), `mention absente : ${label}`)
-  }
-  await page.screenshot({ path: fileURLToPath(new URL('./campaign.png', import.meta.url)) })
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
-  const exported = JSON.parse(await readFile(await download.path(), 'utf8'))
-  const { analyzeFleet, pareto, peak, replicationSeeds, runReplication } = await import('../src/sim/campaign.ts')
-  const m = exported.manifeste
-  assert.match(m.code, /^[0-9a-f]{7,}/, 'commit absent du manifeste')
-  assert.deepEqual(m.grainesReplications, replicationSeeds(5, 3))
-  assert.deepEqual(m.parametres.fleets, [20, 100, 300])
-  assert.equal(exported.replications.length, 9)
-  assert.deepEqual(exported.replications[4], runReplication(m.parametres.configurations[0].layout, 100, m.grainesReplications[1], 1200), 'Worker et Node divergent')
-  assert.deepEqual(exported.resultats, [20, 100, 300].map((n) => analyzeFleet(exported.replications.filter((r) => r.fleet === n))), 'export non recalculable')
-  for (const [i, r] of exported.resultats.entries()) assert.equal(m.chauffe.retenueSecondes[i].secondes, r.warmupSeconds)
-  for (const key of ['solveur', 'baseNormalisation', 'confiance', 'date']) assert.ok(m[key], `manifeste sans ${key}`)
-  const table = await campaignRows.allInnerTexts()
-  const r100 = exported.resultats[1]
-  if (r100.detected) assert.ok(table[1].includes(`${Math.round(r100.meanThroughput.mean).toLocaleString('fr-FR')} ±`), 'tableau différent de l’export')
-  // Étape 7a : comparaison de configurations, base obligatoire et vérifiée, plans nommés enregistrés.
-  const planBox = (name) => dialog.getByRole('checkbox', { name, exact: true })
-  await dialog.locator('input[name="plan-name"]').fill('Plan appliqué')
-  await dialog.getByRole('button', { name: 'Enregistrer le plan appliqué' }).click()
-  await dialog.getByRole('status').filter({ hasText: 'différent des plans existants' }).waitFor()
-  await dialog.locator('input[name="plan-name"]').fill('Ma démo')
-  await dialog.getByRole('button', { name: 'Enregistrer le plan appliqué' }).click()
-  await dialog.getByRole('status').filter({ hasText: 'Ma démo' }).waitFor()
-  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('kinesis.plans.v1')))[0].name, 'Ma démo')
-  await planBox('Compact · 8 rangées').check()
-  await fill({ fleets: '20, 60', replications: '2', seconds: '800', seed: '9' })
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  await dialog.getByRole('alert').filter({ hasText: 'Choisir une base de normalisation' }).waitFor()
-  await dialog.getByRole('radio', { name: 'Capacité de stockage égale' }).check()
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  await dialog.getByRole('alert').filter({ hasText: `Plan appliqué 512, Compact · 8 rangées ${storageSlots(PRESETS.dense)}` }).waitFor()
-  await planBox('Étendu · 10 rangées').check()
-  assert.ok(await planBox('Ma démo').isDisabled(), 'quatrième configuration sélectionnable')
-  await dialog.getByRole('radio', { name: 'Emprise au sol égale' }).check()
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  await dialog.getByRole('alert').filter({ hasText: 'Emprises différentes' }).waitFor()
-  await dialog.getByRole('radio', { name: /Front de Pareto/ }).check()
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  await campaignRows.nth(5).waitFor({ timeout: 60000 })
-  assert.equal(await dialog.locator('.chart g.s2').count(), 1, 'troisième série absente du graphique')
-  assert.equal(await dialog.locator('.legend-list li').count(), 3)
-  assert.ok((await dialog.innerText()).includes('base : Front de Pareto'))
-  await dialog.locator('.legend-list').scrollIntoViewIfNeeded()
-  await page.screenshot({ path: fileURLToPath(new URL('./campaign-compare.png', import.meta.url)) })
-  const [compareDownload] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
-  const compared = JSON.parse(await readFile(await compareDownload.path(), 'utf8'))
-  const mc = compared.manifeste
-  assert.deepEqual(mc.configurations.map((c) => [c.nom, c.emplacements, c.empriseCases]),
-    [['Plan appliqué', 512, 1536], ['Compact · 8 rangées', storageSlots(PRESETS.dense), 1536], ['Étendu · 10 rangées', storageSlots(PRESETS.large), 2560]])
-  assert.equal(compared.replications.length, 3 * 2 * 2)
-  const recomputed = [0, 1, 2].flatMap((c) => [20, 60].map((n) => analyzeFleet(compared.replications.filter((r) => r.configuration === c && r.fleet === n))))
-  assert.deepEqual(compared.resultats, recomputed, 'comparaison non recalculable')
-  const peaks = [0, 1, 2].map((c) => peak(recomputed.filter((r) => r.configuration === c)))
-  assert.deepEqual(mc.configurations.map((c) => c.surLeFront), pareto(mc.configurations.map((c, i) => ({ slots: c.emplacements, area: c.empriseCases, throughput: peaks[i]?.meanThroughput.mean ?? NaN }))))
-  // Mêmes graines pour toutes les configurations (nombres aléatoires communs).
-  assert.deepEqual(new Set(compared.replications.map((r) => r.seed)), new Set(mc.grainesReplications))
-  await dialog.getByRole('button', { name: 'Supprimer Ma démo' }).click()
-  assert.equal(await page.evaluate(() => localStorage.getItem('kinesis.plans.v1')), '[]')
-  assert.equal(await page.evaluate(() => document.activeElement.name), 'plan-name', 'focus perdu après suppression d’un plan')
-  await page.setViewportSize({ width: 390, height: 844 })
-  assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth + 1), 'campagne débordante sur mobile')
-  await dialog.locator('.legend-list').scrollIntoViewIfNeeded()
-  await page.screenshot({ path: fileURLToPath(new URL('./campaign-mobile.png', import.meta.url)) })
-  await page.keyboard.press('Escape')
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'tab-simulation', 'focus non restauré après la campagne')
-  console.log(`Campagne vérifiée : erreurs, annulation, fluidité pendant le calcul (p95 ${during.p95} ms), export recalculé ; ` +
-    exported.resultats.map((r) => `${r.fleet} robots ${Math.round(r.meanThroughput.mean)} ± ${Math.round(r.meanThroughput.half)} bacs/h (chauffe ${r.warmupSeconds} s${r.detected ? '' : ', non détectée'})`).join(', '))
-  await page.setViewportSize({ width: 1280, height: 800 })
   // Plans nommés : mesures du plan, enregistrement, doublon refusé, comparaison à emprise égale.
   await page.getByRole('button', { name: 'Construire', exact: true }).click()
   const editor = page.locator('section[aria-labelledby="editor-title"]')
@@ -667,7 +581,7 @@ try {
   await editor.getByRole('button', { name: 'Enregistrer pour comparer' }).click()
   await editor.getByRole('status').filter({ hasText: 'Aéré' }).waitFor()
   await editor.locator('[data-preset="skypod-dense"]').click()
-  await editor.getByLabel('Robots', { exact: true }).last().fill('72')
+  await setFleet(editor, 72)
   await editor.getByRole('button', { name: 'Appliquer le plan →' }).click()
   await page.waitForFunction((n) => window.kinesis.sim.columns.length === n && window.kinesis.mesh.count === 72, dense.columns)
   await assertRenderedPlan()
@@ -677,25 +591,11 @@ try {
   if (densePaused) await page.getByRole('button', { name: 'Pause', exact: true }).click() // état attendu par la suite du check
   assert.ok(denseStats.totalMove > 0, 'flotte immobile sur le plan dense')
   await page.screenshot({ path: fileURLToPath(new URL('./layout-aisles.png', import.meta.url)) })
-  await page.locator('#tab-analyser').click()
-  await planBox('Plan appliqué').uncheck()
-  await planBox('Dense').check(); await planBox('Aéré').check()
-  await dialog.getByRole('radio', { name: 'Emprise au sol égale' }).check()
-  await fill({ fleets: '20, 60', replications: '2', seconds: '800', seed: '3' })
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  await campaignRows.nth(3).waitFor({ timeout: 60000 })
-  const [aisleDownload] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
-  const aisleExport = JSON.parse(await readFile(await aisleDownload.path(), 'utf8'))
-  assert.deepEqual(aisleExport.manifeste.configurations.map((c) => [c.nom, c.emplacements, c.empriseCases]), [['Dense', dense.slots, 1536], ['Aéré', airy.slots, 1536]])
-  assert.deepEqual(aisleExport.resultats, [0, 1].flatMap((c) => [20, 60].map((n) => analyzeFleet(aisleExport.replications.filter((r) => r.configuration === c && r.fleet === n)))))
-  for (const name of ['Dense', 'Aéré']) await dialog.getByRole('button', { name: `Supprimer ${name}` }).click()
-  await page.keyboard.press('Escape')
   await resetPlan(page)
   console.log(`plan dense : ${dense.columns} travées, 72 robots, ${denseStats.fps.toFixed(1)} images/s, p95 ${denseStats.p95.toFixed(1)} ms, max ${denseStats.max.toFixed(1)} ms`)
-  console.log('Plans nommés vérifiés : mesures du modèle « Densité maximale » conformes au moteur, enregistrement, doublon refusé, plan dense appliqué, comparaison Dense/Aéré recalculée')
+  console.log('Plans nommés vérifiés : mesures du modèle « Densité maximale » conformes au moteur, enregistrement, doublon refusé, plan dense appliqué')
   const classic = await checkClassic({ page, measure, assertRenderedPlan })
-  const exploration = await checkExploration({ page, measure })
-  const control = await checkControl({ page, measure })
+  const bench = await checkBench({ page, measure, PAGE })
   const profiles = await checkProfiles({ page, measure })
   const rhcr = await checkRhcr({ page, measure })
   const additional = await checkRemaining({ browser, page, PAGE, measure, assertRenderedPlan, errors })
@@ -703,10 +603,10 @@ try {
   await writeFile(fileURLToPath(new URL('./results.json', import.meta.url)), JSON.stringify({
     date: new Date().toISOString(), renderer, viewport: { width: 1280, height: 800 }, seed: 1,
     speed: 1, seconds: SECONDS, status: 'un seul run par flotte, solveur non validé',
-    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, exploration, control, profiles, rhcr, scenario: { transfer, completed }, campaign: { during, resultats: exported.resultats.map(({ fleet, warmupSeconds, detected, meanThroughput, meanLostRatio }) => ({ fleet, warmupSeconds, detected, meanThroughput, meanLostRatio })) }, congestion: { ...congestion, text: undefined }, errors,
+    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, stations, articles, flow, bench, profiles, rhcr, scenario: { transfer, completed }, congestion: { ...congestion, text: undefined }, errors,
   }, null, 2))
   console.log(`erreurs console : ${errors.length}`)
-  console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, campaign*.png (dont campaign-compare), mobile.png; résultats : web/check/results.json')
+  console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, bench*.png, mobile.png; résultats : web/check/results.json')
 } finally {
   await browser?.close()
   if (server.exitCode === null) await new Promise((resolve) => {

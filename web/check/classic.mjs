@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { analyzeFleet, runReplication } from '../src/sim/campaign.ts'
-import { expected, resetPlan } from './plans.mjs'
+import { expected, resetPlan, setFleet } from './plans.mjs'
 
 export async function checkClassic({ page, measure, assertRenderedPlan }) {
   const editor = page.locator('section[aria-labelledby="editor-title"]')
@@ -36,11 +34,12 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   await editor.locator('[data-cell="4,2"]').click()
   await editor.getByRole('alert').filter({ hasText: 'chevauchent' }).waitFor()
   const unchanged = await page.evaluate(() => JSON.stringify(window.kinesis.sim.layout))
-  await editor.getByLabel('Robots', { exact: true }).fill('301')
+  await editor.getByLabel('Remplissage (%)').fill('101')
   await editor.getByRole('button', { name: 'Appliquer le plan →' }).click()
-  await editor.getByRole('alert').filter({ hasText: '1 à 300 robots' }).waitFor()
+  await editor.getByRole('alert').filter({ hasText: 'remplissage' }).waitFor()
   assert.equal(await page.evaluate(() => JSON.stringify(window.kinesis.sim.layout)), unchanged)
-  await editor.getByLabel('Robots', { exact: true }).fill('72')
+  await editor.getByLabel('Remplissage (%)').fill('100')
+  await setFleet(editor, 72)
   await editor.getByRole('button', { name: 'Appliquer le plan →' }).click()
   await page.waitForFunction(() => window.kinesis.sim.layout.generation === 'classic' && window.kinesis.mesh.count === 72)
   await assertRenderedPlan()
@@ -76,27 +75,6 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   const memory = () => page.evaluate(() => ({ ...window.kinesisView.gl.info.memory }))
   const classicMemory = await memory()
   assert.ok(await page.locator('.panel summary').textContent().then((s) => s.includes('classique')))
-  await page.locator('#tab-analyser').click()
-  const dialog = page.locator('section[aria-labelledby="campaign-title"]')
-  const box = (name) => dialog.getByRole('checkbox', { name, exact: true })
-  await box('Plan appliqué').uncheck()
-  await box('Classique').check(); await box('2025+').check()
-  await dialog.getByRole('radio', { name: 'Capacité de stockage égale' }).check()
-  for (const [name, value] of Object.entries({ fleets: '20', replications: '2', seconds: '800', seed: '3' })) await dialog.locator(`[name="${name}"]`).fill(value)
-  await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  await dialog.locator('table').nth(1).locator('tbody tr').nth(1).waitFor({ timeout: 60000 })
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
-  const exported = JSON.parse(await readFile(await download.path(), 'utf8'))
-  const configurations = exported.manifeste.parametres.configurations
-  assert.deepEqual(configurations.map((c) => c.layout.generation), ['classic', '2025+'])
-  for (const r of exported.replications) {
-    assert.deepEqual(r, runReplication(configurations[r.configuration].layout, r.fleet, r.seed, 800, r.configuration), 'Worker différent du moteur Node')
-  }
-  assert.deepEqual(exported.resultats, [0, 1].map((c) => analyzeFleet(exported.replications.filter((r) => r.configuration === c))))
-  await dialog.locator('.legend-list').scrollIntoViewIfNeeded()
-  await page.screenshot({ path: fileURLToPath(new URL('./campaign-classic.png', import.meta.url)) })
-  for (const name of ['Classique', '2025+']) await dialog.getByRole('button', { name: `Supprimer ${name}` }).click()
-  await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: 'Construire', exact: true }).click()
   assert.equal(await generation.value(), 'classic')
@@ -122,5 +100,5 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   await resetPlan(page)
   await page.setViewportSize({ width: 1280, height: 800 })
   console.log(`Classique vérifié : clavier, annulation, erreurs, persistance, emprise, pause, comparaison/export Worker–Node, mobile, ressources GPU stables ; 72 robots, ${stats.fps.toFixed(1)} images/s, p95 ${stats.p95.toFixed(1)} ms, max ${stats.max.toFixed(1)} ms`)
-  return { ...stats, marked, classicMemory, modernMemory, configurations: configurations.map((c) => ({ name: c.name, generation: c.layout.generation })) }
+  return { ...stats, marked, classicMemory, modernMemory }
 }

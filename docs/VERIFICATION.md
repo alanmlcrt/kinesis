@@ -22,6 +22,183 @@ courantes ordinateur/mobile (dont RHCR) inspectées. Rapports :
 `docs/bmad/comparaison-detours-mapf.json`. Les temps du benchmark suspendu ne sont
 pas retenus pour une conclusion matérielle ; limites et cadences dans VALIDATION.
 
+Lot CAP-2 (aller-retour MAPF) : huit tests ajoutés à `check/mapf3d.test.mjs`
+exercent visite puis retour, libération d’un but partagé sans disparition, tâches
+dégénérées à t = 0, limite nulle/exacte, graphe orienté sans retour, but inaccessible,
+budget épuisé, déterminisme et entrées invalides. Le contrôle indépendant est aussi
+testé sur collisions de sommets, échanges d’arêtes, sauts et trajectoires invalides.
+Les fixtures CLI contrôlent les empreintes de code et l’absence de révision Git
+dans leur dossier isolé. Les sondes dérivées restent sans verdict scientifique acquis.
+Construction du rapport testée sur IDs non contigus et ordre de sommets non numérique,
+groupes 1/2/8 et groupe final incomplet ; JSON relu puis trajectoire rejouée pour
+comparer SHA-256, visites et retours. Entiers non sûrs et tableaux troués refusés.
+
+Régression historique des 18 sondes aller simples du lot CAP-2 au commit b42f62a,
+depuis la racine après le benchmark de cette version
+(les temps réels sont volontairement exclus) :
+
+```powershell
+@'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+const before = JSON.parse(execFileSync('git', ['show', 'ab2b29fb99063a662dd5eabdce36a42f4c58d810:web/check/mapf3d/results.json']).toString())
+const after = JSON.parse(readFileSync('web/check/mapf3d/results.json', 'utf8'))
+const fields = ['map', 'seed', 'fleet', 'ticks', 'reached', 'moved', 'firstArrival', 'operations', 'exhausted']
+const stable = (rows) => rows.map((r) => fields.map((key) => r[key]))
+assert.equal(after.results.length, 18)
+assert.equal(after.roundTrips.length, 54)
+assert.deepEqual(stable(after.results), stable(before.results))
+console.log('18 sondes deterministes identiques ; 54 sondes aller-retour presentes')
+'@ | rtk proxy node --input-type=module
+```
+
+Contrôle exécuté avec succès ; les compteurs par tâche et les empreintes des sources
+du rapport ont également été contrôlés. Les sondes aller-retour ne terminent aucune
+flotte complète dans les 160 pas de cette première série ; ce n’est pas une preuve
+de blocage définitif. Résultats et conventions dans `VALIDATION.md`.
+Vérification complète finale réussie : 116/116 tests, build, check et régressions
+Edge 155/Firefox 157, 0 erreur console. Captures du build courant sur ordinateur/mobile
+inspectées ; aucun benchmark lancé en parallèle de cette suite.
+
+Premier lot étape 9 (audit MAPF) : `check/mapf3d.test.mjs`, inclus dans `npm test`,
+couvre graphes orientés/IDs non contigus, BOM/CRLF/espaces, champs absents, colonnes,
+entiers, scénarios invalides, doublons d’agents/départs, buts partagés, comptage
+numérique des paires et corpus incomplets. Rapport conservé avant refus mobile et
+erreur d’écriture couverts sans archives. `npm run benchmark -- --audit-only` réussit
+sur le lot local ; avec `--require-mobile`, code 1 attendu (zéro paire mobile), audit
+conservé. Benchmark complet : 18 sondes dérivées sans conflit détecté, arrivées
+identiques au lot historique ; solveur toujours non validé.
+Validation finale de ce lot : huit nouveaux tests, **108/108 tests** au total,
+`npm run verify` complet réussi, 0 erreur console ; Edge 155 et Firefox 157,
+captures finales ordinateur/mobile inspectées. Benchmark final exécuté avant la
+suite complète, sans autre commande de test/mesure de cette session en parallèle.
+
+Correction du banc du 15 octobre : `study.test.ts` couvre durée complète avec vidange
+puis arrêt, débit nul, absence de trajet libre, IC, déterminisme de l'analyse,
+compatibilité du mode après chauffe, séries invalides et durée non multiple de 10 s.
+Un effet partiellement mesuré reste sans écart ni mention net. `check/bench.mjs`
+exécute et recalcule les exports des deux modes, vérifie les diagnostics et le maintien
+du libellé du protocole réellement calculé lorsque l'utilisateur change le prochain
+mode ; parcours annulation/erreur/onglets/clavier et captures ordinateur/mobile.
+Validation finale : npm run verify complet réussi, 100/100 tests, build, check et Edge/Firefox, 0 erreur console. Captures du résumé et du tableau début/fin sur ordinateur/mobile inspectées ; chiffres et limites consignés dans JOURNAL.md. Solveur toujours non validé.
+
+Diagnostic Node du 15 octobre (un lot, R = 2, graine de campagne 1, IC 95 % Student) :
+`templateLayout('skypod-dense', 40, 22, 4, 8)` avec `flow: 'through'`, 52 robots,
+10 800 s, pilotages de `DEFAULT_CONTROL` sauf la méthode. Même taille/capacité que
+la capture utilisateur, sans prétendre reproduire ses paramètres non fournis.
+
+| Pilotage | Durée complète (bacs/h) | Après chauffe MSER (bacs/h) | Sans sortie sur la seconde moitié |
+|---|---:|---:|---:|
+| Entier | 523 ± 127 | 525 ± 123 | 0 / 2 |
+| Fenêtre | 592 ± 108 | 210 ± 408 | 0 / 2 |
+| RHCR | 569 ± 13 | 215 ± 178 | 0 / 2 |
+| Cession | 463 ± 1 218 | 100 ± 1 274 | 1 / 2 |
+
+Les deux modes répondent à des questions différentes ; le débit sur durée complète
+ne remplace pas une estimation de long terme. Détection MSER acceptée ne prouve pas
+la stationnarité ni le progrès du solveur : une réplication Cession cesse ici de
+produire des sorties sur la seconde moitié. Pas d'attribution à un blocage précis
+sans inspection de l'état ; réapprovisionnement synthétique et solveur non validé.
+
+Curseur de flotte : `check/articles.mjs` contrôle Home/End et flèches, clic souris,
+nombre affiché synchronisé, absence de l'ancien champ, borne supérieure et réduction
+automatique lors d'un changement de plan ; captures `fleet-slider-desktop.png` /
+`fleet-slider-mobile.png`. Curseur borné à la capacité du plan, 300 robots au plus ;
+modifier le brouillon ne lance pas la simulation. Les anciens scénarios de saisie de
+301 robots passent désormais par un remplissage invalide pour contrôler le refus
+d'application sans modification du run ni de la sauvegarde ; flottes invalides toujours
+couvertes par les tests du moteur et de persistance.
+Vérification de la carte compacte du 14 octobre : npm run verify complet réussi
+(99/99 tests, build, check et Edge/Firefox), 0 erreur console ; captures
+ordinateur/mobile du build final inspectées. Parcours profils et champs génériques
+adaptés au curseur après un premier arrêt sur l'ancien name=robots.
+
+Configuration du rangement (13 octobre) : `check/articles.mjs` contrôle les quatre
+radios du groupe Rangement, l'absence de l'ancien libellé, la sélection par flèche au
+clavier et l'aide dépliable pour les nouvelles caisses. Application, sauvegarde et
+concordance des articles/rendu restent contrôlées. Captures `storage-desktop.png` et
+`storage-mobile.png` pour les schémas et descriptions. Aucun changement du moteur :
+le flux conserve les références et créneaux existants, AutoStore réinsère au sommet.
+Vérification complète réussie : 99/99 tests, build, check et régressions Edge/Firefox,
+0 erreur console. Parcours articles relancé avec capture ordinateur à 1280 × 1200,
+capturant l'aide ouverte sans découpe du conteneur ; ordinateur/mobile inspectés.
+Affinement couleur : même palette partagée entre schémas/légende et scène,
+contrôle des quatre couleurs présentes et de la correspondance des pastilles.
+Symboles distincts pour les références, lettres de classe conservées pour ABC.
+Vérification couleur complète réussie : 99/99 tests, build et check, 0 erreur console ;
+captures ordinateur/mobile inspectées sur le build courant.
+Affinement suivant : lettres A/B/C/D sur chaque bac coloré et sa légende, A supposé
+le plus vendu. Choix « Par popularité » ; `check/articles.mjs` vérifie la légende
+A/B/C/D et les rangées D/C/B/A vers la sortie, avec la mention de l'ordre supposé.
+La valeur sauvegardée `abc` et l'ordre de placement moteur restent compatibles.
+Vérification lettres réussie : 99/99 tests, build et check complet, 0 erreur console.
+Capture ordinateur complète refaite à 1280 × 1600 avec assertion A/B/C/D sur le build ;
+captures ordinateur/mobile inspectées.
+
+Dessin direct du 13 octobre : `check/brush.mjs` vérifie l’absence du sélecteur
+Point/Ligne/Zone, le clic simple, le trait rapide de 11 travées sans trou et son
+annulation unique, le clic droit sur un rayonnage, l’effacement continu de 16
+travées et son annulation sans changer d’outil. Captures `brush-desktop.png` et
+`brush-mobile.png` inspectées ; aucun choix de pinceau de remplacement.
+
+Flux de caisses du 13 octobre : `flow.test.ts` couvre huit modèles avec au moins
+une entrée/sortie, import/validation (anciens ports sans type et entrée invalide),
+disparition exacte à la fin du convoyeur, nouvelle identité et port indisponible
+jusqu'à la prise. Quatre architectures, 10 000 pas chacune : conservation des caisses,
+identités/références, occupation, continuité des poses, expéditions/réceptions,
+déterminisme et reprise JSON. `check/flow.mjs` applique les huit modèles par l'UI,
+vérifie les trois meshes convoyeur, pause, caisse invisible après sortie, nouvelle
+caisse à l'entrée puis rangement, sauvegarde et captures ordinateur/mobile.
+Les contrôles historiques du générateur régulier désactivent explicitement le flux
+lorsqu'ils exercent les anciens plans à une station. Durées non calibrées et
+réapprovisionnement synthétique ; commandes et quantités non couvertes à ce stade.
+Dernier `npm run verify` complet réussi : 99/99 tests, build, parcours navigateur
+et régressions Edge/Firefox ; 0 erreur console. Captures `flow-overview.png`,
+`flow-outgoing.png`, `flow-incoming.png`, `flow-mobile.png` inspectées ; ressources
+stables à 35 géométries/9 textures dans le scénario de stations mixtes après trois
+remplacements. Iris Xe, 1280×800, 1×, 5 s, un seul run : démonstration 20/100/300 robots
+60,0/60,0/56,4 images/s ; dense/équilibré en flux 29,5/14,8 images/s. Les grands plans
+restent coûteux ; fenêtres mobiles simulées, aucun appareil physique ni calibration.
+
+Articles et transferts du 13 octobre : 93/93 tests et build réussis via `npm run verify` ;
+après correction d’un nom de mesh entrant en collision avec le contrôle des équipements,
+build et `npm run check` complet réussis, 0 erreur console. `articles.test.ts` couvre
+stock par référence identique entre méthodes, graine séparée, regroupement/ABC,
+stock rare, quatre architectures, conservation/reprise, trajectoire et durée de service.
+`check/articles.mjs` exerce les trois rangements, la sauvegarde, le contenu des instances
+conforme au moteur, trois étapes de transfert avec plateau au contact, pause et mobile.
+Captures `articles-*.png` et `station-transfer-{3,8,13}.png` inspectées. Remplacements
+stables à 32 géométries/9 textures sur le scénario mixte. Dernier passage Iris Xe,
+1280×800, 1×, 5 s, un seul run : 20/100/300 robots à 58,4/60,0/58,2 images/s,
+p95 16,8/16,7/16,8 ms ; dense/équilibré à 33,8/18,7 images/s. Catalogue et ABC
+illustratifs, quantités et demande non modélisées ; service passé de 0,8 à 1,6 s,
+résultats de débit antérieurs non directement comparables.
+
+Stations physiques du 13 octobre : 90/90 tests et build réussis via `npm run verify`.
+Après correction de deux contrôles navigateur, `npm run check` complet réussi, 0 erreur
+console. `layout.test.ts` couvre les types, JSON, redimensionnement et ancien format.
+`check/stations.mjs` couvre pose des deux types, annulation, clavier, sauvegarde et
+rechargement, matrices conformes, emprise d’une cellule, passage du robot avec bac,
+trois remplacements sans accumulation (27 géométries/9 textures sur le scénario mixte).
+Captures `station-receiving.png`, `station-dispatch.png`, leurs versions mobiles et
+`stations-editor-mobile.png` inspectées. Cadences du dernier passage : 20/100/300
+robots à 58,2/60,0/44,1 images/s, p95 16,8/16,7/33,4 ms ; plans dense/équilibré
+22,8/13,2 images/s (Iris Xe, 1280×800, 1×, 5 s, un seul run). Les grands plans ne
+garantissent pas 60 images/s ; les variations entre passages ne sont pas attribuées
+aux modèles physiques. Les flux entrants/sortants d’articles restent non implémentés.
+
+Ajout visuel du 13 octobre : 89/89 tests, build et `npm run check` réussis, garde-fous
+du dépôt et `git diff --check` réussis. Contenu des bacs : quatre pièces instanciées,
+couleurs par sommet, objets contenus dans le volume intérieur, matrices identiques
+au bac en mouvement et en pause (`assertRenderedPlan`, `check.mjs`). Captures
+`bin-detail.png`, `bin-contents.png`, `scene-20.png` et `mobile.png` inspectées.
+0 erreur console. 20/100/300 robots : 59,6/51,0/26,9 images/s, p95 16,8/33,4/66,6 ms
+(1280×800, Iris Xe, 1×, 5 s, un seul run). Tests Node et sonde ciblée exécutés en
+parallèle au début de la vérification navigateur : ces cadences ne permettent pas
+d’attribuer un écart au contenu ajouté. Le catalogue et les commandes proposés dans
+`STORAGE.md` ne sont pas implémentés et ne sont donc pas validés par ces contrôles.
+
 ```powershell
 rtk npm run verify
 ```
@@ -89,7 +266,7 @@ de progression explicitées dans `docs/VALIDATION.md`.
 | Validation des configurations | Plans, coordonnées, capacité, graines, version JSON ; champs vides, hors limites et fractionnaires dans l'éditeur |
 | Persistance locale | `preferences.test.ts` : lecture/écriture, copies indépendantes, données invalides, lecture refusée, quota dépassé, conservation des données précédentes |
 | Brouillon et annulation | Placement/effacement avec assertions après chaque action, 55 modifications puis exactement 50 annulations, fermeture sans application |
-| Protections de l'éditeur | Dernier rack/station non effaçable, application d'une flotte invalide sans modifier run/sauvegarde, champs d'implantation non générés refusés |
+| Protections de l'éditeur | Dernier rack/station non effaçable, remplissage invalide refusé sans modifier run/sauvegarde, flotte bornée et ajustée à la capacité du plan, champs d'implantation non générés refusés |
 | Commandes et focus | Vitesses 1×/2×/5×/10× contrôlées par le compteur de pas, pause immobile, application pendant la lecture, clavier, Espace et Échap, restauration du focus |
 | Rendu et ressources | Instances aux positions du plan, pièces synchronisées, matrices finies, contact bac/support, station hors des roues, absence de racks résiduels et de croissance géométries/textures GPU |
 | Caméra | Rotation par glisser, zoom à la molette et redimensionnement sans avancer le moteur en pause |
@@ -192,7 +369,23 @@ Cela n'ajoute pas de dépendance npm au projet. Les versions effectivement test�
 | Éditeur, campagne et scènes 2025+/classique lisibles sur fond clair | captures ordinateur et mobile réellement inspectées |
 | Focus, clavier, hover, erreurs récupérables, scènes actives/pause, mobile et remplacement des ressources | parcours existants de `check.mjs`, `classic.mjs` et `remaining.mjs` |
 
-## Exploration densité/débit (étape 7d)
+## Banc d'essai — Analyser (14 octobre 2026)
+
+| Comportement | Contrôle |
+|---|---|
+| Un seul paramètre change par point, emprise égale, valeur égale à la référence calculée une fois | `study.test.ts` |
+| Plans régénérés (technologie, allée, stations), allées refusées en AutoStore, plan d'un autre sol refusé, flotte trop grande, une seule valeur, plafond de 600 simulations | `study.test.ts`, `bench.mjs` (valeurs grisées et infobulle) |
+| Effet = écart des moyennes à chauffe détectée ; net si IC extrêmes disjoints ; tri par effet | `study.test.ts` sur valeurs synthétiques et réelles |
+| Analyse indépendante de l'ordre de fin des Workers, réplication manquante refusée | `study.test.ts` |
+| Chaque réplication du navigateur identique au moteur Node ; résultats, effets et tableau recalculés depuis l'export | `bench.mjs` |
+| Annulation et erreur de Worker sans résultat ni Worker résiduel ; calcul poursuivi en changeant d'onglet ; interface fluide pendant le calcul | `bench.mjs` |
+| Clavier (paramètre à la barre d'espace, valeurs atteignables), erreur effacée après correction, mobile sans débordement | `bench.mjs`, captures `bench-*.png` inspectées |
+
+Les anciens écrans Campagne/Exploration et leurs contrôles (`exploration.mjs`, `control.mjs`,
+parties campagne de `check.mjs`, `classic.mjs`, `profiles.mjs`, `rhcr.mjs`) sont retirés
+avec eux ; le tableau ci-dessous décrit l'étape 7d telle qu'elle a été vérifiée alors.
+
+## Exploration densité/débit (étape 7d, écran retiré le 14 octobre)
 
 | Comportement | Contrôle |
 |---|---|

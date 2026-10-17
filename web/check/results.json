@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-12T21:30:45.301Z",
+  "date": "2026-10-17T09:10:32.896Z",
   "renderer": "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)",
   "viewport": {
     "width": 1280,
@@ -12,51 +12,51 @@
   "results": [
     {
       "frames": 300,
-      "fps": 60.00240009600384,
-      "p95": 16.800000000000182,
+      "fps": 60.00240009600385,
+      "p95": 16.700000000000728,
       "max": 16.800000000000182,
       "robot": true,
       "count": 20,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.05480003356933594,
-      "totalMove": 139.04495507110772,
-      "binMove": 17.038300335407257,
-      "meanDt": 16.666,
-      "drawCalls": 21,
-      "triangles": 636926
+      "maxMove": 0.03780007362365723,
+      "totalMove": 138.93732187486404,
+      "binMove": 17.01622039079666,
+      "meanDt": 16.665999999999997,
+      "drawCalls": 38,
+      "triangles": 798462
     },
     {
-      "frames": 301,
-      "fps": 60.001993421708356,
+      "frames": 300,
+      "fps": 60.00240009600385,
       "p95": 16.700000000000728,
       "max": 16.80000000000109,
       "robot": true,
       "count": 100,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.05180025100708008,
-      "totalMove": 210.6091308415293,
-      "binMove": 28.38605958223343,
-      "meanDt": 16.666112956810633,
-      "drawCalls": 21,
-      "triangles": 846686
+      "maxMove": 0.03660011291503906,
+      "totalMove": 207.32006699120808,
+      "binMove": 26.674894869327545,
+      "meanDt": 16.665999999999997,
+      "drawCalls": 38,
+      "triangles": 1010142
     },
     {
       "frames": 300,
-      "fps": 60.00240009600385,
+      "fps": 60.002400096003825,
       "p95": 16.799999999999272,
       "max": 16.80000000000291,
       "robot": true,
       "count": 300,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.055800437927246094,
-      "totalMove": 420.3864545993127,
-      "binMove": 23.70929914712906,
-      "meanDt": 16.665999999999997,
-      "drawCalls": 21,
-      "triangles": 1371086
+      "maxMove": 0.03700065612792969,
+      "totalMove": 426.0332961124997,
+      "binMove": 20.92651903629303,
+      "meanDt": 16.666000000000004,
+      "drawCalls": 38,
+      "triangles": 1539342
     }
   ],
   "layouts": [
@@ -65,20 +65,20 @@
       "columns": 350,
       "levels": 4,
       "stations": 4,
-      "frames": 187,
-      "fps": 37.40224413464807,
+      "frames": 188,
+      "fps": 37.601504060162384,
       "p95": 33.400000000001455,
-      "max": 50,
+      "max": 33.5,
       "robot": true,
       "count": 20,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.08260059356689453,
-      "totalMove": 139.66523615896546,
-      "binMove": 27.00003033876419,
-      "meanDt": 26.73636363636364,
-      "drawCalls": 21,
-      "triangles": 3231518
+      "maxMove": 0.058600425720214844,
+      "totalMove": 139.4089483172545,
+      "binMove": 26.149260103702545,
+      "meanDt": 26.594680851063845,
+      "drawCalls": 42,
+      "triangles": 4098782
     },
     {
       "preset": "skypod-balanced",
@@ -86,19 +86,19 @@
       "levels": 6,
       "stations": 4,
       "frames": 102,
-      "fps": 20.400816032641323,
-      "p95": 66.69999999999709,
-      "max": 99.89999999999418,
+      "fps": 20.265840138284563,
+      "p95": 50.10000000000582,
+      "max": 66.70000000000437,
       "robot": true,
       "count": 20,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.20480060577392578,
-      "totalMove": 103.03244497957739,
-      "binMove": 9.117800116539001,
-      "meanDt": 49.017647058823485,
-      "drawCalls": 21,
-      "triangles": 6301950
+      "maxMove": 0.10980033874511719,
+      "totalMove": 103.25786571219149,
+      "binMove": 8.768508791923523,
+      "meanDt": 49.34411764705881,
+      "drawCalls": 42,
+      "triangles": 8133726
     }
   ],
   "geometry": {
@@ -109,18 +109,18 @@
     "binParts": 3
   },
   "resourceCounts": [
-    17,
-    17,
-    17,
-    17,
-    17
+    35,
+    35,
+    35,
+    35,
+    35
   ],
   "textureCounts": [
-    7,
-    7,
-    7,
-    7,
-    7
+    9,
+    9,
+    9,
+    9,
+    9
   ],
   "additional": {
     "editor": [
@@ -133,78 +133,78 @@
       {
         "speed": 1,
         "ticks": 5,
-        "seconds": 0.5128999999761581
+        "seconds": 0.5056000001430512
       },
       {
         "speed": 2,
         "ticks": 10,
-        "seconds": 0.5022999999523163
+        "seconds": 0.505
       },
       {
         "speed": 5,
         "ticks": 25,
-        "seconds": 0.5152999999523162
+        "seconds": 0.5077000000476837
       },
       {
         "speed": 10,
         "ticks": 50,
-        "seconds": 0.505
+        "seconds": 0.5102000000476837
       }
     ],
     "stress": [
       {
         "preset": "skypod-dense",
         "bins": 2800,
-        "frames": 191,
-        "fps": 38.07511362730245,
+        "frames": 179,
+        "fps": 35.68153729617669,
         "p95": 33.400000000001455,
-        "max": 49.900000000001455,
+        "max": 33.400000000001455,
         "robot": true,
         "count": 100,
         "instanced": true,
         "still": 0,
-        "maxMove": 0.09619998931884766,
-        "totalMove": 33.701986660275196,
-        "binMove": 8.336659669876099,
-        "meanDt": 26.263874345549738,
-        "drawCalls": 21,
-        "triangles": 3441278
+        "maxMove": 0.06439995765686035,
+        "totalMove": 36.66717477671596,
+        "binMove": 8.459279537200928,
+        "meanDt": 28.025698324022347,
+        "drawCalls": 42,
+        "triangles": 4310462
       },
       {
         "preset": "skypod-balanced",
         "bins": 5952,
-        "frames": 106,
-        "fps": 21.060578967236882,
+        "frames": 95,
+        "fps": 19.00076003040122,
         "p95": 66.70000000000073,
         "max": 66.70000000000073,
         "robot": true,
         "count": 220,
         "instanced": true,
         "still": 0,
-        "maxMove": 0.12800025939941406,
-        "totalMove": 179.4592303782954,
-        "binMove": 36.017348647117615,
-        "meanDt": 47.48207547169813,
-        "drawCalls": 21,
-        "triangles": 6826350
+        "maxMove": 0.12280082702636719,
+        "totalMove": 177.7554400964597,
+        "binMove": 35.00163376331329,
+        "meanDt": 52.62947368421052,
+        "drawCalls": 42,
+        "triangles": 8662926
       },
       {
         "preset": "maximum",
         "bins": 3840,
-        "frames": 145,
-        "fps": 29.09835243121752,
-        "p95": 50,
-        "max": 50.10000000000582,
+        "frames": 94,
+        "fps": 18.675991416991188,
+        "p95": 66.70000000000437,
+        "max": 66.80000000000291,
         "robot": true,
         "count": 300,
         "instanced": true,
         "still": 0,
-        "maxMove": 0.10260009765625,
-        "totalMove": 47.82398877549894,
-        "binMove": 3.8000000715255737,
-        "meanDt": 34.36620689655172,
-        "drawCalls": 21,
-        "triangles": 4665102
+        "maxMove": 0.13380050659179688,
+        "totalMove": 46.49412126839161,
+        "binMove": 3.7055001258850098,
+        "meanDt": 53.5446808510638,
+        "drawCalls": 33,
+        "triangles": 5859174
       }
     ],
     "touch": [
@@ -240,39 +240,29 @@
     "camera": true
   },
   "classic": {
-    "frames": 262,
-    "fps": 52.402096083843354,
-    "p95": 33.30000000000018,
-    "max": 33.400000000001455,
+    "frames": 285,
+    "fps": 56.81365122398534,
+    "p95": 33.29999999999927,
+    "max": 33.400000000000546,
     "robot": true,
     "count": 72,
     "instanced": true,
     "still": 0,
-    "maxMove": 0.06420040130615234,
-    "totalMove": 28.988312539240983,
-    "binMove": 10.451459646224976,
-    "meanDt": 19.08320610687023,
-    "drawCalls": 22,
-    "triangles": 2240462,
+    "maxMove": 0.04360002279281616,
+    "totalMove": 28.93001350962773,
+    "binMove": 10.422699570655823,
+    "meanDt": 17.601403508771927,
+    "drawCalls": 43,
+    "triangles": 2802974,
     "marked": 550,
     "classicMemory": {
-      "geometries": 18,
-      "textures": 7
+      "geometries": 36,
+      "textures": 9
     },
     "modernMemory": {
-      "geometries": 17,
-      "textures": 7
-    },
-    "configurations": [
-      {
-        "name": "Classique",
-        "generation": "classic"
-      },
-      {
-        "name": "2025+",
-        "generation": "2025+"
-      }
-    ]
+      "geometries": 35,
+      "textures": 9
+    }
   },
   "theme": {
     "colors": {
@@ -285,10 +275,7 @@
       "on-accent": "#fff",
       "error": "#a33f24",
       "control-line": "#7c8d9b",
-      "rack": "#607482",
-      "series-0": "#3987e5",
-      "series-1": "#d95926",
-      "series-2": "#199e70"
+      "rack": "#607482"
     },
     "scheme": "light",
     "background": "f1f4f6",
@@ -365,913 +352,130 @@
   },
   "lab": {
     "stats": {
-      "mean": 33.2,
+      "mean": 35.2,
       "served": 3,
-      "time": 33.800000000000004
+      "time": 35.6
     },
     "frames": {
-      "fps": 60.62413038869928,
+      "fps": 60.325057330863984,
       "p95": 16.700000000000728,
-      "max": 16.80000000000109
+      "max": 16.800000000000182
     },
     "errors": []
   },
   "brush": {
-    "hoverMs": 39.4
+    "hoverMs": 30.1
   },
-  "exploration": {
-    "during": {
-      "frames": 30,
-      "fps": 60.007921045578016,
-      "p95": 16.700000000000273,
-      "max": 16.799999999999727,
-      "robot": true,
-      "count": 20,
-      "instanced": true,
-      "still": 30,
-      "maxMove": 0,
-      "totalMove": 0,
-      "binMove": 0,
-      "meanDt": 16.664466666666666,
-      "drawCalls": 21,
-      "triangles": 636926
+  "stations": {
+    "counts": {
+      "inbound": 2,
+      "outbound": 4
     },
-    "workersCreated": 8,
-    "plans": [
-      {
-        "name": "Bloc 1 · allée 1",
-        "slots": 2200,
-        "front": true,
-        "saturation": null
-      },
-      {
-        "name": "Bloc 1 · allée 5",
-        "slots": 1200,
-        "front": false,
-        "saturation": null
-      },
-      {
-        "name": "Bloc 1 · allée 9",
-        "slots": 800,
-        "front": false,
-        "saturation": null
-      },
-      {
-        "name": "Bloc 2 · allée 1",
-        "slots": 2400,
-        "front": true,
-        "saturation": null
-      },
-      {
-        "name": "Bloc 2 · allée 5",
-        "slots": 1600,
-        "front": false,
-        "saturation": null
-      },
-      {
-        "name": "Bloc 2 · allée 9",
-        "slots": 1200,
-        "front": false,
-        "saturation": null
-      }
-    ],
-    "replications": 36
+    "clearance": 0.882,
+    "resources": [
+      35,
+      9
+    ]
   },
-  "control": {
-    "during": {
-      "frames": 30,
-      "fps": 60.01200240048014,
-      "p95": 16.700000000000728,
-      "max": 16.700000000000728,
-      "robot": true,
-      "count": 20,
-      "instanced": true,
-      "still": 30,
-      "maxMove": 0,
-      "totalMove": 0,
-      "binMove": 0,
-      "meanDt": 16.66333333333332,
-      "drawCalls": 21,
-      "triangles": 636926
-    },
-    "params": {
-      "configurations": [
-        {
-          "name": "Trajet entier",
-          "layout": {
-            "width": 48,
-            "depth": 32,
-            "levels": 4,
-            "fill": 100,
-            "storage": "random",
-            "racks": [
-              {
-                "x": 6,
-                "z": 8
-              },
-              {
-                "x": 6,
-                "z": 9
-              },
-              {
-                "x": 6,
-                "z": 10
-              },
-              {
-                "x": 6,
-                "z": 11
-              },
-              {
-                "x": 6,
-                "z": 12
-              },
-              {
-                "x": 6,
-                "z": 13
-              },
-              {
-                "x": 6,
-                "z": 14
-              },
-              {
-                "x": 6,
-                "z": 15
-              },
-              {
-                "x": 6,
-                "z": 16
-              },
-              {
-                "x": 6,
-                "z": 17
-              },
-              {
-                "x": 6,
-                "z": 18
-              },
-              {
-                "x": 6,
-                "z": 19
-              },
-              {
-                "x": 6,
-                "z": 20
-              },
-              {
-                "x": 6,
-                "z": 21
-              },
-              {
-                "x": 6,
-                "z": 22
-              },
-              {
-                "x": 6,
-                "z": 23
-              },
-              {
-                "x": 16,
-                "z": 8
-              },
-              {
-                "x": 16,
-                "z": 9
-              },
-              {
-                "x": 16,
-                "z": 10
-              },
-              {
-                "x": 16,
-                "z": 11
-              },
-              {
-                "x": 16,
-                "z": 12
-              },
-              {
-                "x": 16,
-                "z": 13
-              },
-              {
-                "x": 16,
-                "z": 14
-              },
-              {
-                "x": 16,
-                "z": 15
-              },
-              {
-                "x": 16,
-                "z": 16
-              },
-              {
-                "x": 16,
-                "z": 17
-              },
-              {
-                "x": 16,
-                "z": 18
-              },
-              {
-                "x": 16,
-                "z": 19
-              },
-              {
-                "x": 16,
-                "z": 20
-              },
-              {
-                "x": 16,
-                "z": 21
-              },
-              {
-                "x": 16,
-                "z": 22
-              },
-              {
-                "x": 16,
-                "z": 23
-              },
-              {
-                "x": 26,
-                "z": 8
-              },
-              {
-                "x": 26,
-                "z": 9
-              },
-              {
-                "x": 26,
-                "z": 10
-              },
-              {
-                "x": 26,
-                "z": 11
-              },
-              {
-                "x": 26,
-                "z": 12
-              },
-              {
-                "x": 26,
-                "z": 13
-              },
-              {
-                "x": 26,
-                "z": 14
-              },
-              {
-                "x": 26,
-                "z": 15
-              },
-              {
-                "x": 26,
-                "z": 16
-              },
-              {
-                "x": 26,
-                "z": 17
-              },
-              {
-                "x": 26,
-                "z": 18
-              },
-              {
-                "x": 26,
-                "z": 19
-              },
-              {
-                "x": 26,
-                "z": 20
-              },
-              {
-                "x": 26,
-                "z": 21
-              },
-              {
-                "x": 26,
-                "z": 22
-              },
-              {
-                "x": 26,
-                "z": 23
-              },
-              {
-                "x": 36,
-                "z": 8
-              },
-              {
-                "x": 36,
-                "z": 9
-              },
-              {
-                "x": 36,
-                "z": 10
-              },
-              {
-                "x": 36,
-                "z": 11
-              },
-              {
-                "x": 36,
-                "z": 12
-              },
-              {
-                "x": 36,
-                "z": 13
-              },
-              {
-                "x": 36,
-                "z": 14
-              },
-              {
-                "x": 36,
-                "z": 15
-              },
-              {
-                "x": 36,
-                "z": 16
-              },
-              {
-                "x": 36,
-                "z": 17
-              },
-              {
-                "x": 36,
-                "z": 18
-              },
-              {
-                "x": 36,
-                "z": 19
-              },
-              {
-                "x": 36,
-                "z": 20
-              },
-              {
-                "x": 36,
-                "z": 21
-              },
-              {
-                "x": 36,
-                "z": 22
-              },
-              {
-                "x": 36,
-                "z": 23
-              }
-            ],
-            "stations": [
-              {
-                "x": 8,
-                "z": 28
-              },
-              {
-                "x": 18,
-                "z": 28
-              },
-              {
-                "x": 28,
-                "z": 28
-              },
-              {
-                "x": 38,
-                "z": 28
-              }
-            ]
-          },
-          "control": {
-            "method": "whole",
-            "horizon": 8,
-            "budget": 100000
-          }
-        },
-        {
-          "name": "Fenêtre glissante",
-          "layout": {
-            "width": 48,
-            "depth": 32,
-            "levels": 4,
-            "fill": 100,
-            "storage": "random",
-            "racks": [
-              {
-                "x": 6,
-                "z": 8
-              },
-              {
-                "x": 6,
-                "z": 9
-              },
-              {
-                "x": 6,
-                "z": 10
-              },
-              {
-                "x": 6,
-                "z": 11
-              },
-              {
-                "x": 6,
-                "z": 12
-              },
-              {
-                "x": 6,
-                "z": 13
-              },
-              {
-                "x": 6,
-                "z": 14
-              },
-              {
-                "x": 6,
-                "z": 15
-              },
-              {
-                "x": 6,
-                "z": 16
-              },
-              {
-                "x": 6,
-                "z": 17
-              },
-              {
-                "x": 6,
-                "z": 18
-              },
-              {
-                "x": 6,
-                "z": 19
-              },
-              {
-                "x": 6,
-                "z": 20
-              },
-              {
-                "x": 6,
-                "z": 21
-              },
-              {
-                "x": 6,
-                "z": 22
-              },
-              {
-                "x": 6,
-                "z": 23
-              },
-              {
-                "x": 16,
-                "z": 8
-              },
-              {
-                "x": 16,
-                "z": 9
-              },
-              {
-                "x": 16,
-                "z": 10
-              },
-              {
-                "x": 16,
-                "z": 11
-              },
-              {
-                "x": 16,
-                "z": 12
-              },
-              {
-                "x": 16,
-                "z": 13
-              },
-              {
-                "x": 16,
-                "z": 14
-              },
-              {
-                "x": 16,
-                "z": 15
-              },
-              {
-                "x": 16,
-                "z": 16
-              },
-              {
-                "x": 16,
-                "z": 17
-              },
-              {
-                "x": 16,
-                "z": 18
-              },
-              {
-                "x": 16,
-                "z": 19
-              },
-              {
-                "x": 16,
-                "z": 20
-              },
-              {
-                "x": 16,
-                "z": 21
-              },
-              {
-                "x": 16,
-                "z": 22
-              },
-              {
-                "x": 16,
-                "z": 23
-              },
-              {
-                "x": 26,
-                "z": 8
-              },
-              {
-                "x": 26,
-                "z": 9
-              },
-              {
-                "x": 26,
-                "z": 10
-              },
-              {
-                "x": 26,
-                "z": 11
-              },
-              {
-                "x": 26,
-                "z": 12
-              },
-              {
-                "x": 26,
-                "z": 13
-              },
-              {
-                "x": 26,
-                "z": 14
-              },
-              {
-                "x": 26,
-                "z": 15
-              },
-              {
-                "x": 26,
-                "z": 16
-              },
-              {
-                "x": 26,
-                "z": 17
-              },
-              {
-                "x": 26,
-                "z": 18
-              },
-              {
-                "x": 26,
-                "z": 19
-              },
-              {
-                "x": 26,
-                "z": 20
-              },
-              {
-                "x": 26,
-                "z": 21
-              },
-              {
-                "x": 26,
-                "z": 22
-              },
-              {
-                "x": 26,
-                "z": 23
-              },
-              {
-                "x": 36,
-                "z": 8
-              },
-              {
-                "x": 36,
-                "z": 9
-              },
-              {
-                "x": 36,
-                "z": 10
-              },
-              {
-                "x": 36,
-                "z": 11
-              },
-              {
-                "x": 36,
-                "z": 12
-              },
-              {
-                "x": 36,
-                "z": 13
-              },
-              {
-                "x": 36,
-                "z": 14
-              },
-              {
-                "x": 36,
-                "z": 15
-              },
-              {
-                "x": 36,
-                "z": 16
-              },
-              {
-                "x": 36,
-                "z": 17
-              },
-              {
-                "x": 36,
-                "z": 18
-              },
-              {
-                "x": 36,
-                "z": 19
-              },
-              {
-                "x": 36,
-                "z": 20
-              },
-              {
-                "x": 36,
-                "z": 21
-              },
-              {
-                "x": 36,
-                "z": 22
-              },
-              {
-                "x": 36,
-                "z": 23
-              }
-            ],
-            "stations": [
-              {
-                "x": 8,
-                "z": 28
-              },
-              {
-                "x": 18,
-                "z": 28
-              },
-              {
-                "x": 28,
-                "z": 28
-              },
-              {
-                "x": 38,
-                "z": 28
-              }
-            ]
-          },
-          "control": {
-            "method": "window",
-            "horizon": 8,
-            "budget": 100000
-          }
-        }
-      ],
-      "base": "footprint",
-      "fleets": [
-        2,
-        4
-      ],
-      "replications": 2,
-      "seconds": 800,
-      "seed": 3,
-      "dtSecondes": 0.1,
-      "fenetreObservationSecondes": 10
-    },
-    "results": [
-      {
-        "configuration": 0,
-        "fleet": 2,
-        "warmupSeconds": 50,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          50,
-          0
-        ],
-        "throughput": [
-          91.2,
-          129.6
-        ],
-        "lostRatio": [
-          0.16091954022988506,
-          0.07058823529411765
-        ],
-        "meanThroughput": {
-          "mean": 110.4,
-          "half": 243.95519999999993
-        },
-        "meanLostRatio": {
-          "mean": 0.11575388776200135,
-          "half": 0.5738747802569303
-        }
-      },
-      {
-        "configuration": 0,
-        "fleet": 4,
-        "warmupSeconds": 50,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          50,
-          0
-        ],
-        "throughput": [
-          124.8,
-          168
-        ],
-        "lostRatio": [
-          0.37077009555930296,
-          0.25362400906002264
-        ],
-        "meanThroughput": {
-          "mean": 146.4,
-          "half": 274.44960000000003
-        },
-        "meanLostRatio": {
-          "mean": 0.31219705230966277,
-          "half": 0.7442290875299279
-        }
-      },
-      {
-        "configuration": 1,
-        "fleet": 2,
-        "warmupSeconds": 150,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          0,
-          150
-        ],
-        "throughput": [
-          105.23076923076923,
-          132.92307692307693
-        ],
-        "lostRatio": [
-          0,
-          0.0038147138964577656
-        ],
-        "meanThroughput": {
-          "mean": 119.07692307692308,
-          "half": 175.92923076923086
-        },
-        "meanLostRatio": {
-          "mean": 0.0019073569482288828,
-          "half": 0.024234877384196184
-        }
-      },
-      {
-        "configuration": 1,
-        "fleet": 4,
-        "warmupSeconds": 0,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          0,
-          0
-        ],
-        "throughput": [
-          171,
-          175.5
-        ],
-        "lostRatio": [
-          0.06485900216919739,
-          0.035564435564435566
-        ],
-        "meanThroughput": {
-          "mean": 173.25,
-          "half": 28.5885
-        },
-        "meanLostRatio": {
-          "mean": 0.05021171886681648,
-          "half": 0.18610838164005186
-        }
-      }
+  "articles": {
+    "references": [
+      "BOX",
+      "CAN",
+      "BOTTLE",
+      "PACK"
     ],
-    "operations": [
+    "heights": [
       {
-        "configuration": 0,
-        "fleet": 2,
-        "seed": 3093350482,
-        "operations": 221408,
-        "searches": 97,
-        "exhausted": 0
+        "y": 0.8715678453445435,
+        "article": 2,
+        "progress": 3
       },
       {
-        "configuration": 0,
-        "fleet": 2,
-        "seed": 166052715,
-        "operations": 186552,
-        "searches": 151,
-        "exhausted": 0
+        "y": 1.340000033378601,
+        "article": 2,
+        "progress": 8
       },
       {
-        "configuration": 0,
-        "fleet": 4,
-        "seed": 3093350482,
-        "operations": 366708,
-        "searches": 298,
-        "exhausted": 0
-      },
-      {
-        "configuration": 0,
-        "fleet": 4,
-        "seed": 166052715,
-        "operations": 365428,
-        "searches": 257,
-        "exhausted": 0
-      },
-      {
-        "configuration": 1,
-        "fleet": 2,
-        "seed": 3093350482,
-        "operations": 2772557,
-        "searches": 351,
-        "exhausted": 0
-      },
-      {
-        "configuration": 1,
-        "fleet": 2,
-        "seed": 166052715,
-        "operations": 2571502,
-        "searches": 334,
-        "exhausted": 0
-      },
-      {
-        "configuration": 1,
-        "fleet": 4,
-        "seed": 3093350482,
-        "operations": 5437033,
-        "searches": 681,
-        "exhausted": 0
-      },
-      {
-        "configuration": 1,
-        "fleet": 4,
-        "seed": 166052715,
-        "operations": 4729734,
-        "searches": 597,
-        "exhausted": 0
-      }
-    ],
-    "timings": [
-      {
-        "configuration": 0,
-        "fleet": 2,
-        "seed": 3093350482,
-        "seconds": 0.021200000047683715
-      },
-      {
-        "configuration": 0,
-        "fleet": 2,
-        "seed": 166052715,
-        "seconds": 0.014899999976158143
-      },
-      {
-        "configuration": 0,
-        "fleet": 4,
-        "seed": 3093350482,
-        "seconds": 0.018
-      },
-      {
-        "configuration": 0,
-        "fleet": 4,
-        "seed": 166052715,
-        "seconds": 0.017600000023841857
-      },
-      {
-        "configuration": 1,
-        "fleet": 2,
-        "seed": 3093350482,
-        "seconds": 0.08239999997615814
-      },
-      {
-        "configuration": 1,
-        "fleet": 2,
-        "seed": 166052715,
-        "seconds": 0.05889999997615814
-      },
-      {
-        "configuration": 1,
-        "fleet": 4,
-        "seed": 3093350482,
-        "seconds": 0.12110000002384186
-      },
-      {
-        "configuration": 1,
-        "fleet": 4,
-        "seed": 166052715,
-        "seconds": 0.1055
+        "y": 1.2290763854980469,
+        "article": 2,
+        "progress": 13
       }
     ]
+  },
+  "flow": {
+    "templates": 8,
+    "shipped": 5,
+    "created": 2,
+    "received": 1,
+    "tick": 498,
+    "errors": []
+  },
+  "bench": {
+    "during": {
+      "frames": 30,
+      "fps": 60.01200240048008,
+      "p95": 16.700000000000045,
+      "max": 16.799999999999955,
+      "robot": true,
+      "count": 10,
+      "instanced": true,
+      "still": 30,
+      "maxMove": 0,
+      "totalMove": 0,
+      "binMove": 0,
+      "meanDt": 16.663333333333338,
+      "drawCalls": 38,
+      "triangles": 772002
+    },
+    "simulations": 18,
+    "effects": [
+      {
+        "parametre": "method",
+        "ecartBacsHeure": 157.5,
+        "net": false
+      },
+      {
+        "parametre": "technology",
+        "ecartBacsHeure": 126,
+        "net": true
+      },
+      {
+        "parametre": "fleet",
+        "ecartBacsHeure": 27,
+        "net": false
+      },
+      {
+        "parametre": "plan",
+        "ecartBacsHeure": 18,
+        "net": false
+      }
+    ],
+    "reference": {
+      "configuration": 0,
+      "fleet": 10,
+      "warmupSeconds": 0,
+      "detected": true,
+      "replicationWarmupSeconds": [
+        0,
+        0
+      ],
+      "throughput": [
+        216,
+        261
+      ],
+      "lostRatio": [
+        1.7774418604651163,
+        1.2372153545868576
+      ],
+      "meanThroughput": {
+        "mean": 238.5,
+        "half": 285.885
+      },
+      "meanLostRatio": {
+        "mean": 1.507328607525987,
+        "half": 3.4320589918445776
+      }
+    }
   },
   "profiles": {
     "reports": [
@@ -1280,18 +484,18 @@
         "stats": {
           "frames": 120,
           "fps": 60.00300015000745,
-          "p95": 16.799999999999272,
-          "max": 16.80000000000291,
+          "p95": 16.700000000000728,
+          "max": 16.80000000000109,
           "robot": true,
           "count": 4,
           "instanced": true,
           "still": 0,
-          "maxMove": 0.5,
-          "totalMove": 91.84677055527408,
-          "binMove": 23.204979956150055,
+          "maxMove": 0.37400007247924805,
+          "totalMove": 66.5653536578487,
+          "binMove": 4.332399964332581,
           "meanDt": 16.665833333333346,
-          "drawCalls": 22,
-          "triangles": 57550
+          "drawCalls": 34,
+          "triangles": 70634
         },
         "cycles": [
           2,
@@ -1300,986 +504,92 @@
           2
         ],
         "resources": [
-          18,
-          7
+          33,
+          9
         ]
       },
       {
         "profile": "autostore",
         "stats": {
           "frames": 120,
-          "fps": 60.00300015000751,
-          "p95": 16.799999999999272,
-          "max": 16.80000000000109,
+          "fps": 60.003000150007495,
+          "p95": 16.799999999999727,
+          "max": 16.800000000000182,
           "robot": true,
           "count": 4,
           "instanced": true,
           "still": 0,
-          "maxMove": 0.5100002288818359,
-          "totalMove": 107.23804055116565,
-          "binMove": 75.764000415802,
-          "meanDt": 16.66583333333333,
-          "drawCalls": 18,
-          "triangles": 23110
+          "maxMove": 0.3660001754760742,
+          "totalMove": 108.52168682610156,
+          "binMove": 80.61499989032745,
+          "meanDt": 16.665833333333335,
+          "drawCalls": 30,
+          "triangles": 30782
         },
         "cycles": [
           2,
           3,
-          4,
-          3
+          3,
+          2
         ],
         "resources": [
-          15,
-          7
+          26,
+          8
         ]
-      }
-    ],
-    "params": {
-      "configurations": [
-        {
-          "name": "Profil skypod",
-          "layout": {
-            "width": 16,
-            "depth": 16,
-            "levels": 3,
-            "fill": 100,
-            "storage": "random",
-            "profile": "skypod",
-            "racks": [
-              {
-                "x": 4,
-                "z": 2
-              },
-              {
-                "x": 4,
-                "z": 3
-              },
-              {
-                "x": 4,
-                "z": 4
-              },
-              {
-                "x": 12,
-                "z": 2
-              },
-              {
-                "x": 12,
-                "z": 3
-              },
-              {
-                "x": 12,
-                "z": 4
-              }
-            ],
-            "stations": [
-              {
-                "x": 0,
-                "z": 14
-              },
-              {
-                "x": 14,
-                "z": 14
-              }
-            ]
-          }
-        },
-        {
-          "name": "Profil lifts",
-          "layout": {
-            "width": 16,
-            "depth": 16,
-            "levels": 3,
-            "fill": 100,
-            "storage": "random",
-            "profile": "lifts",
-            "lifts": [
-              {
-                "x": 0,
-                "z": 0
-              },
-              {
-                "x": 14,
-                "z": 0
-              }
-            ],
-            "liftSteps": 20,
-            "racks": [
-              {
-                "x": 4,
-                "z": 2
-              },
-              {
-                "x": 4,
-                "z": 3
-              },
-              {
-                "x": 4,
-                "z": 4
-              },
-              {
-                "x": 12,
-                "z": 2
-              },
-              {
-                "x": 12,
-                "z": 3
-              },
-              {
-                "x": 12,
-                "z": 4
-              }
-            ],
-            "stations": [
-              {
-                "x": 0,
-                "z": 14
-              },
-              {
-                "x": 14,
-                "z": 14
-              }
-            ]
-          }
-        },
-        {
-          "name": "Profil autostore",
-          "layout": {
-            "width": 16,
-            "depth": 16,
-            "levels": 3,
-            "fill": 100,
-            "storage": "random",
-            "profile": "autostore",
-            "racks": [
-              {
-                "x": 4,
-                "z": 2
-              },
-              {
-                "x": 4,
-                "z": 3
-              },
-              {
-                "x": 4,
-                "z": 4
-              },
-              {
-                "x": 12,
-                "z": 2
-              },
-              {
-                "x": 12,
-                "z": 3
-              },
-              {
-                "x": 12,
-                "z": 4
-              }
-            ],
-            "stations": [
-              {
-                "x": 0,
-                "z": 14
-              },
-              {
-                "x": 14,
-                "z": 14
-              }
-            ]
-          }
-        }
-      ],
-      "base": "footprint",
-      "fleets": [
-        2
-      ],
-      "replications": 2,
-      "seconds": 800,
-      "seed": 3,
-      "dtSecondes": 0.1,
-      "fenetreObservationSecondes": 10
-    },
-    "results": [
-      {
-        "configuration": 0,
-        "fleet": 2,
-        "warmupSeconds": 100,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          100,
-          50
-        ],
-        "throughput": [
-          169.71428571428572,
-          174.85714285714286
-        ],
-        "lostRatio": [
-          0.054752418895845194,
-          0.06233766233766234
-        ],
-        "meanThroughput": {
-          "mean": 172.28571428571428,
-          "half": 32.6725714285714
-        },
-        "meanLostRatio": {
-          "mean": 0.058545040616753766,
-          "half": 0.04818905158586431
-        }
-      },
-      {
-        "configuration": 1,
-        "fleet": 2,
-        "warmupSeconds": 0,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          0,
-          0
-        ],
-        "throughput": [
-          85.5,
-          94.5
-        ],
-        "lostRatio": [
-          0.3256219991270188,
-          0.1818900751285093
-        ],
-        "meanThroughput": {
-          "mean": 90,
-          "half": 57.177
-        },
-        "meanLostRatio": {
-          "mean": 0.25375603712776407,
-          "half": 0.9131289131625308
-        }
-      },
-      {
-        "configuration": 2,
-        "fleet": 2,
-        "warmupSeconds": 350,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          350,
-          300
-        ],
-        "throughput": [
-          104,
-          120
-        ],
-        "lostRatio": [
-          0.10668924640135478,
-          0.06040268456375839
-        ],
-        "meanThroughput": {
-          "mean": 112,
-          "half": 101.648
-        },
-        "meanLostRatio": {
-          "mean": 0.08354596548255659,
-          "half": 0.29405852735424987
-        }
       }
     ]
   },
   "rhcr": {
     "live": {
       "frames": 120,
-      "fps": 60.003000150007495,
-      "p95": 16.700000000000273,
+      "fps": 60.00600060006001,
+      "p95": 16.799999999999727,
       "max": 16.800000000000182,
       "robot": true,
       "count": 20,
       "instanced": true,
-      "still": 9,
-      "maxMove": 0.048999786376953125,
-      "totalMove": 44.599600315093994,
+      "still": 10,
+      "maxMove": 0.037601470947265625,
+      "totalMove": 44.05920076370239,
       "binMove": 0,
-      "meanDt": 16.665833333333335,
-      "drawCalls": 21,
-      "triangles": 636926
+      "meanDt": 16.665,
+      "drawCalls": 38,
+      "triangles": 798462
     },
     "fleets": [
       {
         "fleet": 100,
         "frames": 120,
-        "fps": 60.00300015000748,
-        "p95": 16.799999999999727,
+        "fps": 60.00300015000751,
+        "p95": 16.800000000000182,
         "max": 16.800000000000182,
         "robot": true,
         "count": 100,
         "instanced": true,
-        "still": 9,
-        "maxMove": 0.04840087890625,
-        "totalMove": 83.81515326545278,
+        "still": 11,
+        "maxMove": 0.036800384521484375,
+        "totalMove": 82.94047416067853,
         "binMove": 0,
-        "meanDt": 16.66583333333334,
-        "drawCalls": 21,
-        "triangles": 846686
+        "meanDt": 16.66583333333333,
+        "drawCalls": 38,
+        "triangles": 1010142
       },
       {
         "fleet": 300,
-        "frames": 115,
-        "fps": 57.502875143757194,
-        "p95": 16.800000000000182,
-        "max": 33.400000000000546,
+        "frames": 120,
+        "fps": 59.99999999999997,
+        "p95": 16.700000000000728,
+        "max": 16.800000000000182,
         "robot": true,
         "count": 300,
         "instanced": true,
-        "still": 9,
-        "maxMove": 0.08540058135986328,
-        "totalMove": 161.10481752275268,
+        "still": 10,
+        "maxMove": 0.036800384521484375,
+        "totalMove": 159.98081435398763,
         "binMove": 0,
-        "meanDt": 17.390434782608693,
-        "drawCalls": 21,
-        "triangles": 1371086
-      }
-    ],
-    "params": {
-      "configurations": [
-        {
-          "name": "Trajet entier",
-          "layout": {
-            "width": 48,
-            "depth": 32,
-            "levels": 4,
-            "fill": 100,
-            "storage": "random",
-            "racks": [
-              {
-                "x": 6,
-                "z": 8
-              },
-              {
-                "x": 6,
-                "z": 9
-              },
-              {
-                "x": 6,
-                "z": 10
-              },
-              {
-                "x": 6,
-                "z": 11
-              },
-              {
-                "x": 6,
-                "z": 12
-              },
-              {
-                "x": 6,
-                "z": 13
-              },
-              {
-                "x": 6,
-                "z": 14
-              },
-              {
-                "x": 6,
-                "z": 15
-              },
-              {
-                "x": 6,
-                "z": 16
-              },
-              {
-                "x": 6,
-                "z": 17
-              },
-              {
-                "x": 6,
-                "z": 18
-              },
-              {
-                "x": 6,
-                "z": 19
-              },
-              {
-                "x": 6,
-                "z": 20
-              },
-              {
-                "x": 6,
-                "z": 21
-              },
-              {
-                "x": 6,
-                "z": 22
-              },
-              {
-                "x": 6,
-                "z": 23
-              },
-              {
-                "x": 16,
-                "z": 8
-              },
-              {
-                "x": 16,
-                "z": 9
-              },
-              {
-                "x": 16,
-                "z": 10
-              },
-              {
-                "x": 16,
-                "z": 11
-              },
-              {
-                "x": 16,
-                "z": 12
-              },
-              {
-                "x": 16,
-                "z": 13
-              },
-              {
-                "x": 16,
-                "z": 14
-              },
-              {
-                "x": 16,
-                "z": 15
-              },
-              {
-                "x": 16,
-                "z": 16
-              },
-              {
-                "x": 16,
-                "z": 17
-              },
-              {
-                "x": 16,
-                "z": 18
-              },
-              {
-                "x": 16,
-                "z": 19
-              },
-              {
-                "x": 16,
-                "z": 20
-              },
-              {
-                "x": 16,
-                "z": 21
-              },
-              {
-                "x": 16,
-                "z": 22
-              },
-              {
-                "x": 16,
-                "z": 23
-              },
-              {
-                "x": 26,
-                "z": 8
-              },
-              {
-                "x": 26,
-                "z": 9
-              },
-              {
-                "x": 26,
-                "z": 10
-              },
-              {
-                "x": 26,
-                "z": 11
-              },
-              {
-                "x": 26,
-                "z": 12
-              },
-              {
-                "x": 26,
-                "z": 13
-              },
-              {
-                "x": 26,
-                "z": 14
-              },
-              {
-                "x": 26,
-                "z": 15
-              },
-              {
-                "x": 26,
-                "z": 16
-              },
-              {
-                "x": 26,
-                "z": 17
-              },
-              {
-                "x": 26,
-                "z": 18
-              },
-              {
-                "x": 26,
-                "z": 19
-              },
-              {
-                "x": 26,
-                "z": 20
-              },
-              {
-                "x": 26,
-                "z": 21
-              },
-              {
-                "x": 26,
-                "z": 22
-              },
-              {
-                "x": 26,
-                "z": 23
-              },
-              {
-                "x": 36,
-                "z": 8
-              },
-              {
-                "x": 36,
-                "z": 9
-              },
-              {
-                "x": 36,
-                "z": 10
-              },
-              {
-                "x": 36,
-                "z": 11
-              },
-              {
-                "x": 36,
-                "z": 12
-              },
-              {
-                "x": 36,
-                "z": 13
-              },
-              {
-                "x": 36,
-                "z": 14
-              },
-              {
-                "x": 36,
-                "z": 15
-              },
-              {
-                "x": 36,
-                "z": 16
-              },
-              {
-                "x": 36,
-                "z": 17
-              },
-              {
-                "x": 36,
-                "z": 18
-              },
-              {
-                "x": 36,
-                "z": 19
-              },
-              {
-                "x": 36,
-                "z": 20
-              },
-              {
-                "x": 36,
-                "z": 21
-              },
-              {
-                "x": 36,
-                "z": 22
-              },
-              {
-                "x": 36,
-                "z": 23
-              }
-            ],
-            "stations": [
-              {
-                "x": 8,
-                "z": 28
-              },
-              {
-                "x": 18,
-                "z": 28
-              },
-              {
-                "x": 28,
-                "z": 28
-              },
-              {
-                "x": 38,
-                "z": 28
-              }
-            ]
-          },
-          "control": {
-            "method": "whole",
-            "horizon": 8,
-            "budget": 100000
-          }
-        },
-        {
-          "name": "RHCR priorisé",
-          "layout": {
-            "width": 48,
-            "depth": 32,
-            "levels": 4,
-            "fill": 100,
-            "storage": "random",
-            "racks": [
-              {
-                "x": 6,
-                "z": 8
-              },
-              {
-                "x": 6,
-                "z": 9
-              },
-              {
-                "x": 6,
-                "z": 10
-              },
-              {
-                "x": 6,
-                "z": 11
-              },
-              {
-                "x": 6,
-                "z": 12
-              },
-              {
-                "x": 6,
-                "z": 13
-              },
-              {
-                "x": 6,
-                "z": 14
-              },
-              {
-                "x": 6,
-                "z": 15
-              },
-              {
-                "x": 6,
-                "z": 16
-              },
-              {
-                "x": 6,
-                "z": 17
-              },
-              {
-                "x": 6,
-                "z": 18
-              },
-              {
-                "x": 6,
-                "z": 19
-              },
-              {
-                "x": 6,
-                "z": 20
-              },
-              {
-                "x": 6,
-                "z": 21
-              },
-              {
-                "x": 6,
-                "z": 22
-              },
-              {
-                "x": 6,
-                "z": 23
-              },
-              {
-                "x": 16,
-                "z": 8
-              },
-              {
-                "x": 16,
-                "z": 9
-              },
-              {
-                "x": 16,
-                "z": 10
-              },
-              {
-                "x": 16,
-                "z": 11
-              },
-              {
-                "x": 16,
-                "z": 12
-              },
-              {
-                "x": 16,
-                "z": 13
-              },
-              {
-                "x": 16,
-                "z": 14
-              },
-              {
-                "x": 16,
-                "z": 15
-              },
-              {
-                "x": 16,
-                "z": 16
-              },
-              {
-                "x": 16,
-                "z": 17
-              },
-              {
-                "x": 16,
-                "z": 18
-              },
-              {
-                "x": 16,
-                "z": 19
-              },
-              {
-                "x": 16,
-                "z": 20
-              },
-              {
-                "x": 16,
-                "z": 21
-              },
-              {
-                "x": 16,
-                "z": 22
-              },
-              {
-                "x": 16,
-                "z": 23
-              },
-              {
-                "x": 26,
-                "z": 8
-              },
-              {
-                "x": 26,
-                "z": 9
-              },
-              {
-                "x": 26,
-                "z": 10
-              },
-              {
-                "x": 26,
-                "z": 11
-              },
-              {
-                "x": 26,
-                "z": 12
-              },
-              {
-                "x": 26,
-                "z": 13
-              },
-              {
-                "x": 26,
-                "z": 14
-              },
-              {
-                "x": 26,
-                "z": 15
-              },
-              {
-                "x": 26,
-                "z": 16
-              },
-              {
-                "x": 26,
-                "z": 17
-              },
-              {
-                "x": 26,
-                "z": 18
-              },
-              {
-                "x": 26,
-                "z": 19
-              },
-              {
-                "x": 26,
-                "z": 20
-              },
-              {
-                "x": 26,
-                "z": 21
-              },
-              {
-                "x": 26,
-                "z": 22
-              },
-              {
-                "x": 26,
-                "z": 23
-              },
-              {
-                "x": 36,
-                "z": 8
-              },
-              {
-                "x": 36,
-                "z": 9
-              },
-              {
-                "x": 36,
-                "z": 10
-              },
-              {
-                "x": 36,
-                "z": 11
-              },
-              {
-                "x": 36,
-                "z": 12
-              },
-              {
-                "x": 36,
-                "z": 13
-              },
-              {
-                "x": 36,
-                "z": 14
-              },
-              {
-                "x": 36,
-                "z": 15
-              },
-              {
-                "x": 36,
-                "z": 16
-              },
-              {
-                "x": 36,
-                "z": 17
-              },
-              {
-                "x": 36,
-                "z": 18
-              },
-              {
-                "x": 36,
-                "z": 19
-              },
-              {
-                "x": 36,
-                "z": 20
-              },
-              {
-                "x": 36,
-                "z": 21
-              },
-              {
-                "x": 36,
-                "z": 22
-              },
-              {
-                "x": 36,
-                "z": 23
-              }
-            ],
-            "stations": [
-              {
-                "x": 8,
-                "z": 28
-              },
-              {
-                "x": 18,
-                "z": 28
-              },
-              {
-                "x": 28,
-                "z": 28
-              },
-              {
-                "x": 38,
-                "z": 28
-              }
-            ]
-          },
-          "control": {
-            "method": "rhcr",
-            "horizon": 8,
-            "budget": 100000
-          }
-        }
-      ],
-      "base": "footprint",
-      "fleets": [
-        2
-      ],
-      "replications": 2,
-      "seconds": 800,
-      "seed": 3,
-      "dtSecondes": 0.1,
-      "fenetreObservationSecondes": 10
-    },
-    "results": [
-      {
-        "configuration": 0,
-        "fleet": 2,
-        "warmupSeconds": 50,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          50,
-          0
-        ],
-        "throughput": [
-          91.2,
-          129.6
-        ],
-        "lostRatio": [
-          0.16091954022988506,
-          0.07058823529411765
-        ],
-        "meanThroughput": {
-          "mean": 110.4,
-          "half": 243.95519999999993
-        },
-        "meanLostRatio": {
-          "mean": 0.11575388776200135,
-          "half": 0.5738747802569303
-        }
-      },
-      {
-        "configuration": 1,
-        "fleet": 2,
-        "warmupSeconds": 0,
-        "detected": true,
-        "replicationWarmupSeconds": [
-          0,
-          0
-        ],
-        "throughput": [
-          90,
-          121.50000000000001
-        ],
-        "lostRatio": [
-          0.005090236001850995,
-          0.0020181634712411706
-        ],
-        "meanThroughput": {
-          "mean": 105.75,
-          "half": 200.11950000000007
-        },
-        "meanLostRatio": {
-          "mean": 0.003554199736546083,
-          "half": 0.019516876786964208
-        }
+        "meanDt": 16.666666666666675,
+        "drawCalls": 38,
+        "triangles": 1539342
       }
     ]
   },
@@ -2296,73 +606,14 @@
     },
     "completed": 1
   },
-  "campaign": {
-    "during": {
-      "frames": 120,
-      "fps": 60.00198006534213,
-      "p95": 16.700000000000728,
-      "max": 16.800000000000182,
-      "robot": true,
-      "count": 20,
-      "instanced": true,
-      "still": 120,
-      "maxMove": 0,
-      "totalMove": 0,
-      "binMove": 0,
-      "meanDt": 16.666116666666674,
-      "drawCalls": 21,
-      "triangles": 636926
-    },
-    "resultats": [
-      {
-        "fleet": 20,
-        "warmupSeconds": 150,
-        "detected": true,
-        "meanThroughput": {
-          "mean": 309.7142857142857,
-          "half": 4.917714285714309
-        },
-        "meanLostRatio": {
-          "mean": 3.0388507214880183,
-          "half": 0.550515159995714
-        }
-      },
-      {
-        "fleet": 100,
-        "warmupSeconds": 450,
-        "detected": true,
-        "meanThroughput": {
-          "mean": 529.6,
-          "half": 30.010147446488823
-        },
-        "meanLostRatio": {
-          "mean": 12.460176388003482,
-          "half": 0.5254203583919903
-        }
-      },
-      {
-        "fleet": 300,
-        "warmupSeconds": 250,
-        "detected": true,
-        "meanThroughput": {
-          "mean": 653.0526315789474,
-          "half": 19.597499543142977
-        },
-        "meanLostRatio": {
-          "mean": 33.010781839518614,
-          "half": 2.5905380170011756
-        }
-      }
-    ]
-  },
   "congestion": {
-    "tick": 1507,
+    "tick": 1505,
     "robots": 100,
-    "lostSteps": 95886,
-    "freeSteps": 28860,
-    "nonzero": 1053,
-    "max": 1620,
-    "top": 1362,
+    "lostSteps": 97905,
+    "freeSteps": 26895,
+    "nonzero": 1049,
+    "max": 1359,
+    "top": 672,
     "layerY": 0.004,
     "top3d": [
       253,

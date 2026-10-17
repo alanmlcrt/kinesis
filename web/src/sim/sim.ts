@@ -2,11 +2,14 @@
 import { DEFAULT_LAYOUT, layoutFloor, validateFleet, validateLayout, validateSeed, type Layout, type Floor } from './layout.ts'
 import { DEFAULT_CONTROL, moveSteps, nodeOf, route, search, validateControl, type Control, type ControlStats } from './control.ts'
 import { GEOMETRY, LEVEL_HEIGHT } from './geometry.ts'
+import { assignArticles } from './articles.ts'
+import { advanceFlow, conveyorPosition, createPorts, DOCK_DISTANCE, type FlowPort } from './flow.ts'
 export { LEVEL_HEIGHT } from './geometry.ts'
 export const DT = 0.1
 export const STEPS_PER_CELL = 5
 export const STEPS_PER_LEVEL = 10
 export const HANDLING_STEPS = 8
+export const STATION_STEPS = 16 // transfert station : montée, manipulation, retour (1,6 s illustratives)
 export const ENGAGEMENT_STEPS = 5
 export const LEAD = 3 // avance par défaut, voir Control.lead
 export const STATION_QUEUE = 2
@@ -17,7 +20,8 @@ export type Phase = 'idle' | 'toRack' | 'engageTake' | 'upTake' | 'take' | 'down
 export type Position = { x: number; y: number; z: number }
 export type Column = { cell: number; owner: number }
 // side : −1 rayonnage à gauche de l'allée de grimpe, +1 à droite, 0 pile AutoStore.
-export type Bin = { id: number; column: number; level: number; side: number; carrier: number; reservedBy: number; bufferBy: number; bufferLevel: number }
+export type Bin = { id: number; article: number; serial: number; status: 'stored' | 'carried' | 'buffered' | 'incoming' | 'ready' | 'outgoing' | 'absent'; flowPort: number; flowProgress: number;
+  column: number; level: number; side: number; carrier: number; reservedBy: number; bufferBy: number; bufferLevel: number }
 export type Robot = {
   id: number; x: number; z: number; level: number; home: number; station: number
   phase: Phase; progress: number; bin: number; column: number; returns: number; visits: number
@@ -25,7 +29,7 @@ export type Robot = {
   path: number[]; pathLength: number; pathIndex: number
   // Trajet en cours pour le temps perdu : départ, cases parcourues, trajet voulu refusé.
   legFrom: number; legMoved: number; legSteps: number; blocked: boolean; goal: number
-  targetBin: number; job: 'serve' | 'dig' | 'restore'; displaced: number[]; dropBuffer: boolean
+  targetBin: number; job: 'serve' | 'dig' | 'restore' | 'receive'; displaced: number[]; dropBuffer: boolean
 }
 export type State = {
   width: number; depth: number; levels: number; layout: Layout; seed: number; rng: number; tick: number
@@ -37,6 +41,7 @@ export type State = {
   lost: number[]; lostSteps: number; freeSteps: number
   control: Control; controlStats: ControlStats
   lifts: { cell: number; owner: number }[]; stacks: number[][]; buffers: number[][]
+  ports: FlowPort[]; inlets: number[]; outlets: number[]; created: number; received: number; shipped: number; nextSerial: number
 }
 
 // Skypod : un robot en hauteur libère sa cellule au sol ; un autre robot peut passer dessous.
@@ -69,19 +74,21 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   const s: State = { width, depth, levels, layout: plan, seed, rng: seed, tick: 0, robots: [], columns: [], bins: [], stations: [],
     floor, occupied: Array(nodes).fill(-1), reserved: Array(nodes).fill(-1), parent: Array(nodes).fill(-1), queue: Array(nodes).fill(0),
     lost: Array((levels + (plan.profile === 'autostore' ? 2 : 1)) * cells).fill(0), lostSteps: 0, freeSteps: 0, control: { ...control }, controlStats: { operations: 0, searches: 0, exhausted: 0 },
-    lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1 })), stacks: [], buffers: [] }
+    lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1 })), stacks: [], buffers: [],
+    ports: createPorts(plan), inlets: [], outlets: [], created: 0, received: 0, shipped: 0, nextSerial: 0 }
+  s.ports.forEach((p, i) => { (p.kind === 'inbound' ? s.inlets : s.outlets).push(i) })
   for (const { x, z } of plan.racks) {
       const cell = z * width + x
       const column = s.columns.length
       s.columns.push({ cell, owner: -1 })
       // Skypod : le robot grimpe entre deux rayonnages face à face et sert un bac de chaque côté.
       for (const side of plan.profile === 'autostore' ? [0] : [-1, 1]) for (let level = 1; level <= levels; level++) {
-        s.bins.push({ id: s.bins.length, column, level, side, carrier: -1, reservedBy: -1, bufferBy: -1, bufferLevel: 0 })
+        s.bins.push({ id: s.bins.length, serial: s.bins.length, status: 'stored', flowPort: -1, flowProgress: 0, article: 0, column, level, side, carrier: -1, reservedBy: -1, bufferBy: -1, bufferLevel: 0 })
       }
   }
   if (plan.fill < 100) {
     const selected = s.bins.map((b) => b.id)
-    if (plan.storage === 'random') for (let i = selected.length - 1; i > 0; i--) {
+    if (plan.storage !== 'near-station') for (let i = selected.length - 1; i > 0; i--) {
       const j = Math.floor(random(s) * (i + 1)); [selected[i], selected[j]] = [selected[j], selected[i]]
     }
     else {
@@ -93,10 +100,13 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
       selected.sort((a, b) => distance(a) - distance(b) || s.bins[a].level - s.bins[b].level || a - b)
     }
     const keep = new Set(selected.slice(0, Math.max(1, Math.floor(selected.length * plan.fill / 100))))
-    s.bins = s.bins.filter((b) => keep.has(b.id)).map((b, id) => ({ ...b, id }))
+    s.bins = s.bins.filter((b) => keep.has(b.id)).map((b, id) => ({ ...b, id, serial: id }))
   }
   s.stacks = s.columns.map((_, column) => s.bins.filter((b) => b.column === column).map((b) => b.id))
   if (plan.profile === 'autostore') for (const stack of s.stacks) stack.forEach((id, i) => { s.bins[id].level = i + 1 })
+  const articles = assignArticles(plan, s.bins, seed)
+  s.bins.forEach((b, i) => { b.article = articles[i] })
+  s.nextSerial = s.bins.length
   for (const { x, z } of plan.stations) {
     const station = z * width + x
     s.stations.push(station)
@@ -119,6 +129,12 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
 }
 
 function phase(r: Robot, next: Phase): void { r.phase = next; r.progress = 0 }
+
+export function stationStage(r: Robot): 'unload' | 'station' | 'load' | null {
+  if (r.phase !== 'service') return null
+  if (r.job === 'receive') return r.progress < STATION_STEPS * 2 / 3 ? 'station' : 'load'
+  return r.progress < STATION_STEPS / 3 ? 'unload' : r.progress < STATION_STEPS * 2 / 3 ? 'station' : 'load'
+}
 
 // Fin de trajet : le détour (cases parcourues au-delà du trajet libre) est imputé à la case de départ.
 function arrive(s: State, r: Robot): void {
@@ -168,11 +184,13 @@ function putAuto(s: State, r: Robot, b: Bin): void {
   b.carrier = -1
   if (r.dropBuffer) {
     b.bufferBy = r.id; b.bufferLevel = s.buffers[r.id].length + 1
+    if (s.layout.flow) b.status = 'buffered'
     s.buffers[r.id].push(b.id); r.displaced.push(b.id)
     autoPickup(s, r, false)
   } else {
     b.bufferBy = -1; b.bufferLevel = 0; b.level = s.stacks[b.column].length + 1
     s.stacks[b.column].push(b.id)
+    if (s.layout.flow) { b.status = 'stored'; if (r.job === 'receive') s.received++ }
     if (s.buffers[r.id].length) autoPickup(s, r, true)
     else phase(r, 'home')
   }
@@ -180,6 +198,7 @@ function putAuto(s: State, r: Robot, b: Bin): void {
 
 export function step(s: State): void {
   const cells = s.width * s.depth, auto = s.layout.profile === 'autostore', lift = s.layout.profile === 'lifts', direct = auto || lift
+  if (s.layout.flow) advanceFlow(s)
   let round = Infinity
   for (const r of s.robots) if (r.returns < round) round = r.returns
   // Priorité fixe par identifiant, essais de départ espacés et décalés entre robots.
@@ -250,20 +269,50 @@ export function step(s: State): void {
           if (stack.pop() !== b!.id) throw new Error('Prise hors du sommet de la pile.')
           b!.bufferBy = -1; b!.bufferLevel = 0; r.dropBuffer = r.job === 'dig'
         }
-        b!.carrier = r.id; phase(r, direct ? auto && r.job !== 'serve' ? 'bufferToReturn' : 'bufferToStation' : 'downTake')
+        b!.carrier = r.id; if (s.layout.flow) b!.status = 'carried'
+        phase(r, direct ? auto && r.job !== 'serve' ? 'bufferToReturn' : 'bufferToStation' : 'downTake')
       } else if (auto) putAuto(s, r, b!)
-      else { b!.carrier = -1; b!.reservedBy = -1; phase(r, direct ? 'home' : 'downPut') }
+      else {
+        b!.carrier = -1; b!.reservedBy = -1
+        if (s.layout.flow) { b!.status = 'stored'; if (r.job === 'receive') s.received++ }
+        phase(r, direct ? 'home' : 'downPut')
+      }
     } else if (r.phase === 'service') {
-      if (++r.progress === HANDLING_STEPS) { r.visits++; phase(r, 'bufferToReturn') }
+      if (++r.progress < STATION_STEPS) continue
+      if (!s.layout.flow) { r.visits++; phase(r, 'bufferToReturn') }
+      else if (r.job === 'receive') {
+        s.ports[b!.flowPort].bin = -1; b!.status = 'carried'; b!.carrier = r.id
+        phase(r, 'bufferToReturn')
+      } else {
+        const port = s.ports.findIndex((p) => p.cell === r.station)
+        if (s.ports[port].bin !== -1) { r.progress--; continue }
+        s.ports[port].bin = b!.id; b!.flowPort = port; b!.flowProgress = 0; b!.status = 'outgoing'; b!.carrier = -1
+        if (!auto) b!.reservedBy = -1
+        r.visits++
+        if (auto && s.buffers[r.id].length) autoPickup(s, r, true)
+        else { r.bin = -1; phase(r, 'home') }
+      }
     } else if (s.tick % 10 === r.id % 10) {
       if (r.phase === 'idle') {
         // Anti-famine : au plus LEAD cycles d'avance sur le robot le plus lent (avant : 0, la flotte attendait le dernier).
-        if (r.returns > round + (s.control.lead ?? LEAD)) continue
+        if (!s.layout.flow && r.returns > round + (s.control.lead ?? LEAD)) continue
+        if (s.layout.flow) {
+          let receiving = false
+          for (const incoming of s.bins) if (incoming.status === 'ready' && incoming.reservedBy === -1) {
+            r.station = s.ports[incoming.flowPort].cell
+            if (admitted(s, r) && route(s, r, r.station, 'toStation')) {
+              r.bin = r.targetBin = incoming.id; r.column = -1; r.job = 'receive'; r.dropBuffer = false
+              incoming.reservedBy = r.id; receiving = true; break
+            }
+          }
+          if (receiving) continue
+          r.station = s.ports[s.outlets[(r.id + r.returns) % s.outlets.length]].cell
+        }
         // Premier bac libre parmi 8 candidats déterministes.
         let bin = s.bins[(r.id + r.returns * 31) % s.bins.length]
-        for (let k = 1; k < 8 && (bin.reservedBy !== -1 || bin.carrier !== -1 || !lift && s.columns[bin.column].owner !== -1); k++) bin = s.bins[(r.id + r.returns * 31 + k * 17) % s.bins.length]
+        for (let k = 1; k < 8 && (s.layout.flow && bin.status !== 'stored' || bin.reservedBy !== -1 || bin.carrier !== -1 || !lift && s.columns[bin.column].owner !== -1); k++) bin = s.bins[(r.id + r.returns * 31 + k * 17) % s.bins.length]
         const col = s.columns[bin.column]
-        if (want(s, r, bin.reservedBy === -1 && bin.carrier === -1 && (lift || col.owner === -1) && route(s, r, stockNode(s, bin), 'toRack'))) {
+        if (want(s, r, (!s.layout.flow || bin.status === 'stored') && bin.reservedBy === -1 && bin.carrier === -1 && (lift || col.owner === -1) && route(s, r, stockNode(s, bin), 'toRack'))) {
           r.targetBin = bin.id
           r.bin = auto ? s.stacks[bin.column].at(-1)! : bin.id
           r.job = r.bin === bin.id ? 'serve' : 'dig'
@@ -310,9 +359,31 @@ export function robotPosition(s: State, r: Robot, out: Position): void {
 export function binPosition(s: State, b: Bin, out: Position): void {
   const col = s.columns[b.column]
   const handler = b.reservedBy === -1 ? undefined : s.robots[b.reservedBy]
+  if (s.layout.flow && b.status === 'ready' && handler?.phase === 'service' && handler.job === 'receive') {
+    const p = s.ports[b.flowPort], f = handler.progress / STATION_STEPS
+    const distance = DOCK_DISTANCE * (1 - Math.min(1, f * 3))
+    out.x = p.cell % s.width + p.dx * distance; out.z = Math.floor(p.cell / s.width) + p.dz * distance
+    const down = Math.max(0, f * 3 - 2)
+    out.y = elevation(s, handler.level) + GEOMETRY.stationBinY -
+      (GEOMETRY.stationBinY - GEOMETRY.robotCenterY - GEOMETRY.carriedBinOffsetY) * down * down * (3 - 2 * down)
+    return
+  }
+  if (s.layout.flow && conveyorPosition(s, b, out)) return
   if (b.carrier !== -1) {
-    robotPosition(s, s.robots[b.carrier], out)
+    const carrier = s.robots[b.carrier]
+    robotPosition(s, carrier, out)
     out.y += GEOMETRY.carriedBinOffsetY
+    if (carrier.phase === 'service') {
+      const f = carrier.progress / STATION_STEPS
+      const lift = s.layout.flow ? Math.min(1, f * 3) : Math.min(1, f * 3, (1 - f) * 3)
+      out.y += (GEOMETRY.stationBinY - GEOMETRY.robotCenterY - GEOMETRY.carriedBinOffsetY) * lift * lift * (3 - 2 * lift)
+      if (s.layout.flow) {
+        let port = 0
+        while (s.ports[port].cell !== carrier.station) port++
+        const p = s.ports[port], distance = DOCK_DISTANCE * Math.max(0, f * 3 - 2)
+        out.x += p.dx * distance; out.z += p.dz * distance
+      }
+    }
   } else {
     const home = b.bufferBy === -1 ? -1 : s.robots[b.bufferBy].home
     out.x = home === -1 ? col.cell % s.width + b.side * GEOMETRY.stockOffsetX : home % s.width
@@ -334,4 +405,13 @@ export function binPosition(s: State, b: Bin, out: Position): void {
     const x = col.cell % s.width, stock = x + b.side * GEOMETRY.stockOffsetX
     out.x = handler.phase === 'take' ? stock + (x - stock) * f : x + (stock - x) * f
   }
+}
+
+export function binSupport(s: State, b: Bin): number {
+  if (b.carrier !== -1) return b.carrier
+  return b.status === 'ready' && b.reservedBy !== -1 && s.robots[b.reservedBy].phase === 'service' ? b.reservedBy : -1
+}
+
+export function completedServices(s: State): number {
+  return s.layout.flow ? s.shipped : s.robots.reduce((n, r) => n + r.visits, 0)
 }

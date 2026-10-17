@@ -64,7 +64,8 @@ aucune dimension industrielle ni calibration ne sont repris.
 
 ## Comparaisons et limites
 
-Enregistrer les plans dans « Construire », puis les sélectionner dans « Mesurer ».
+Enregistrer les plans dans « Concevoir », puis les comparer dans « Analyser » (paramètre
+« Plan enregistré »).
 Toute comparaison exige une base explicite : capacité permanente égale, emprise
 égale ou Pareto. Le manifeste conserve les gaines, leur durée et le profil.
 Le temps de trajet libre inclut le coût vertical des ascenseurs ; le temps perdu

@@ -17,12 +17,6 @@ en pause à t = 0 : le lancement reste explicite (bouton Lecture).
   sans case vide ; sous un rayonnage on circule mais on ne stationne pas. En classique,
   allées à 4 cellules au moins (cellule pleine entre deux rayonnages). Rangées continues sur toutes les lignes. AutoStore : une pile =
   une cellule, grille pleine possible. Stations et gaines sur les emplacements pairs.
-- **Tracé** : *Point* (clic ou glisser-peindre), *Ligne* (glisser : horizontale ou
-  verticale selon le geste ; travées au pas de 3 en largeur en 2025+ (rayonnages jointifs), de 4 en classique, de 1 en profondeur) et
-  *Zone* (rectangle rempli). En ligne/zone, les travées doivent tenir dans la
-  sélection et sont calées pour équilibrer les marges : une zone tirée
-  jusqu’au bord droit pose la dernière allée en x = largeur − 4. Les positions
-  impossibles sont ignorées et comptées ; un seul pas d'annulation par geste.
 - Outils **Travée**, **Station**, (**Ascenseur**), **Gomme** : cliquer, ou **glisser
   pour peindre** (un seul pas d’annulation par geste). La travée se centre sous le
   pointeur (en classique sur la colonne paire la plus proche ; ramenée dans la zone permise) ;
@@ -51,8 +45,19 @@ en pause à t = 0 : le lancement reste explicite (bouton Lecture).
   Skypod : densité maximale, équilibré, débit prioritaire ; classique : dos à dos,
   avec transversales ; ascenseurs : étages et gaines ; AutoStore : grille pleine,
   ports des deux côtés. Sur téléphone, ces deux étapes passent avant la matrice.
-- **Stockage et flotte** : niveaux, remplissage, rangement initial, robots (compteurs
-  −/+) ; jauge robots / baies de stationnement.
+- **Stock et flux** : niveaux, remplissage au lancement et flux entrée → stock → sortie.
+- **Rangement** : quatre choix illustrés (aléatoire, près des stations, par référence,
+  par popularité), descriptions visibles et aide dépliable pour les caisses entrantes.
+  Schémas de principe, pas un aperçu calculé du plan. Le réapprovisionnement actuel
+  conserve la référence et le créneau d'une caisse sortie ; AutoStore insère au sommet.
+  Couleurs identiques aux articles de la scène et lettres A/B/C/D pour les références ;
+  A = le plus vendu, D = le moins vendu, ordre supposé de l'exemple (Boîtes, Pièces
+  cylindriques, Flacons, Paquets). La règle existante range déjà les références dans
+  cet ordre de coût d'accès aux sorties ; aucune vente réelle n'est simulée.
+- **Flotte** : un seul curseur de 1 à la flotte compatible avec le plan (300 au plus),
+  nombre choisi sur la ligne du titre et capacité en baies affichée. Champ numérique
+  et boutons −/+ retirés pour réduire la hauteur ; une réduction de capacité du plan
+  ramène automatiquement la flotte au maximum compatible.
 - **Bilan du plan** : emplacements, sol libre, travées, stations (calculés par
   `layoutMetrics`, donc identiques au moteur).
 - **Remplir automatiquement** : rangées × travées régulières sur le sol courant
@@ -114,7 +119,9 @@ Ces configurations restent illustratives, sans certification d'implantation Exot
 
 ## Exploration densité/débit (7d)
 
-Depuis **Mesurer → Explorer densité / débit**, choisir des listes de rangées par bloc
+Écran retiré le 14 octobre : **Analyser** fait varier « Rangées par bloc » ou « Allée (cases) »
+un paramètre à la fois ; leur croisement est l'étape A2, non réalisée. Description historique :
+depuis l'ancien écran **Mesurer → Explorer densité / débit**, choisir des listes de rangées par bloc
 et de largeurs d'allée, puis accepter la base **emprise au sol égale**. Le générateur
 conserve dimensions, niveaux, génération, remplissage, rangement et nombre de stations
 du plan appliqué ; stations sur un côté, allée devant les stations de deux cases,
@@ -138,7 +145,9 @@ la chauffe, les résultats, le front et le critère de seuil. Le protocole est d
 
 ## Comparer le pilotage (7e)
 
-Dans **Mesurer**, sélectionner un seul plan puis cocher **Comparer trajet entier /
+Écran retiré le 14 octobre : le pilotage se compare dans **Analyser** (paramètre « Pilotage »,
+entier, fenêtre, RHCR, cession). Description historique : dans l'ancien écran **Mesurer**,
+sélectionner un seul plan puis cocher **Comparer trajet entier /
 fenêtre glissante**. Choisir explicitement capacité ou emprise égale : le plan reste
 strictement identique, seule la réservation du sol change. L'horizon va de 2 à 32
 déplacements de 0,5 s ; le budget de 100 à 1 000 000 opérations par recherche est

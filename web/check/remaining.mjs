@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium, firefox } from 'playwright'
 import { fileURLToPath } from 'node:url'
 import { regularLayout } from '../src/sim/layout.ts'
-import { expected, resetPlan } from './plans.mjs'
+import { expected, resetPlan, setFleet } from './plans.mjs'
 
 export async function checkRemaining({ browser, page, PAGE, measure, assertRenderedPlan, errors }) {
   const report = { editor: [], speeds: [], stress: [], touch: [], browsers: [], camera: false }
@@ -14,11 +14,14 @@ export async function checkRemaining({ browser, page, PAGE, measure, assertRende
   const use = (x, z, target = editor) => target.locator(`[data-cell="${x},${z}"]`).click()
   const fields = async (values, target = editor) => {
     if ('Rangées' in values && await target.locator('.regular-settings:not([open])').count()) await target.locator('.regular-settings summary').click()
-    for (const [label, value] of Object.entries(values)) await target.getByLabel(label, { exact: true }).fill(String(value))
+    for (const [label, value] of Object.entries(values)) {
+      if (label === 'Robots') await setFleet(target, value)
+      else await target.getByLabel(label, { exact: true }).fill(String(value))
+    }
   }
   await page.setViewportSize({ width: 1280, height: 800 })
   await open()
-  for (const [label, invalid, valid] of [['Niveaux', '', 4], ['Remplissage (%)', 101, 100], ['Robots', 1.5, 20]]) {
+  for (const [label, invalid, valid] of [['Niveaux', '', 4], ['Remplissage (%)', 101, 100], ['Niveaux', 1.5, 4]]) {
     await fields({ [label]: invalid }); await apply()
     await editor.getByRole('alert').waitFor()
     assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), 64)

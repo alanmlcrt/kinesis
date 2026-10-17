@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { Matrix4, Vector3 } from 'three'
 import { binPosition, robotPosition, step } from '../src/sim/sim.ts'
 import { GEOMETRY } from '../src/sim/geometry.ts'
-import { runReplication } from '../src/sim/campaign.ts'
-import { resetPlan } from './plans.mjs'
+import { resetPlan, setFleet } from './plans.mjs'
 
 export async function checkProfiles({ page, measure }) {
+  await page.locator('#tab-simulation').click()
   const paused = await page.getByRole('button', { name: 'Lecture', exact: true }).count() === 1
   if (paused) await page.getByRole('button', { name: 'Lecture', exact: true }).click()
   const editor = page.locator('[aria-labelledby="editor-title"]'), reports = []
@@ -18,8 +17,9 @@ export async function checkProfiles({ page, measure }) {
     await open()
     await editor.locator(`[name=\"architecture\"][value=\"${profile}\"]`).check()
     await editor.locator('.regular-settings summary').click()
-    for (const [name, value] of Object.entries({ width: '16', depth: '16', rows: '2', bays: '3', stations: '2', levels: '3', robots: '4' })) await editor.locator(`[name="${name}"]`).fill(value)
+    for (const [name, value] of Object.entries({ width: '16', depth: '16', rows: '2', bays: '3', stations: '2', levels: '3' })) await editor.locator(`[name="${name}"]`).fill(value)
     await editor.getByRole('button', { name: 'Générer le plan', exact: true }).click()
+    await setFleet(editor, 4)
     if (profile === 'lifts') {
       await editor.locator('[name="lift-duration"]').fill('7'); await apply()
       await editor.getByRole('alert').filter({ hasText: 'multiple de 5' }).waitFor()
@@ -98,34 +98,11 @@ export async function checkProfiles({ page, measure }) {
     assert.ok(fresh.robots.every((r) => r.returns >= 2))
     reports.push({ profile, stats, cycles: sim.robots.map((r) => r.returns), resources: [snapshot.geometries, snapshot.textures] })
   }
-  await page.locator('#tab-analyser').click()
-  const dialog = page.locator('[aria-labelledby="campaign-title"]')
-  await dialog.getByRole('checkbox', { name: 'Plan appliqué', exact: true }).uncheck()
-  for (const profile of ['skypod', 'lifts', 'autostore']) await dialog.getByRole('checkbox', { name: `Profil ${profile}`, exact: true }).check()
-  for (const [name, value] of Object.entries({ fleets: '2', replications: '2', seconds: '800', seed: '3' })) await dialog.locator(`[name="${name}"]`).fill(value)
-  await dialog.getByRole('button', { name: 'Lancer la campagne', exact: true }).click()
-  await dialog.getByRole('alert').filter({ hasText: 'Choisir une base' }).waitFor()
-  // AutoStore : un bac par pile et par niveau, Skypod/ascenseurs : deux par travée ; capacités différentes à plan égal.
-  await dialog.getByRole('radio', { name: 'Capacité de stockage égale', exact: true }).check()
-  await dialog.getByRole('button', { name: 'Lancer la campagne', exact: true }).click()
-  await dialog.getByRole('alert').filter({ hasText: 'Capacités différentes' }).waitFor()
-  await dialog.getByRole('radio', { name: 'Emprise au sol égale', exact: true }).check()
-  await dialog.getByRole('button', { name: 'Lancer la campagne', exact: true }).click()
-  await dialog.getByRole('button', { name: /Exporter/ }).waitFor({ timeout: 60000 })
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
-  const data = JSON.parse(await readFile(await download.path(), 'utf8')), params = data.manifeste.parametres
-  assert.equal(params.configurations.length, 3); assert.equal(data.replications.length, 6)
-  for (const r of data.replications) assert.deepEqual(r, runReplication(params.configurations[r.configuration].layout, r.fleet, r.seed, params.seconds, r.configuration))
-  await shot('profiles-compare')
-  await page.setViewportSize({ width: 390, height: 844 }); await shot('profiles-compare-mobile')
-  await page.setViewportSize({ width: 1280, height: 800 })
-  for (const profile of ['skypod', 'lifts', 'autostore']) await dialog.getByRole('button', { name: `Supprimer Profil ${profile}`, exact: true }).click()
-  await page.keyboard.press('Escape')
   await resetPlan(page)
   await page.waitForFunction(() => window.kinesis?.mesh.count === 20)
   await page.getByRole('button', { name: '1×', exact: true }).click()
   if (paused && await page.getByRole('button', { name: 'Pause', exact: true }).count()) await page.getByRole('button', { name: 'Pause', exact: true }).click()
   if (!paused && await page.getByRole('button', { name: 'Lecture', exact: true }).count()) await page.getByRole('button', { name: 'Lecture', exact: true }).click()
-  console.log(`Profils vérifiés : cycles, rendu, reprise, éditeur/mobile ; 6 réplications Worker identiques à Node ; ${JSON.stringify(reports)}`)
-  return { reports, params, results: data.resultats }
+  console.log(`Profils vérifiés : cycles, rendu, reprise, éditeur/mobile ; ${JSON.stringify(reports)}`)
+  return { reports }
 }

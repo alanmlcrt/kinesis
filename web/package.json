@@ -26,6 +26,9 @@
     "typescript": "^7.0.2",
     "vite": "^8.3.4"
   },
+  "engines": {
+    "node": ">=22.18"
+  },
   "private": true,
   "type": "module"
 }

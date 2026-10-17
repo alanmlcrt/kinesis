@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { DT, type Phase, type State } from './sim/sim.ts'
+import { completedServices, DT, stationStage, type Phase, type State } from './sim/sim.ts'
+import { ARTICLES } from './sim/articles.ts'
 
 const number = (n: number) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 const phases: Record<Phase, string> = {
@@ -27,7 +28,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
       refresh((n) => n + 1)
       setSamples((previous) => {
         if (previous.at(-1)?.time === sim.tick * DT) return previous
-        const served = sim.robots.reduce((n, r) => n + r.visits, 0)
+        const served = completedServices(sim)
         const cycles = sim.robots.reduce((n, r) => n + r.returns, 0)
         const time = sim.tick * DT
         return [...previous.slice(-119), { time, served, throughput: time ? served * 3600 / time : 0,
@@ -40,6 +41,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
     return () => clearInterval(timer)
   }, [sim])
   const robot = selected === null ? null : sim.robots[selected]
+  const transfer = robot ? stationStage(robot) : null
   const latest = samples.at(-1)
   return <aside className="live-lab" aria-label="Instruments du laboratoire">
     <details className="robot-inspector" open={robot !== null}>
@@ -47,16 +49,22 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
       <label className="robot-choice">Robot<select name="inspect-robot" value={selected ?? ''} onChange={(e) => onSelect(e.target.value === '' ? null : Number(e.target.value))}><option value="">Choisir dans la flotte</option>{sim.robots.map((r) => <option key={r.id} value={r.id}>R{String(r.id + 1).padStart(3, '0')}</option>)}</select></label>
       {robot ? <>
         <p className="meta">Un seul run · solveur non validé · chauffe incluse</p>
-        <p className="robot-phase">{phases[robot.phase]}</p>
+        <p className="robot-phase">{transfer ? transfer === 'load' && sim.layout.flow && robot.job !== 'receive' ? 'Dépose sur le convoyeur de sortie' : { unload: 'Déchargement de la caisse', station: 'Caisse au poste', load: 'Chargement sur le robot' }[transfer] : phases[robot.phase]}</p>
         <dl className="robot-stats">
           <div><dt>Position moteur</dt><dd>({robot.x}, {robot.z}) · N{robot.level}</dd></div>
-          <div><dt>Bac affecté</dt><dd>{robot.bin < 0 ? 'Aucun' : `B${robot.bin + 1}`}</dd></div>
+          <div><dt>Bac affecté</dt><dd>{robot.bin < 0 ? 'Aucun' : `B${sim.bins[robot.bin].serial + 1}`}</dd></div>
+          <div><dt>Article</dt><dd>{robot.bin < 0 ? 'Aucun' : `${ARTICLES[sim.bins[robot.bin].article].id} · ${ARTICLES[sim.bins[robot.bin].article].name}`}</dd></div>
           <div><dt>Station</dt><dd>({robot.station % sim.width}, {Math.floor(robot.station / sim.width)})</dd></div>
           <div><dt>Services / cycles</dt><dd>{robot.visits} / {robot.returns}</dd></div>
           <div><dt>Cycle moyen terminé</dt><dd>{robot.returns ? `${number(robot.cycleSteps * DT / robot.returns)} s` : 'Aucun cycle terminé'}</dd></div>
         </dl><button onClick={() => onSelect(null)}>Désélectionner</button>
       </> : <p className="meta">Cliquez sur un robot dans la scène, ou choisissez son identifiant. Ses données suivent le moteur en direct.</p>}
     </details>
+    {sim.layout.flow && <details className="live-instruments" open><summary>Flux de caisses</summary>
+      <dl className="robot-stats"><div><dt>Expédiées</dt><dd>{sim.shipped}</dd></div><div><dt>Rangées depuis l’entrée</dt><dd>{sim.received}</dd></div>
+        <div><dt>En stock</dt><dd>{sim.bins.filter((b) => b.status === 'stored').length}</dd></div></dl>
+      <p className="meta">Flux continu illustratif · réapprovisionnement automatique · un seul run</p>
+    </details>}
     <details className="live-instruments">
       <summary>Courbes en direct</summary>
       <p className="meta">Un seul run · solveur non validé · chauffe incluse</p>

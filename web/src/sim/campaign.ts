@@ -1,5 +1,5 @@
 // Campagne de mesure (protocole : .agents/skills/experiment-protocol). TypeScript pur, exécuté dans un Worker.
-import { createSim, DT, step } from './sim.ts'
+import { completedServices, createSim, DT, step } from './sim.ts'
 import { validateControl, type Control, type ControlStats } from './control.ts'
 import { footprint, storageSlots, validateFleet, validateLayout, validateSeed, type Layout } from './layout.ts'
 
@@ -70,8 +70,7 @@ export function runReplication(layout: Layout, fleet: number, seed: number, seco
   let served = 0, lost = 0, free = 0
   for (let w = 0; w < windows; w++) {
     for (let i = 0; i < WINDOW_STEPS; i++) step(s)
-    let total = 0
-    for (const r of s.robots) total += r.visits
+    const total = completedServices(s)
     out.served.push(total - served); out.lost.push(s.lostSteps - lost); out.free.push(s.freeSteps - free)
     served = total; lost = s.lostSteps; free = s.freeSteps
   }
@@ -116,13 +115,14 @@ export function interval(values: number[]): Interval {
 
 const sum = (values: number[], from: number) => { let s = 0; for (let i = from; i < values.length; i++) s += values[i]; return s }
 
-// Une flotte : chauffe retenue = la plus longue des réplications, appliquée à toutes ; mesures après cette chauffe.
-export function analyzeFleet(reps: Replication[]): FleetResult {
-  const cuts = reps.map((r) => mser5(r.served)), window = WINDOW_STEPS * DT
-  const start = Math.max(...cuts.map((c) => c.windows))
+// Une flotte : chauffe commune, sauf durée complète explicitement demandée.
+// En durée complète, detected indique une estimation disponible, sans détection de chauffe.
+export function analyzeFleet(reps: Replication[], includeStartup = false): FleetResult {
+  const cuts = reps.map((r) => includeStartup ? { windows: 0, detected: true } : mser5(r.served)), window = WINDOW_STEPS * DT
+  const start = includeStartup ? 0 : Math.max(...cuts.map((c) => c.windows))
   const throughput = reps.map((r) => sum(r.served, start) / ((r.served.length - start) * window) * 3600)
   const lostRatio = reps.map((r) => { const free = sum(r.free, start); return free ? sum(r.lost, start) / free : NaN }) // aucun trajet terminé : indéfini, pas 0
-  return { configuration: reps[0].configuration, fleet: reps[0].fleet, warmupSeconds: start * window, detected: cuts.every((c) => c.detected),
+  return { configuration: reps[0].configuration, fleet: reps[0].fleet, warmupSeconds: start * window, detected: includeStartup || cuts.every((c) => c.detected),
     replicationWarmupSeconds: cuts.map((c) => c.windows * window), throughput, lostRatio,
     meanThroughput: interval(throughput), meanLostRatio: interval(lostRatio) }
 }

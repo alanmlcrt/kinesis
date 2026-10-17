@@ -84,7 +84,9 @@ valeur par défaut, affichée à côté de tout graphique comparatif et écrite 
   du résultat.
 - **Un run n'est pas un résultat** : un chiffre de mesure est une moyenne de réplications
   avec son intervalle de confiance. Un indicateur d'un seul run est dit comme tel.
-- **Période de chauffe** détectée et écartée avant de mesurer.
+- **Période de chauffe** détectée et écartée pour estimer le régime établi.
+  Depuis la correction du banc du 15 octobre : comparaison sur durée complète également
+  disponible, explicitement marquée démarrage inclus ; ne mesure pas le régime établi.
 - **Export** : données brutes + manifeste (paramètres, graine, réplications, base, version).
 - **Solveur de trafic validé** contre le jeu de données MAPF 3D publié (Wang, Veerapaneni,
   Wu, Li, Likhachev — *MAPF in 3D Warehouses*, ICAPS 2024) avant tout résultat présenté comme
@@ -97,6 +99,20 @@ robots, vitesses, temps de prise et de dépose), demande (arrivée des commandes
 mode de rangement (aléatoire, au plus proche), profil d'architecture, base de comparaison.
 
 ## Hors périmètre pour l'instant
+
+Extension demandée le 13 octobre 2026 : catalogue d’articles, bacs monoarticle,
+quantités, commandes et comparaison des placements selon la demande, sur les
+architectures existantes, avec stations de réception (chargement et rangement) et
+de préparation (déchargement et prélèvement), et flux entrants/sortants.
+Proposition dans `docs/STORAGE.md`. Le catalogue d’exemple monoarticle, le rangement
+initial par référence/ABC illustratif et le transfert animé des caisses sont réalisés ;
+le modèle de demande et les quantités d’articles ne sont pas encore implémentés.
+Les plans prêts intègrent désormais réception et expédition avec convoyeurs : les
+caisses sortent réellement du stock et disparaissent ; remplacement automatique
+par une nouvelle caisse de même référence, réception et rangement par la flotte.
+Ce flux synthétique de caisses ne représente pas encore un calendrier de commandes.
+L’extension élargira l’exclusion ci-dessous pour la
+demande et l’affectation minimale nécessaire à l’exécution des commandes.
 
 Choix de l'emplacement à récupérer et affectation robot→tâche (règles simples, fixes),
 énergie et recharge, pannes, humains dans les allées, coordination décentralisée.

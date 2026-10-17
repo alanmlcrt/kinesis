@@ -159,8 +159,8 @@ Les tests du moteur exercent séparément celle-ci sur les trois profils.
 Depuis le 12 octobre, le pilotage se choisit dans Concevoir (RHCR par défaut hors
 classique) et il est sauvegardé avec la configuration. Les changements de flotte et de
 plan conservent la méthode active et adaptent l’horizon à la durée d’ascenseur.
-Dans **Mesurer**, la comparaison existante propose RHCR en remplacement de la
-fenêtre engagée ; les paramètres, compteurs et séries sont exportés.
+Dans **Analyser**, le paramètre « Pilotage » du banc d'essai compare entier, fenêtre,
+RHCR et cession sur le plan appliqué ; le résultat s'exporte en JSON.
 
 ## Sources et données
 

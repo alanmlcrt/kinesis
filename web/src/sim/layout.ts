@@ -1,16 +1,18 @@
 export type Point = { x: number; z: number }
+export type Station = Point & { kind?: 'inbound' | 'outbound' }
 export type Layout = {
   profile?: 'skypod' | 'lifts' | 'autostore'
   lifts?: Point[]; liftSteps?: number
   generation?: '2025+' | 'classic'
-  width: number; depth: number; levels: number; fill: number; storage: 'random' | 'near-station'
-  racks: Point[]; stations: Point[]
+  flow?: 'through'
+  width: number; depth: number; levels: number; fill: number; storage: 'random' | 'near-station' | 'by-article' | 'abc'
+  racks: Point[]; stations: Station[]
 }
 
 export const DEFAULT_LAYOUT: Layout = {
   width: 48, depth: 32, levels: 4, fill: 100, storage: 'random',
   racks: [8, 18, 28, 38].flatMap((x) => Array.from({ length: 16 }, (_, i) => ({ x: x - 2, z: 8 + i }))),
-  stations: [8, 18, 28, 38].map((x) => ({ x, z: 28 })),
+  stations: [8, 18, 28, 38].map((x, i) => ({ x, z: 28, ...(i === 0 ? { kind: 'inbound' as const } : {}) })),
 }
 
 export function regularLayout(width: number, depth: number, rows: number, bays: number,
@@ -94,11 +96,21 @@ export const TEMPLATES: { id: string; architecture: Architecture; name: string; 
   { id: 'autostore-grid', architecture: 'autostore', name: 'Grille pleine', purpose: 'Piles sur toute la grille, ports en bordure ; robots au sommet.' },
   { id: 'autostore-two', architecture: 'autostore', name: 'Ports des deux côtés', purpose: 'Grille pleine, ports répartis sur deux bords pour équilibrer les flux.' },
 ]
-export function templateLayout(id: string, width: number, depth: number, levels: number, stations: number): Layout {
+// tune : rangées par bloc ou largeur d'allée imposées (banc d'essai), modèles à allées seulement.
+export function templateLayout(id: string, width: number, depth: number, levels: number, stations: number, tune: Partial<Pick<AisleSpec, 'block' | 'aisle'>> = {}): Layout {
   const base = { width, depth, levels, fill: 100, storage: 'random' as const }
+  const ports = (layout: Layout): Layout => ({ ...layout, stations: layout.stations.map((p, i) => ({ ...p, kind: i === 0 ? 'inbound' : 'outbound' })) })
   const aisles = (spec: Pick<AisleSpec, 'block' | 'aisle' | 'cross' | 'front' | 'sides'>, generation?: Layout['generation']) =>
-    aisleLayout({ ...base, ...spec, stations: Math.max(spec.sides, stations), generation })
-  if (id === 'skypod-dense') return aisles({ block: 12, aisle: 1, cross: 0, front: 2, sides: 1 })
+    ports(aisleLayout({ ...base, ...spec, ...tune, stations: Math.max(2, spec.sides, stations), generation }))
+  if (id === 'skypod-dense') {
+    const layout = aisles({ block: 12, aisle: 1, cross: 0, front: 2, sides: 1 })
+    const zs = layout.racks.filter((p) => p.x === 4).map((p) => p.z)
+    // Densité maximale : rangées jointives sur toute la largeur, sans séparation de blocs.
+    layout.racks = []
+    for (let x = 4; x <= width - 4; x += 3) layout.racks.push(...zs.map((z) => ({ x, z })))
+    validateLayout(layout)
+    return layout
+  }
   if (id === 'skypod-balanced') return aisles({ block: 4, aisle: 3, cross: 10, front: 2, sides: 1 })
   if (id === 'skypod-flow') return aisles({ block: 2, aisle: 5, cross: 6, front: 4, sides: 2 })
   if (id === 'classic-back') return aisles({ block: 2, aisle: 3, cross: 0, front: 2, sides: 1 }, 'classic')
@@ -110,10 +122,10 @@ export function templateLayout(id: string, width: number, depth: number, levels:
     for (let x = 2; x <= width - 3; x++) for (let z = top; z <= depth - 4; z++) racks.push({ x, z })
     if (racks.length > 2500) throw new RangeError(`${racks.length} piles : 2 500 au plus. Réduire le sol.`)
     const place = (count: number, z: number) => Array.from({ length: count }, (_, i) => ({ x: Math.floor(i * (width - 2) / Math.max(1, count - 1) / 2) * 2, z }))
-    const n = Math.max(sides, stations), first = sides === 2 ? Math.floor(n / 2) : 0
+    const n = Math.max(2, sides, stations), first = sides === 2 ? Math.floor(n / 2) : 0
     const layout: Layout = { ...base, racks, stations: [...place(first, 0), ...place(n - first, depth - 2)], profile: 'autostore' }
     validateLayout(layout)
-    return layout
+    return ports(layout)
   }
   throw new RangeError('Modèle inconnu.')
 }
@@ -153,9 +165,13 @@ export function validateLayout(layout: Layout): number {
   }
   if (!Number.isInteger(levels) || levels < 1 || levels > 8) throw new RangeError('Choisir 1 à 8 niveaux.')
   if (!Number.isInteger(fill) || fill < 1 || fill > 100) throw new RangeError('Le remplissage doit être entre 1 et 100 %.')
-  if (layout.storage !== 'random' && layout.storage !== 'near-station') throw new RangeError('Mode de rangement inconnu.')
+  if (!['random', 'near-station', 'by-article', 'abc'].includes(layout.storage)) throw new RangeError('Mode de rangement inconnu.')
   if (!Array.isArray(racks) || racks.length < 1 || racks.length > 2500) throw new RangeError('Le plan doit contenir 1 à 2 500 travées de stockage.')
   if (!Array.isArray(stations) || stations.length < 1 || stations.length > 12) throw new RangeError('Le plan doit contenir 1 à 12 stations.')
+  if (layout.flow !== undefined && layout.flow !== 'through') throw new RangeError('Flux de caisses inconnu.')
+  if (layout.flow && (!stations.some((p) => p?.kind === 'inbound') || !stations.some((p) => p && p.kind !== 'inbound'))) throw new RangeError('Le flux entrée/sortie demande au moins une entrée et une sortie.')
+  if (layout.flow && stations.some((p) => p && p.x > 2 && p.x < width - 4 && p.z > 2 && p.z < depth - 4)) throw new RangeError('Convoyeurs : placer les stations dans la bordure de deux cellules du plan.')
+  if (stations.some((p) => p?.kind !== undefined && !['inbound', 'outbound'].includes(p.kind))) throw new RangeError('Type de station inconnu.')
   const used = new Set<number>(), bounds = rackBounds(layout)
   for (const [kind, points] of [['rack', racks], ['station', stations]] as const) for (const p of points) {
     // Travées sur toutes les lignes (rangées continues) ; stations aux emplacements pairs.
@@ -253,7 +269,7 @@ export function layoutFloor(layout: Layout): Floor[] {
   return floor
 }
 
-export function editLayout(layout: Layout, tool: 'rack' | 'station' | 'lift' | 'erase', x: number, z: number): Layout {
+export function editLayout(layout: Layout, tool: 'rack' | 'station' | 'lift' | 'erase', x: number, z: number, stationKind?: Station['kind']): Layout {
   validateLayout(layout)
   if (!['rack', 'station', 'lift', 'erase'].includes(tool)) throw new RangeError('Outil de placement inconnu.')
   const fine = tool === 'erase' || tool === 'rack' && (layout.generation !== 'classic' || layout.profile === 'autostore')
@@ -269,7 +285,8 @@ export function editLayout(layout: Layout, tool: 'rack' | 'station' | 'lift' | '
   } else if (tool === 'lift') {
     if (next.profile !== 'lifts') throw new RangeError('Choisir le profil ascenseurs avant de placer une gaine.')
     next.lifts!.push({ x, z })
-  } else next[tool === 'rack' ? 'racks' : 'stations'].push({ x, z })
+  } else if (tool === 'station') next.stations.push({ x, z, ...(stationKind ? { kind: stationKind } : {}) })
+  else next.racks.push({ x, z })
   validateLayout(next)
   return next
 }
@@ -278,7 +295,7 @@ export function editLayout(layout: Layout, tool: 'rack' | 'station' | 'lift' | '
 // (stations et gaines gardent leur distance au bord) ; ce qui sort du sol est retiré.
 export function resizeLayout(layout: Layout, width: number, depth: number): Layout {
   const maxX = Math.max(...layout.racks.map((p) => p.x + 2)), maxZ = Math.max(...layout.racks.map((p) => p.z + 1))
-  const edge = (p: Point) => ({ x: p.x > maxX ? p.x + width - layout.width : p.x, z: p.z > maxZ ? p.z + depth - layout.depth : p.z })
+  const edge = (p: Station) => ({ ...p, x: p.x > maxX ? p.x + width - layout.width : p.x, z: p.z > maxZ ? p.z + depth - layout.depth : p.z })
   const inside = (p: Point) => p.x >= 0 && p.z >= 0 && p.x <= width - 2 && p.z <= depth - 2
   const next: Layout = { ...layout, width, depth, racks: layout.racks.filter((p) => p.x <= width - 4 && p.z <= depth - 4).map((p) => ({ ...p })),
     stations: layout.stations.map(edge).filter(inside), ...(layout.lifts ? { lifts: layout.lifts.map(edge).filter(inside) } : {}) }
@@ -286,7 +303,7 @@ export function resizeLayout(layout: Layout, width: number, depth: number): Layo
   return next
 }
 
-export type Configuration = { version: 1; seed: number; count: number; layout: Layout; method?: 'whole' | 'window' | 'rhcr' }
+export type Configuration = { version: 1; seed: number; count: number; layout: Layout; method?: 'whole' | 'window' | 'rhcr' | 'yield' }
 
 export function validateSeed(seed: number): void {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('La graine doit être un entier entre 0 et 4294967295.')
@@ -303,7 +320,7 @@ export function parseConfiguration(value: unknown): Configuration {
   if (data.version !== 1) throw new RangeError('Version de configuration non prise en charge.')
   const layout = parseLayout(data.layout)
   validateSeed(data.seed as number); validateFleet(data.count as number, validateLayout(layout))
-  if (data.method !== undefined && !['whole', 'window', 'rhcr'].includes(data.method as string)) throw new RangeError('Méthode de pilotage inconnue.')
+  if (data.method !== undefined && !['whole', 'window', 'rhcr', 'yield'].includes(data.method as string)) throw new RangeError('Méthode de pilotage inconnue.')
   return { version: 1, seed: data.seed as number, count: data.count as number, layout, ...(data.method ? { method: data.method as Configuration['method'] } : {}) }
 }
 
@@ -315,7 +332,8 @@ export function parseLayout(value: unknown): Layout {
     ...(plan.profile ? { profile: plan.profile } : {}),
     ...(plan.lifts ? { lifts: plan.lifts.map(({ x, z }) => ({ x, z })), liftSteps: plan.liftSteps } : {}),
     ...(plan.generation ? { generation: plan.generation } : {}),
-    racks: plan.racks.map(({ x, z }) => ({ x, z })), stations: plan.stations.map(({ x, z }) => ({ x, z })) }
+    ...(plan.flow ? { flow: plan.flow } : {}),
+    racks: plan.racks.map(({ x, z }) => ({ x, z })), stations: plan.stations.map(({ x, z, kind }) => ({ x, z, ...(kind ? { kind } : {}) })) }
 }
 
 // Bases de normalisation : emplacements de stockage (travées × niveaux) et emprise au sol (cases).

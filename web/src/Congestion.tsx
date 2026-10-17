@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { DataTexture, NearestFilter, SRGBColorSpace } from 'three'
-import { DT, elevation, type State } from './sim/sim.ts'
+import { completedServices, DT, elevation, type State } from './sim/sim.ts'
 
 // Échelle séquentielle viridis (perceptuellement uniforme, lisible par les daltoniens).
 export const VIRIDIS = ['#440154', '#472d7b', '#3b528b', '#2c728e', '#21918c', '#28ae80', '#5ec962', '#addc30', '#fde725']
@@ -81,7 +81,7 @@ export function CongestionPanel({ sim, level, onLevel }: { sim: State; level: nu
         image.data[o + 3] = 255
       }
       ctx.putImageData(image, 0, 0)
-      const hours = sim.tick * DT / 3600, tasks = sim.robots.reduce((n, r) => n + r.visits, 0)
+      const hours = sim.tick * DT / 3600, tasks = completedServices(sim)
       const share = sim.freeSteps ? Math.round(sim.lostSteps / sim.freeSteps * 100) : 0
       live.current.textContent = `t = ${seconds(sim.tick)} s · débit ${hours ? Math.round(tasks / hours).toLocaleString('fr-FR') : 0} bacs/h ` +
         `(${tasks} servis) · temps perdu ${seconds(sim.lostSteps)} s, ${share} % du trajet libre`
