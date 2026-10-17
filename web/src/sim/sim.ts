@@ -286,7 +286,7 @@ export function step(s: State): void {
       }
     } else if (r.phase === 'service') {
       if (++r.progress < STATION_STEPS) continue
-      if (!s.layout.flow) { r.visits++; r.lines.length = 0; phase(r, 'bufferToReturn') }
+      if (!s.layout.flow) { r.visits++; s.demand.served += r.lines.length; r.lines.length = 0; phase(r, 'bufferToReturn') }
       else if (r.job === 'receive') {
         s.ports[b!.flowPort].bin = -1; b!.status = 'carried'; b!.carrier = r.id
         phase(r, 'bufferToReturn')
@@ -295,7 +295,7 @@ export function step(s: State): void {
         if (s.ports[port].bin !== -1) { r.progress--; continue }
         s.ports[port].bin = b!.id; b!.flowPort = port; b!.flowProgress = 0; b!.status = 'outgoing'; b!.carrier = -1
         if (!auto) b!.reservedBy = -1
-        r.visits++; r.lines.length = 0
+        r.visits++; s.demand.served += r.lines.length; r.lines.length = 0
         if (auto && s.buffers[r.id].length) autoPickup(s, r, true)
         else { r.bin = -1; phase(r, 'home') }
       }
@@ -437,6 +437,12 @@ export function binSupport(s: State, b: Bin): number {
 // Règle de choix du bac, décrite pour l'export ; elle suit la mission de sortie de step().
 export const binRule = (layout: Layout) => 'plus ancienne ligne en file dont la référence a un bac libre ; bac de cette référence au coût d’accès le plus faible vers la station du robot = distance de Manhattan colonne → station + ' +
   (layout.profile === 'autostore' ? 'nombre de bacs au-dessus dans la pile' : 'niveau du bac') + ', départage par identifiant de bac'
+
+// Lignes en attente = générées − servies, lignes portées par un robot incluses (experiment-protocol).
+export const pendingLines = (s: State): number => s.demand.generated - s.demand.served
+
+// Lignes/h en durée complète : lignes servies sur [0, T] / T, T = tick × DT ; 0 au départ.
+export const linesPerHour = (s: State): number => s.tick ? s.demand.served * 3600 / (s.tick * DT) : 0
 
 export function completedServices(s: State): number {
   return s.layout.flow ? s.shipped : s.robots.reduce((n, r) => n + r.visits, 0)

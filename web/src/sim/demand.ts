@@ -4,8 +4,9 @@ import { binCount, type Layout } from './layout.ts'
 // Profil concentré par défaut, 20 % des références pour 80 % de la demande : hypothèse illustrative.
 export type DemandSettings = { profile: 'uniform' | 'concentrated'; references: number; hot: number; share: number; queue: number }
 export const DEFAULT_DEMAND: DemandSettings = { profile: 'concentrated', references: 20, hot: 20, share: 80, queue: 50 }
-// rng : état du générateur propre à la demande ; lines : références en attente, ordre d'arrivée.
-export type Demand = { rng: number; generated: number; lines: number[] }
+// rng : état du générateur propre à la demande ; lines : références en attente, ordre d'arrivée ;
+// served : lignes servies (fin du service en station, flux et cycle fermé).
+export type Demand = { rng: number; generated: number; served: number; lines: number[] }
 
 // Plan sans demande : au plus une référence par bac.
 export const demandSettings = (layout: Layout): DemandSettings => layout.demand ?? { ...DEFAULT_DEMAND, references: Math.min(DEFAULT_DEMAND.references, binCount(layout)) }
@@ -27,7 +28,7 @@ function drawLine(d: Demand, { profile, references, hot, share }: DemandSettings
 
 // Mélange constant : la suite ne dépend que de la graine du run, jamais de s.rng (placement, pilotage).
 export function createDemand(seed: number, layout: Layout): Demand {
-  const settings = demandSettings(layout), d: Demand = { rng: (seed ^ 0x2545f491) | 0, generated: 0, lines: [] }
+  const settings = demandSettings(layout), d: Demand = { rng: (seed ^ 0x2545f491) | 0, generated: 0, served: 0, lines: [] }
   while (d.lines.length < settings.queue) d.lines.push(drawLine(d, settings))
   return d
 }

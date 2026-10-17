@@ -21,7 +21,7 @@ coût d'accès le plus faible, stock constant, plafond de batch par référence 
 tableau (3 par défaut), 1 à 500 références (20 par défaut), seuil du concentré réglable
 (20 %/80 % par défaut)) ; spec finalisée. Implémentation par `bmad-build`, un lot à la
 fois : 0) mesure lignes/h définie dans `experiment-protocol` (fait le 17 octobre) ;
-1) CAP-1 commandes (fait le 17 octobre, `sim/demand.ts`) ; 2) CAP-2 missions (fait le 17 octobre : bac de la ligne au coût d'accès le plus faible ; scène provisoire à 4 formes) ; 3) CAP-4 compteurs ; 4) CAP-3 regroupement ;
+1) CAP-1 commandes (fait le 17 octobre, `sim/demand.ts`) ; 2) CAP-2 missions (fait le 17 octobre : bac de la ligne au coût d'accès le plus faible ; scène provisoire à 4 formes) ; 3) CAP-4 compteurs (fait le 17 octobre : `Demand.served`, lignes en attente et lignes/h lus dans `sim/`, campagne et Analyser encore en bacs/h jusqu'au Lab) ; 4) CAP-3 regroupement ;
 5) CAP-5 Concevoir et Simuler. Taille de file réglable, 50 lignes par défaut (1 à 1 000).
 Contradictions de `SCOPE.md` corrigées le 17 octobre. Demandé pour plus tard par l'utilisateur : stock fini, ruptures,
 mesure du réapprovisionnement et contenance par article.
