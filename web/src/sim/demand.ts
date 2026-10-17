@@ -2,7 +2,8 @@ import { binCount, type Layout } from './layout.ts'
 
 // Demande client : commandes monolignes (une référence) tirées d'un profil, file toujours pleine.
 // Profil concentré par défaut, 20 % des références pour 80 % de la demande : hypothèse illustrative.
-export type DemandSettings = { profile: 'uniform' | 'concentrated'; references: number; hot: number; share: number; queue: number }
+// grouping : une ligne par visite (défaut) ou batch par référence ; caps[i] : plafond de lignes par visite de la référence i.
+export type DemandSettings = { profile: 'uniform' | 'concentrated'; references: number; hot: number; share: number; queue: number; grouping?: 'line' | 'batch'; caps?: number[] }
 export const DEFAULT_DEMAND: DemandSettings = { profile: 'concentrated', references: 20, hot: 20, share: 80, queue: 50 }
 // rng : état du générateur propre à la demande ; lines : références en attente, ordre d'arrivée ;
 // served : lignes servies (fin du service en station, flux et cycle fermé).
@@ -10,6 +11,10 @@ export type Demand = { rng: number; generated: number; served: number; lines: nu
 
 // Plan sans demande : au plus une référence par bac.
 export const demandSettings = (layout: Layout): DemandSettings => layout.demand ?? { ...DEFAULT_DEMAND, references: Math.min(DEFAULT_DEMAND.references, binCount(layout)) }
+
+// Plafond par défaut d'une référence en batch : 3 lignes par visite (décision d'Alan, spec Demande).
+export const DEFAULT_CAP = 3
+export const capOf = (settings: DemandSettings, reference: number): number => settings.caps?.[reference] ?? DEFAULT_CAP
 
 function random(d: Demand): number {
   let t = (d.rng = (d.rng + 0x6d2b79f5) | 0)

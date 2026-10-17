@@ -91,3 +91,21 @@ test('demande : placement initial (flotte, place des bacs) et s.rng inchangés',
     assert.equal(s.rng, base.rng)
   }
 })
+
+test('demande : regroupement et plafonds, bornes refusées et sauvegarde', () => {
+  const small = regularLayout(16, 16, 2, 3, 2, 2, 50), base = { ...DEFAULT_DEMAND, references: 12 }
+  const bad: Partial<DemandSettings>[] = [{ grouping: 'wave' as DemandSettings['grouping'] }, { caps: [0] }, { caps: [1.5] }, { caps: [1001] }, { caps: [3, -1] },
+    { caps: Array(501).fill(3) }, { caps: Array(2) }, { caps: 3 as unknown as number[] }]
+  for (const change of bad) assert.throws(() => validateLayout({ ...small, demand: { ...base, ...change } }), RangeError, JSON.stringify(change))
+  validateLayout({ ...small, demand: { ...base, grouping: 'line', caps: [1, 1000] } })
+  validateLayout({ ...small, demand: { ...base, grouping: 'batch', caps: Array(500).fill(2) } }) // au-delà des 12 références : ignorées
+
+  assert.deepEqual(parseLayout({ ...small, demand: base }).demand, base, 'plan sans regroupement : aucun champ créé')
+  const demand: DemandSettings = { ...base, grouping: 'batch', caps: [1, 2, 5] }
+  const saved = JSON.parse(JSON.stringify({ version: 1, seed: 7, count: 2, layout: { ...small, demand: { ...demand, extra: 1 } } }))
+  assert.deepEqual(parseConfiguration(saved).layout.demand, demand)
+
+  const draft = { ...small, demand: { ...demand, caps: [...demand.caps!] } }, running = createSim(7, 2, draft)
+  draft.demand.caps[0] = 9; draft.demand.grouping = 'line'
+  assert.deepEqual(running.layout.demand, demand, 'brouillon modifié : run inchangé')
+})

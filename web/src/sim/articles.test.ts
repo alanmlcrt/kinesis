@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_LAYOUT, parseConfiguration, regularLayout, withProfile, type Layout } from './layout.ts'
-import { binPosition, createSim, elevation, robotPosition, STATION_STEPS, step, type State } from './sim.ts'
+import { binPosition, createSim, elevation, robotPosition, serviceSteps, STATION_STEPS, stationStage, step, type State } from './sim.ts'
 import { GEOMETRY } from './geometry.ts'
 
 test('articles : catalogue monoarticle, rangement déterministe et stock identique entre méthodes', () => {
@@ -67,4 +67,23 @@ test('transfert station : montée, plateau, retour, continuité et fin de servic
   assert.equal(r.visits, visits + 1)
   assert.equal(r.phase, 'bufferToReturn')
   assert.equal(s.bins[r.bin].article, bin.article)
+})
+
+test('transfert station en batch : trois lignes, transfert étalé sur 48 pas, étapes aux tiers', () => {
+  const s = createSim(1, 1, regularLayout(16, 16, 1, 2, 2, 1))
+  for (let i = 0; i < 10000 && s.robots[0].phase !== 'service'; i++) step(s)
+  const r = s.robots[0], bin = s.bins[r.bin], p = { x: 0, y: 0, z: 0 }
+  r.lines = [bin.article, bin.article, bin.article] // trois lignes portées, comme en batch
+  const steps = serviceSteps(r), ys: number[] = [], stages: string[] = []
+  assert.equal(steps, 3 * STATION_STEPS)
+  for (let progress = 0; progress <= steps; progress++) {
+    r.progress = progress; binPosition(s, bin, p); ys.push(p.y); stages.push(stationStage(r)!)
+  }
+  assert.equal(ys[steps], ys[0])
+  assert.ok(Math.abs(ys[steps / 2] - elevation(s, r.level) - GEOMETRY.stationBinY) < 1e-9)
+  assert.ok(ys.every((y, i) => !i || Math.abs(y - ys[i - 1]) <= .2 && y >= ys[0] - 1e-9))
+  assert.deepEqual([stages[0], stages[STATION_STEPS], stages[2 * STATION_STEPS]], ['unload', 'station', 'load'])
+  r.progress = steps - 1
+  const visits = r.visits, served = s.demand.served; step(s)
+  assert.equal(r.visits, visits + 1); assert.equal(s.demand.served, served + 3)
 })

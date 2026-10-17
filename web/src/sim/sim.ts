@@ -3,7 +3,7 @@ import { binCount, DEFAULT_LAYOUT, layoutFloor, validateFleet, validateLayout, v
 import { DEFAULT_CONTROL, moveSteps, nodeOf, route, search, validateControl, type Control, type ControlStats } from './control.ts'
 import { GEOMETRY, LEVEL_HEIGHT } from './geometry.ts'
 import { assignArticles } from './articles.ts'
-import { createDemand, demandSettings, takeLine, type Demand } from './demand.ts'
+import { capOf, createDemand, demandSettings, takeLine, type Demand } from './demand.ts'
 import { advanceFlow, conveyorPosition, createPorts, DOCK_DISTANCE, type FlowPort } from './flow.ts'
 export { LEVEL_HEIGHT } from './geometry.ts'
 export const DT = 0.1
@@ -74,7 +74,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   const plan: Layout = { ...layout, racks: layout.racks.map((p) => ({ ...p })).sort((a, b) => a.x - b.x || a.z - b.z),
     stations: layout.stations.map((p) => ({ ...p })).sort((a, b) => a.x - b.x || a.z - b.z),
     ...(layout.lifts ? { lifts: layout.lifts.map((p) => ({ ...p })).sort((a, b) => a.x - b.x || a.z - b.z) } : {}),
-    ...(layout.demand ? { demand: { ...layout.demand } } : {}) }
+    ...(layout.demand ? { demand: { ...layout.demand, ...(layout.demand.caps ? { caps: [...layout.demand.caps] } : {}) } } : {}) }
   const { width, depth, levels } = plan, cells = width * depth
   const floor = layoutFloor(plan), nodes = floor.length
   const s: State = { width, depth, levels, layout: plan, seed, rng: seed, tick: 0, robots: [], columns: [], bins: [], stations: [],
@@ -137,10 +137,14 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
 
 function phase(r: Robot, next: Phase): void { r.phase = next; r.progress = 0 }
 
+// Service station : STATION_STEPS par ligne portée (le batch n'économise que les trajets) ; entrée : STATION_STEPS.
+export const serviceSteps = (r: Robot): number => STATION_STEPS * Math.max(1, r.lines.length)
+
 export function stationStage(r: Robot): 'unload' | 'station' | 'load' | null {
   if (r.phase !== 'service') return null
-  if (r.job === 'receive') return r.progress < STATION_STEPS * 2 / 3 ? 'station' : 'load'
-  return r.progress < STATION_STEPS / 3 ? 'unload' : r.progress < STATION_STEPS * 2 / 3 ? 'station' : 'load'
+  const steps = serviceSteps(r)
+  if (r.job === 'receive') return r.progress < steps * 2 / 3 ? 'station' : 'load'
+  return r.progress < steps / 3 ? 'unload' : r.progress < steps * 2 / 3 ? 'station' : 'load'
 }
 
 // Fin de trajet : le détour (cases parcourues au-delà du trajet libre) est imputé à la case de départ.
@@ -285,7 +289,7 @@ export function step(s: State): void {
         phase(r, direct ? 'home' : 'downPut')
       }
     } else if (r.phase === 'service') {
-      if (++r.progress < STATION_STEPS) continue
+      if (++r.progress < serviceSteps(r)) continue
       if (!s.layout.flow) { r.visits++; s.demand.served += r.lines.length; r.lines.length = 0; phase(r, 'bufferToReturn') }
       else if (r.job === 'receive') {
         s.ports[b!.flowPort].bin = -1; b!.status = 'carried'; b!.carrier = r.id
@@ -334,7 +338,14 @@ export function step(s: State): void {
         if (!bin) want(s, r, false)
         else if (want(s, r, route(s, r, stockNode(s, bin), 'toRack'))) {
           const col = s.columns[bin.column]
-          r.lines.push(takeLine(s.demand, s.layout, line))
+          // Batch : avec la ligne choisie, les suivantes de même référence, jusqu'au plafond, relevées avant toute
+          // prise puis prises de la dernière à la première (les remplaçantes s'ajoutent en fin de file).
+          const settings = demandSettings(s.layout), taken = [line]
+          if (settings.grouping === 'batch') {
+            const cap = capOf(settings, bin.article)
+            for (let j = line + 1; j < s.demand.lines.length && taken.length < cap; j++) if (s.demand.lines[j] === bin.article) taken.push(j)
+          }
+          for (let k = taken.length - 1; k >= 0; k--) r.lines.push(takeLine(s.demand, s.layout, taken[k]))
           r.targetBin = bin.id
           r.bin = auto ? s.stacks[bin.column].at(-1)! : bin.id
           r.job = r.bin === bin.id ? 'serve' : 'dig'
@@ -382,7 +393,7 @@ export function binPosition(s: State, b: Bin, out: Position): void {
   const col = s.columns[b.column]
   const handler = b.reservedBy === -1 ? undefined : s.robots[b.reservedBy]
   if (s.layout.flow && b.status === 'ready' && handler?.phase === 'service' && handler.job === 'receive') {
-    const p = s.ports[b.flowPort], f = handler.progress / STATION_STEPS
+    const p = s.ports[b.flowPort], f = handler.progress / serviceSteps(handler)
     const distance = DOCK_DISTANCE * (1 - Math.min(1, f * 3))
     out.x = p.cell % s.width + p.dx * distance; out.z = Math.floor(p.cell / s.width) + p.dz * distance
     const down = Math.max(0, f * 3 - 2)
@@ -396,7 +407,7 @@ export function binPosition(s: State, b: Bin, out: Position): void {
     robotPosition(s, carrier, out)
     out.y += GEOMETRY.carriedBinOffsetY
     if (carrier.phase === 'service') {
-      const f = carrier.progress / STATION_STEPS
+      const f = carrier.progress / serviceSteps(carrier)
       const lift = s.layout.flow ? Math.min(1, f * 3) : Math.min(1, f * 3, (1 - f) * 3)
       out.y += (GEOMETRY.stationBinY - GEOMETRY.robotCenterY - GEOMETRY.carriedBinOffsetY) * lift * lift * (3 - 2 * lift)
       if (s.layout.flow) {

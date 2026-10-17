@@ -210,6 +210,11 @@ export function validateLayout(layout: Layout): number {
     if (!Number.isInteger(references) || references < 1 || references > 500 || references > bins) throw new RangeError(`Choisir 1 à ${Math.min(500, bins)} références (au plus le nombre de bacs du plan).`)
     if (!Number.isInteger(hot) || !Number.isInteger(share) || hot < 1 || hot >= share || share > 99) throw new RangeError('Profil concentré : X % des références pour Y % de la demande, entiers, 1 ≤ X < Y ≤ 99.')
     if (!Number.isInteger(queue) || queue < 1 || queue > 1000) throw new RangeError('La file de commandes doit compter 1 à 1 000 lignes.')
+    const { grouping, caps } = layout.demand
+    if (grouping !== undefined && grouping !== 'line' && grouping !== 'batch') throw new RangeError('Regroupement inconnu : une ligne par visite ou batch par référence.')
+    if (caps !== undefined && (!Array.isArray(caps) || caps.length > 500 || Array.from(caps).some((c) => !Number.isInteger(c) || c < 1 || c > 1000))) {
+      throw new RangeError('Plafonds par référence : au plus 500 entiers de 1 à 1 000 lignes.')
+    }
   }
   const floor = layoutFloor(layout), first = stations[0].z * width + stations[0].x
   const seen = new Set([first]), queue = [first]
@@ -343,7 +348,8 @@ export function parseLayout(value: unknown): Layout {
     ...(plan.lifts ? { lifts: plan.lifts.map(({ x, z }) => ({ x, z })), liftSteps: plan.liftSteps } : {}),
     ...(plan.generation ? { generation: plan.generation } : {}),
     ...(plan.flow ? { flow: plan.flow } : {}),
-    ...(plan.demand ? { demand: { profile: plan.demand.profile, references: plan.demand.references, hot: plan.demand.hot, share: plan.demand.share, queue: plan.demand.queue } } : {}),
+    ...(plan.demand ? { demand: { profile: plan.demand.profile, references: plan.demand.references, hot: plan.demand.hot, share: plan.demand.share, queue: plan.demand.queue,
+      ...(plan.demand.grouping ? { grouping: plan.demand.grouping } : {}), ...(plan.demand.caps ? { caps: [...plan.demand.caps] } : {}) } } : {}),
     racks: plan.racks.map(({ x, z }) => ({ x, z })), stations: plan.stations.map(({ x, z, kind }) => ({ x, z, ...(kind ? { kind } : {}) })) }
 }
 
