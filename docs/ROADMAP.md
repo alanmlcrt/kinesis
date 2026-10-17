@@ -14,8 +14,14 @@ Ordre adapté à la demande du 10 octobre 2026 : étape 5 réalisée avant l'ét
 l'étiquette des bacs) ; 2) étape **Demande** (commandes tirées d'un profil, lignes/h,
 regroupement, règle de choix du bac par architecture) ; 3) étape **Lab** (Analyser
 refait : cahier des charges, verdict « moins de robots pour l'objectif », arrêt à ±5 %,
-tableau des essais). 1) réalisé le 17 octobre ; étape en cours : 2) Demande, à cadrer
-par `bmad-spec`.
+tableau des essais). 1) réalisé le 17 octobre ; étape en cours : 2) Demande, cadrée le
+17 octobre dans `docs/bmad/specs/spec-demande/SPEC.md` (cinq capacités : commandes
+monolignes en file pleine, profil uniforme/concentré, regroupement ligne/batch, bac au
+coût d'accès le plus faible, stock constant, plafond de batch par référence dans un
+tableau (3 par défaut), 1 à 500 références (20 par défaut), seuil du concentré réglable
+(20 %/80 % par défaut)) ; spec finalisée, implémentation à lancer avec `bmad-build`,
+en commençant par définir la mesure lignes/h dans `experiment-protocol`. Demandé pour plus tard par l'utilisateur : stock fini, ruptures,
+mesure du réapprovisionnement et contenance par article.
 
 Affinement visuel demandé le 11 octobre 2026 : interface et scène passées à un thème
 clair et sobre, contrôlé sur ordinateur et fenêtre mobile. Étapes 7 (7a–7e) et 8 réalisées ; étape 9 suspendue le 17 octobre.
