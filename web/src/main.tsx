@@ -19,6 +19,7 @@ import { LiveLab } from './Lab.tsx'
 import { ARTICLES } from './sim/articles.ts'
 import { demandSettings } from './sim/demand.ts'
 import { referenceColor } from './colors.ts'
+import { Surroundings } from './scene/Surroundings.tsx'
 
 const SPEEDS = [1, 2, 5, 10]
 const MAX_STEPS_PER_FRAME = 100 // au-delà (onglet en arrière-plan), on lâche le retard
@@ -340,15 +341,14 @@ function CameraFit({ sim }: { sim: State }) {
   useLayoutEffect(() => {
     const cam = camera as PerspectiveCamera
     const targetY = elevation(sim, sim.layout.profile === 'autostore' ? surfaceLevel(sim) : sim.levels) / 3
-    const margin = sim.layout.flow ? 3 : 0
-    const radius = Math.hypot(sim.width / 2 + margin, sim.depth / 2 + margin, targetY)
+    const radius = Math.hypot(Math.max(sim.width / 2 + 3, 12) + 6, sim.depth / 2 + 15, targetY)
     const halfFov = Math.min(cam.fov * Math.PI / 360, Math.atan(Math.tan(cam.fov * Math.PI / 360) * size.width / size.height))
-    const distance = radius / Math.sin(halfFov) * .78
-    camera.position.set(distance * .59, targetY + distance * .51, distance * .63)
+    const distance = radius / Math.sin(halfFov) * .9
+    camera.position.set(distance * .59, targetY + distance * .51, 5 + distance * .63)
     // Le cadrage est un choix de présentation, indépendant des règles de circulation.
     const orbit = controls as OrbitControl | null
-    if (orbit) { orbit.target.set(0, targetY, 0); orbit.update() }
-    else camera.lookAt(0, targetY, 0)
+    if (orbit) { orbit.target.set(0, targetY, 5); orbit.update() }
+    else camera.lookAt(0, targetY, 5)
   }, [sim, camera, controls, size.width, size.height])
   return null
 }
@@ -452,6 +452,7 @@ function App() {
       onCreated={(view) => { window.kinesisView = view }}>
       <color attach="background" args={[PALETTE.background]} />
       <StudioLight sim={sim} />
+      <Surroundings width={sim.width} depth={sim.depth} />
       <mesh name="warehouse-floor" rotation={[-Math.PI / 2, 0, 0]} position={[0, -.018, 0]} receiveShadow>
         <planeGeometry args={[sim.width + (sim.layout.flow ? 6 : 0), sim.depth + (sim.layout.flow ? 6 : 0)]} />
         <meshStandardMaterial color={PALETTE.floor} roughness={.87} metalness={.12} />

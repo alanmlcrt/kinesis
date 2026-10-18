@@ -30,6 +30,9 @@ mesure du réapprovisionnement et contenance par article.
 
 Affinement visuel demandé le 11 octobre 2026 : interface et scène passées à un thème
 clair et sobre, contrôlé sur ordinateur et fenêtre mobile. Étapes 7 (7a–7e) et 8 réalisées ; étape 9 suspendue le 17 octobre.
+Affinement demandé le 18 octobre : abords paysagers dans Simuler (parking, voitures,
+lampadaires, trottoir, passage piéton, bancs et plantations), sans modification du moteur.
+Ce travail de présentation ne change pas l’étape Lab en cours.
 Affinement demandé ensuite : configurateur compact organisé autour d’un motif de
 rangée, de blocs répétés et d’un aperçu avant génération ; édition manuelle et
 implantation régulière conservées. La validation scientifique de l’étape 9 reste ouverte (suspendue).

@@ -15,6 +15,7 @@ d'installation et d'utilisation : `docs/BMAD.md`. Aucun module applicatif ajout�
 web/src/
   sim/            moteur pur (TypeScript, sans DOM/React/three) — seule source de vérité
   scene/          géométries et matériaux 3D (three.js), sans règle du modèle
+    Surroundings.tsx  abords statiques (parking, voitures, lampes, plantations), fusionnés par matériau
   main.tsx        coquille de l’app : onglets, horloge, scène 3D, commandes de lecture
   Editor.tsx      écran Concevoir (matrice + cartes)
   Lab.tsx         instruments de Simuler (fiche robot, courbes en direct)
@@ -126,6 +127,14 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
   caisse absente masquée (articles inclus), interpolation interrompue à sa réapparition.
   `conveyorParts` fusionne trois géométries pour tous les ports, libérées au remplacement.
   Ports en bordure, orientation vers le bord le plus proche ; AutoStore au toit.
+
+Les abords dans `scene/Surroundings.tsx` suivent seulement la largeur et la profondeur.
+Leur palette est dans `PALETTE.site` ; leurs 15 géométries sont fusionnées par matériau,
+sans animation ni lumière supplémentaire, puis libérées au redimensionnement. Le socle
+est sous le plateau ; les objets restent hors de son dégagement de trois cellules pour
+les convoyeurs. Le cadrage vise le site entier, l’orbite et le zoom existants restent disponibles.
+`check/surroundings.mjs` contrôle ce dégagement, les remplacements et les captures
+ordinateur, détail et téléphone (390 px).
 
 ## Points d’extension (recettes)
 
