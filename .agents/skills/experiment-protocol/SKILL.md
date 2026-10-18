@@ -133,6 +133,19 @@ précision.
 - **Durée d'une réplication** : fixée par le lab, assez longue pour conclure (en flux,
   1 800 s ne voient que la vidange du stock) ; valeur à mesurer au lot CAP-3, modifiable
   seulement en mode expert.
+- **Règles de sécurité du pilotage (CAP-8), mesure avant/après** : `node check/frozen.mjs
+  [dossier sim/]` (depuis `web/`). Plans : les 8 modèles prêts de Concevoir
+  (`templateLayout`, sol 48 × 32, 4 niveaux, 4 stations) ; pilotages trajet entier,
+  fenêtre, RHCR et cession (horizon 8, budget 100 000) ; flottes à 25, 60 et 100 % de la
+  capacité du plan (arrondi, au moins 1) ; graines 1 et 2 ; 1 800 s simulées, une
+  réplication par case, un processus par réplication. Critère : réplication figée
+  ci-dessus. « Avant » = copie du moteur au commit 58c063f (`git archive`), « après » =
+  `src/sim` modifié ; mêmes plans, flottes, graines et durée. Résultat : nombre de
+  réplications figées sur le total, et brut par modèle, pilotage, flotte et graine, écrit
+  dans le journal. Conflits (deux robots au sol sur une case) contrôlés par les suites
+  d'invariants, pas par ce script. Un seul run par case : pas d'IC ; le taux mesuré ne
+  vaut que pour ces cas, aucune garantie d'absence de blocage. Temps réels bruts
+  indicatifs (machine, parallélisme), sans conclusion.
 
 ## Banc d'essai (Analyser, 14 octobre 2026)
 

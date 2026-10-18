@@ -63,10 +63,11 @@ test('analyse d’une flotte : chauffe commune la plus longue, débit et ratio a
 
 // Blocage (CAP-4) : aucune ligne servie pendant les 120 dernières secondes simulées.
 test('réplication figée : marquée, dernier instant de service, déterministe', () => {
-  const grid = templateLayout('autostore-grid', 20, 16, 6, 4), window = { ...DEFAULT_CONTROL, method: 'window' as const }
-  const rep = runReplication(grid, 7, 1, 600, 0, window)
-  assert.equal(rep.frozenSince, 206) // 12 lignes, la dernière à 206 s, puis plus rien (mesuré)
-  assert.deepEqual(runReplication(grid, 7, 1, 600, 0, window), rep)
+  // Classique en fenêtre : figement connu, non traité par les règles de sécurité (CAP-8).
+  const grid = templateLayout('classic-back', 20, 16, 4, 2), window = { ...DEFAULT_CONTROL, method: 'window' as const }
+  const rep = runReplication(grid, 3, 1, 600, 0, window)
+  assert.equal(rep.frozenSince, 147.9) // dernière ligne à 147,9 s, puis plus rien (mesuré)
+  assert.deepEqual(runReplication(grid, 3, 1, 600, 0, window), rep)
   const healthy = runReplication(DEFAULT_LAYOUT, 87, 1, 600)
   assert.equal(healthy.frozenSince, undefined)
   assert.ok(!('frozenSince' in healthy), 'champ absent quand la réplication n’est pas figée')

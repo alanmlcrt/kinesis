@@ -118,8 +118,9 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
   const parents = new Map<number, number>([[from, -1]]), queue = [from]
   const distance = (c: number) => distances[c % cells] < 0 ? Infinity : distances[c % cells]
   // Ne jamais s'arrêter sur un accès de grimpe traversé : le robot au-dessus doit pouvoir redescendre.
+  // AutoStore : toute la grille est « colonne » et les robots roulent au sommet, rien à libérer.
   const terminalSafe = (key: number) => {
-    if (key % cells !== goal && s.floor[key % cells] === 'column') return false
+    if (key % cells !== goal && s.floor[key % cells] === 'column' && s.layout.profile !== 'autostore') return false
     for (let t = Math.floor(key / cells) * STEPS_PER_CELL; t <= ticks; t++) {
       if (!spend() || reservations[t].has(key % cells)) return false
     }
@@ -139,10 +140,11 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
     if (!path) return null
     // Adaptive execution period: discard the tail at the first safely holdable node.
     // An elevator edge is indivisible. Never stop in the way of a committed path.
+    // Never cut on a wait at the start cell: the kept prefix must leave it (no endless waiting).
     let time = 0, previous = from
     for (let i = 0; i < path.length; i++) {
       time += moveSteps(s, previous, path[i]) / STEPS_PER_CELL; previous = path[i]
-      if (terminalSafe(time * cells + previous)) return path.slice(0, i + 1)
+      if (previous !== from && terminalSafe(time * cells + previous)) return path.slice(0, i + 1)
     }
     return path
   }
@@ -194,7 +196,7 @@ export function route(s: State, r: Robot, to: number, phase: Phase): boolean {
       path.reverse()
     }
   } else path = windowPath(s, r, to, spend)
-  if (!path && s.control.method === 'yield') path = clear(s, r, to, spend)
+  if (!path && s.control.method !== 'whole') path = clear(s, r, to, spend, s.control.method !== 'yield')
   s.controlStats.operations += used
   s.controlStats.exhausted += Number(exhausted)
   if (!path) return false
@@ -215,7 +217,8 @@ function commit(s: State, r: Robot, path: number[]): void {
 // (ni en service, ni en manutention), s'écarte vers une case voisine hors de ce trajet. Il garde
 // but et phase, puis replanifie normalement. Le détour compte comme temps perdu.
 // ponytail: un seul bloqueur par échec, un pas de côté, pas de chaîne de cessions.
-function clear(s: State, r: Robot, to: number, spend: () => boolean): number[] | null {
+// mutual (fenêtre, RHCR) : cession seulement si le trajet libre du bloqueur vers son but passe par r.
+function clear(s: State, r: Robot, to: number, spend: () => boolean, mutual = false): number[] | null {
   const from = nodeOf(s, r)
   if (!search(s, from, to, false, spend)) return null
   const way: number[] = []
@@ -227,6 +230,12 @@ function clear(s: State, r: Robot, to: number, spend: () => boolean): number[] |
   // Ordre strict (cycles terminés, puis identifiant) : deux robots ne se cèdent jamais la place tour à tour.
   if (b.returns < r.returns || b.returns === r.returns && b.id < r.id) return null
   if (b.pathIndex < b.pathLength || !onGround(s, b) || nodeOf(s, b) === b.goal) return null
+  if (mutual) {
+    if (!search(s, c, b.goal, false, spend)) return null
+    let through = false
+    for (let n = b.goal; n !== c; n = s.parent[n]) if (n === from) { through = true; break }
+    if (!through) return null
+  }
   for (const n of neighbors(s, c)) {
     if (n < 0 || n === from || way.includes(n) || !transit(s, n) || s.occupied[n] !== -1 || s.reserved[n] !== -1) continue
     const side = windowPath(s, b, n, spend)
@@ -237,7 +246,8 @@ function clear(s: State, r: Robot, to: number, spend: () => boolean): number[] |
     b.pathIndex = 0; b.pathLength = side.length
     const path = windowPath(s, r, to, spend)
     b.pathIndex = b.pathLength = 0
-    if (!path) continue
+    // Cession retenue seulement si r quitte sa case (une attente sur place ne débloque rien).
+    if (!path || path.every((n) => n === from)) continue
     commit(s, b, side); s.controlStats.yields = (s.controlStats.yields ?? 0) + 1
     return path
   }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_CONTROL, route, validateControl } from './control.ts'
+import { DEFAULT_CONTROL, nodeOf, route, validateControl } from './control.ts'
 import { createSim, robotPosition, step, type State, onGround } from './sim.ts'
 import { regularLayout, DEFAULT_LAYOUT, PRESETS, templateLayout } from './layout.ts'
 import { runReplication, validateCampaign } from './campaign.ts'
@@ -161,4 +161,91 @@ test('cession : invariants, déterminisme et places cédées sur plan dense', ()
   const a = run(), b = run()
   assert.ok((a.controlStats.yields ?? 0) > 0, 'aucune cession')
   assert.deepEqual(a.robots.map((r) => [r.x, r.z, r.level, r.phase, r.visits]), b.robots.map((r) => [r.x, r.z, r.level, r.phase, r.visits]))
+})
+
+// Règles de sécurité (CAP-8) : un cas figé reproductible par mécanisme, mesuré avant (58c063f) et après.
+// Mêmes plans repassés pas à pas sous l'invariant : les nouvelles cessions n'introduisent aucun conflit.
+function checked(layout: Parameters<typeof createSim>[2], fleet: number, seed: number, seconds: number, control: typeof DEFAULT_CONTROL): void {
+  const s = createSim(seed, fleet, layout, control)
+  for (let i = 0; i < seconds * 10; i++) {
+    step(s)
+    // Invariant valable pour tous les profils (celui du haut suppose le sol Skypod).
+    const nodes = new Set<number>()
+    for (const r of s.robots) {
+      const node = nodeOf(s, r)
+      if (onGround(s, r)) { assert.ok(!nodes.has(node), 'collision'); nodes.add(node); assert.equal(s.occupied[node], r.id) }
+      if (r.pathIndex < r.pathLength) {
+        const next = r.path[r.pathIndex]
+        assert.ok(s.occupied[next] === -1 || s.occupied[next] === r.id, 'trajet occupé')
+        assert.ok(s.reserved[next] === -1 || s.reserved[next] === r.id, 'réservation double')
+      }
+    }
+    for (let n = 0; n < s.occupied.length; n++) if (s.occupied[n] !== -1) assert.equal(nodeOf(s, s.robots[s.occupied[n]]), n)
+  }
+}
+
+test('sécurité A : AutoStore en fenêtre, arrêt intermédiaire permis sur la grille', () => {
+  // Avant : toute la grille est « colonne », aucun but à plus de 8 déplacements ; 12 lignes servies, figée depuis 206 s.
+  const layout = templateLayout('autostore-grid', 20, 16, 6, 4)
+  assert.equal(runReplication(layout, 7, 1, 600, 0, windowControl).frozenSince, undefined)
+  checked(layout, 7, 1, 600, windowControl)
+})
+
+test('sécurité D : cession retenue seulement si le demandeur quitte sa case (Skypod dense)', () => {
+  // Avant : deux robots oscillent sans fin ; 513 lignes servies, figée depuis 1 522,1 s. Cas le moins coûteux mesuré.
+  // Protège R2 et R3 ensemble (R2 seul : voir le test de troncature RHCR ci-dessous).
+  const rep = runReplication(templateLayout('skypod-dense', 40, 22, 6, 4), 53, 1, 1800, 0, { ...DEFAULT_CONTROL, method: 'yield' })
+  assert.equal(rep.frozenSince, undefined)
+})
+
+test('sécurité E : RHCR, échange de places entre deux robots arrêtés (AutoStore)', () => {
+  // Avant : chacun vise la case de l'autre ; 46 lignes servies en 1 h, figée depuis 682 s. 900 s suffisent à la voir.
+  const layout = templateLayout('autostore-grid', 20, 16, 6, 4), rhcr = { ...DEFAULT_CONTROL, method: 'rhcr' as const }
+  const rep = runReplication(layout, 17, 2, 900, 0, rhcr)
+  assert.equal(rep.frozenSince, undefined)
+  assert.ok((rep.controlStats!.yields ?? 0) > 0, 'cession en blocage mutuel attendue')
+  checked(layout, 17, 2, 900, rhcr)
+})
+
+// Couloir 10..14 (rangée 0) et poche 60 sous la case 12 ; a (robot 0) en 11 vise 14, b (robot 1) arrêté en 12.
+function corridor(method: 'window' | 'rhcr', bGoal: number) {
+  const s = createSim(1, 2, DEFAULT_LAYOUT, { ...DEFAULT_CONTROL, method })
+  s.floor.fill('blocked'); s.occupied.fill(-1); s.reserved.fill(-1)
+  for (const c of [10, 11, 12, 13, 14, 60]) s.floor[c] = 'lane'
+  const [a, b] = s.robots
+  Object.assign(a, { x: 11, z: 0, home: 11, goal: 11, pathLength: 0, pathIndex: 0 })
+  Object.assign(b, { x: 12, z: 0, home: 12, goal: bGoal, pathLength: 0, pathIndex: 0 })
+  s.occupied[11] = a.id; s.occupied[12] = b.id
+  return { s, a, b }
+}
+
+for (const method of ['window', 'rhcr'] as const) test(`sécurité R4 (${method}) : cession seulement en blocage mutuel`, () => {
+  // Bloqueur dont le trajet libre ne passe pas par a (but 14) : aucune cession, b reste en place.
+  const free = corridor(method, 14)
+  assert.equal(route(free.s, free.a, 14, 'home'), false)
+  assert.equal(free.s.controlStats.yields, undefined)
+  assert.equal(free.b.pathLength, 0)
+  // Bloqueur qui doit passer par a (but 10) : b s'écarte dans la poche, a obtient un trajet.
+  const mutual = corridor(method, 10)
+  assert.equal(route(mutual.s, mutual.a, 14, 'home'), true)
+  assert.equal(mutual.s.controlStats.yields, 1)
+  assert.equal(mutual.b.path[mutual.b.pathLength - 1], 60)
+  for (let i = 0; i < 15; i++) { step(mutual.s); invariant(mutual.s) }
+})
+
+test('sécurité R2 : RHCR ne coupe jamais le trajet sur une attente à la case de départ', () => {
+  // Même couloir que le test du transit engagé : a doit d'abord attendre en 58 que b libère 10.
+  const s = createSim(1, 2, DEFAULT_LAYOUT, { ...DEFAULT_CONTROL, method: 'rhcr' })
+  s.floor.fill('blocked'); s.occupied.fill(-1); s.reserved.fill(-1)
+  for (const c of [10, 11, 12, 13, 14, 58]) s.floor[c] = 'lane'
+  const [a, b] = s.robots
+  Object.assign(a, { x: 10, z: 1, home: 58, goal: 58 })
+  Object.assign(b, { x: 10, z: 0, home: 10, goal: 14 })
+  s.occupied[58] = a.id; s.occupied[10] = b.id
+  b.path[0] = 11; b.path[1] = 12; b.path[2] = 13; b.path[3] = 14
+  b.pathLength = 4; b.phase = 'home'; s.reserved[11] = b.id
+  assert.equal(route(s, a, 12, 'home'), true)
+  const kept = a.path.slice(0, a.pathLength)
+  assert.equal(kept[0], 58, 'attente temporelle nécessaire')
+  assert.notEqual(kept.at(-1), 58, 'préfixe gardé réduit à des attentes sur place')
 })

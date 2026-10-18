@@ -167,6 +167,10 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
 
 ## Vérifier
 
+`node check/frozen.mjs [dossier sim/]` (depuis `web/`, hors `npm run verify`) compte les
+réplications figées des 8 modèles prêts × 4 pilotages × 3 flottes × 2 graines, un processus
+par réplication ; mesure avant/après des règles de sécurité (protocole dans `experiment-protocol`).
+
 `npm run benchmark -- --audit-only` écrit `check/mapf3d/audit.json` sans solveur ;
 `--require-mobile` refuse un corpus sans paire officielle mobile après écriture du
 rapport. Le benchmark sans option conserve les sondes dérivées dans un autre rapport,
