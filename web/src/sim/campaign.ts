@@ -10,11 +10,13 @@ export type Base = 'capacity' | 'footprint' | 'pareto'
 export type Configuration = { name: string; layout: Layout; control?: Control }
 // base : choisie par l'utilisateur dès deux configurations, jamais par défaut ; null pour une seule.
 export type CampaignParams = { configurations: Configuration[]; base: Base | null; fleets: number[]; replications: number; seconds: number; seed: number }
+export const FROZEN_STEPS = 1200 // réplication figée : aucune ligne servie pendant ses 120 dernières secondes simulées
 // Séries par fenêtre (incréments) : assez pour refaire tout le calcul depuis l'export.
-export type Replication = { configuration: number; fleet: number; seed: number; served: number[]; lost: number[]; free: number[]; controlStats?: ControlStats }
+// frozenSince : présent seulement si figée, dernier instant de service en secondes simulées (0 si aucune ligne).
+export type Replication = { configuration: number; fleet: number; seed: number; served: number[]; lost: number[]; free: number[]; controlStats?: ControlStats; frozenSince?: number }
 export type Interval = { mean: number; half: number }
 export type FleetResult = {
-  configuration: number; fleet: number; warmupSeconds: number; detected: boolean
+  configuration: number; fleet: number; warmupSeconds: number; detected: boolean; frozen: number
   replicationWarmupSeconds: number[]; throughput: number[]; lostRatio: number[]
   meanThroughput: Interval; meanLostRatio: Interval
 }
@@ -67,14 +69,18 @@ export function replicationSeeds(seed: number, count: number): number[] {
 export function runReplication(layout: Layout, fleet: number, seed: number, seconds: number, configuration = 0, control?: Control): Replication {
   const s = createSim(seed, fleet, layout, control), out: Replication = { configuration, fleet, seed, served: [], lost: [], free: [] }
   const windows = Math.floor(seconds / (WINDOW_STEPS * DT))
-  let served = 0, lost = 0, free = 0
+  let served = 0, lost = 0, free = 0, lines = s.demand.served, lastLine = 0, steps = 0
   for (let w = 0; w < windows; w++) {
-    for (let i = 0; i < WINDOW_STEPS; i++) step(s)
+    for (let i = 0; i < WINDOW_STEPS; i++) {
+      step(s); steps++
+      if (s.demand.served !== lines) { lines = s.demand.served; lastLine = steps }
+    }
     const total = completedServices(s)
     out.served.push(total - served); out.lost.push(s.lostSteps - lost); out.free.push(s.freeSteps - free)
     served = total; lost = s.lostSteps; free = s.freeSteps
   }
   if (control) out.controlStats = { ...s.controlStats }
+  if (steps - lastLine >= FROZEN_STEPS) out.frozenSince = lastLine / Math.round(1 / DT)
   return out
 }
 
@@ -117,12 +123,19 @@ const sum = (values: number[], from: number) => { let s = 0; for (let i = from; 
 
 // Une flotte : chauffe commune, sauf durée complète explicitement demandée.
 // En durée complète, detected indique une estimation disponible, sans détection de chauffe.
-export function analyzeFleet(reps: Replication[], includeStartup = false): FleetResult {
+// Réplications figées exclues de tout le calcul, comptées ; moins de 2 restantes : aucun chiffre.
+export function analyzeFleet(all: Replication[], includeStartup = false): FleetResult {
+  const reps = all.filter((r) => r.frozenSince === undefined), frozen = all.length - reps.length
+  if (reps.length < 2) {
+    const none = { mean: NaN, half: NaN }
+    return { configuration: all[0].configuration, fleet: all[0].fleet, warmupSeconds: 0, detected: false, frozen,
+      replicationWarmupSeconds: [], throughput: [], lostRatio: [], meanThroughput: none, meanLostRatio: none }
+  }
   const cuts = reps.map((r) => includeStartup ? { windows: 0, detected: true } : mser5(r.served)), window = WINDOW_STEPS * DT
   const start = includeStartup ? 0 : Math.max(...cuts.map((c) => c.windows))
   const throughput = reps.map((r) => sum(r.served, start) / ((r.served.length - start) * window) * 3600)
   const lostRatio = reps.map((r) => { const free = sum(r.free, start); return free ? sum(r.lost, start) / free : NaN }) // aucun trajet terminé : indéfini, pas 0
-  return { configuration: reps[0].configuration, fleet: reps[0].fleet, warmupSeconds: start * window, detected: includeStartup || cuts.every((c) => c.detected),
+  return { configuration: reps[0].configuration, fleet: reps[0].fleet, warmupSeconds: start * window, detected: includeStartup || cuts.every((c) => c.detected), frozen,
     replicationWarmupSeconds: cuts.map((c) => c.windows * window), throughput, lostRatio,
     meanThroughput: interval(throughput), meanLostRatio: interval(lostRatio) }
 }

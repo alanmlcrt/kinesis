@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeFleet, interval, mser5, pareto, peak, replicationSeeds, runReplication, validateCampaign, WINDOW_STEPS, type FleetResult } from './campaign.ts'
+import { analyzeFleet, FROZEN_STEPS, interval, mser5, pareto, peak, replicationSeeds, runReplication, validateCampaign, WINDOW_STEPS, type FleetResult } from './campaign.ts'
 import { createSim, step } from './sim.ts'
-import { DEFAULT_LAYOUT, PRESETS, regularLayout } from './layout.ts'
+import { DEFAULT_LAYOUT, PRESETS, regularLayout, templateLayout } from './layout.ts'
+import { DEFAULT_CONTROL } from './control.ts'
 
 test('graines de réplication : déterministes, distinctes, 32 bits, propres à la graine de campagne', () => {
   const a = replicationSeeds(1, 30)
@@ -58,6 +59,42 @@ test('analyse d’une flotte : chauffe commune la plus longue, débit et ratio a
   assert.deepEqual(r.throughput, [540, 540])
   assert.deepEqual(r.lostRatio, [.5, .25])
   assert.equal(r.meanThroughput.half, 0)
+})
+
+// Blocage (CAP-4) : aucune ligne servie pendant les 120 dernières secondes simulées.
+test('réplication figée : marquée, dernier instant de service, déterministe', () => {
+  const grid = templateLayout('autostore-grid', 20, 16, 6, 4), window = { ...DEFAULT_CONTROL, method: 'window' as const }
+  const rep = runReplication(grid, 7, 1, 600, 0, window)
+  assert.equal(rep.frozenSince, 206) // 12 lignes, la dernière à 206 s, puis plus rien (mesuré)
+  assert.deepEqual(runReplication(grid, 7, 1, 600, 0, window), rep)
+  const healthy = runReplication(DEFAULT_LAYOUT, 87, 1, 600)
+  assert.equal(healthy.frozenSince, undefined)
+  assert.ok(!('frozenSince' in healthy), 'champ absent quand la réplication n’est pas figée')
+})
+
+test('réplication qui repart ou trop courte : non marquée', () => {
+  const lifts = templateLayout('lifts-balanced', 40, 22, 3, 2)
+  // Mesuré : aucune ligne avant le pas 2 484 (248,4 s), puis service ; 300 s finissent 51,6 s après.
+  const s = createSim(1, 28, lifts)
+  let last = 0, gap = 0
+  for (let t = 1; t <= 3000; t++) { const before = s.demand.served; step(s); if (s.demand.served !== before) { gap = Math.max(gap, t - last); last = t } }
+  assert.ok(gap > FROZEN_STEPS && 3000 - last < FROZEN_STEPS, `trou ${gap}, fin ${3000 - last}`)
+  assert.equal(runReplication(lifts, 28, 1, 300).frozenSince, undefined)
+  assert.equal(runReplication(lifts, 28, 1, 110).frozenSince, undefined) // moins de 120 s : jamais marquée
+  assert.equal(runReplication(lifts, 28, 1, 120).frozenSince, 0) // 120 s sans aucune ligne : figée depuis 0
+})
+
+test('analyse d’une flotte : réplications figées exclues et comptées', () => {
+  const rep = (seed: number, served: number, lost: number, frozenSince?: number) => ({ configuration: 0, fleet: 3, seed,
+    served: Array(20).fill(served), lost: Array(20).fill(lost), free: Array(20).fill(4), ...(frozenSince === undefined ? {} : { frozenSince }) })
+  const two = analyzeFleet([rep(1, 2, 1), rep(3, 3, 2)], true), three = analyzeFleet([rep(1, 2, 1), rep(2, 0, 9, 0), rep(3, 3, 2)], true)
+  assert.equal(three.frozen, 1); assert.equal(two.frozen, 0)
+  assert.deepEqual({ ...three, frozen: 0 }, two)
+  assert.deepEqual(three.throughput, [720, 1080])
+  const few = analyzeFleet([rep(1, 2, 1), rep(2, 0, 9, 50)], true)
+  assert.equal(few.frozen, 1); assert.equal(few.detected, false)
+  assert.ok(Number.isNaN(few.meanThroughput.mean) && Number.isNaN(few.meanThroughput.half))
+  assert.ok(Number.isNaN(few.meanLostRatio.mean))
 })
 
 const demo = { name: 'Démo', layout: DEFAULT_LAYOUT }, dense = { name: 'Compact', layout: PRESETS.dense }

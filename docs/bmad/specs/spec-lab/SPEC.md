@@ -62,7 +62,7 @@ désormais dans le moteur (étape Demande) : le lab peut arbitrer.
 - Stock à loger (en emplacements) et surface max (en cases de simulation, non calibrées) remplacent la base de normalisation ; éliminatoires, motif affiché. Aucune base choisie par l'utilisateur.
 - Plage de robots déduite par le lab, jamais saisie, assez large pour couvrir plusieurs flottes et le point de saturation ; chaque flotte de la plage est simulée.
 - Durée simulée d'une réplication fixée par le lab, assez longue pour conclure (en flux, 1 800 s ne voient que la vidange du stock) ; valeur mesurée et écrite dans `experiment-protocol`, modifiable seulement en mode expert.
-- Réplication figée : aucune ligne servie pendant 120 s simulées alors que des lignes attendent. La détection reste en place même après CAP-8.
+- Réplication figée : aucune ligne servie pendant les 120 dernières secondes simulées de la réplication, alors que des lignes attendent (figée jusqu'à la fin ; un run lent qui repart n'est pas figé, décision d'Alan du 18 octobre). La détection reste en place même après CAP-8.
 - Plage de robots : flottes croissantes d'un robot à partir de 1, arrêt au plateau confirmé (95 % du maximum tenu par les deux flottes suivantes, critère de 7d) ou à la capacité du plan.
 - Règles de sécurité dans `sim/`, déterministes, sans aucun conflit introduit ; livrées avant le verdict. Aucune garantie d'absence de blocage revendiquée : le pilotage actuel n'en a pas (diagnostic de l'étape 9 : 7 cas rejoués sur 8 figés).
 - Pilotage enregistré avec le plan (il se choisit déjà dans Concevoir) ; plan ancien sans pilotage : pilotage par défaut de sa technologie.

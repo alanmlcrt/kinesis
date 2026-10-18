@@ -58,7 +58,7 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` : mission de sortie = plus ancienne ligne servable, bac de sa référence au coût d'accès le plus faible (`State.binsByReference`, `Robot.lines` jusqu'à la fin du service ; en batch, lignes suivantes de même référence jusqu'au plafond ; service station `serviceSteps` = 16 pas par ligne ; `binRule` pour l'export) ; `robotPosition` / `binPosition` pour le rendu |
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) | `route`, `search`, `Control` |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
-| `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `analyzeFleet`, `pareto` |
+| `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, réplications figées exclues, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `FROZEN_STEPS`, `analyzeFleet`, `pareto` |
 | `study.ts` | Banc d’essai : points « un paramètre à la fois », effets, plans régénérés | `pointOf`, `studyPlan`, `studyJobs`, `analyzeStudy` |
 
 Modèle de cellules : sol `width × depth`, 4 voisins. Cases paires (x et z pairs) =

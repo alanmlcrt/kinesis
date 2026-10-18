@@ -1,6 +1,6 @@
 // Analyser : banc d'essai, un paramètre à la fois autour du plan appliqué (protocole : experiment-protocol).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BATCH, WINDOW_STEPS, type Replication } from './sim/campaign.ts'
+import { BATCH, FROZEN_STEPS, WINDOW_STEPS, type FleetResult, type Replication } from './sim/campaign.ts'
 import type { Control } from './sim/control.ts'
 import { CONVEYOR_STEPS, SUPPLY_WAIT } from './sim/flow.ts'
 import { footprint, profileLabel, storageSlots, validateLayout, type Layout } from './sim/layout.ts'
@@ -32,6 +32,9 @@ const FACTORS: { factor: Factor; label: string; values: (ref: Layout, fleet: num
 const LABEL = Object.fromEntries(FACTORS.map((f) => [f.factor, f.label])) as Record<Factor, string>
 const name = (v: Value) => typeof v === 'number' ? String(v) : NAMES[v] ?? v
 const number = (v: number, digits = 0) => Number.isFinite(v) ? v.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits }) : '—'
+// Sans chiffre : chauffe non détectée, ou moins de 2 réplications non figées (blocage du pilotage).
+const frozenNote = (n: number) => n ? ` · ${n} figée${n > 1 ? 's' : ''}` : ''
+const missing = (r: FleetResult) => r.throughput.length ? `chauffe non détectée${frozenNote(r.frozen)}` : `${r.frozen} figée${r.frozen > 1 ? 's' : ''}`
 const signature = (layout: Layout, fleet: number, control: Control) => JSON.stringify([layout, fleet, control])
 
 function manifest(d: Done) {
@@ -56,6 +59,7 @@ function manifest(d: Done) {
       effet: 'écart entre la plus haute et la plus basse moyenne de débit ; absent si une valeur manque, dépend des valeurs choisies',
       net: 'intervalles à 95 % de ces deux valeurs disjoints ; repère descriptif, sans correction des comparaisons multiples ni effet d’interaction',
       entrees: 'k stations du plan en entrée, réparties régulièrement, les autres en sortie ; mêmes positions. En flux, le débit établi est borné par les entrées (stock initial d’abord vidé)',
+      figee: `réplication sans ligne servie pendant ses ${FROZEN_STEPS * DT} dernières secondes simulées (moins de ${FROZEN_STEPS * DT} s : jamais marquée) ; frozenSince = dernier instant de service en secondes simulées (0 si aucune ligne) ; exclue du débit, du temps perdu, de la moyenne et de l’IC ; moins de 2 réplications utilisables : aucun chiffre`,
       nonStable: 'chauffe MSER-5 non détectée dans la première moitié du run : aucun chiffre, allonger la durée',
       evolution: 'débits sur la première et la seconde moitié du run, démarrage inclus ; sans sortie en seconde moitié ne prouve pas un blocage',
       tempsPerdu: 'temps perdu / trajet libre terminé ; peut dépasser 100 %, attentes en cours incluses au numérateur',
@@ -98,7 +102,8 @@ function EffectChart({ effect, top, reference }: { effect: Effect; top: number; 
           <line x1={x(i) - 6} x2={x(i) + 6} y1={y(m.mean + m.half)} y2={y(m.mean + m.half)} />
           <circle cx={x(i)} cy={y(m.mean)} r={6} />
           <text className="value" x={x(i) + 10} y={y(m.mean) + 5}>{number(m.mean)}</text>
-        </> : <><title>Chauffe non détectée : allonger la durée ou mesurer la durée complète</title><text className="unstable" x={x(i)} y={y(max / 2)} textAnchor="middle">chauffe ?</text></>}
+        </> : l.result.throughput.length ? <><title>Chauffe non détectée : allonger la durée ou mesurer la durée complète</title><text className="unstable" x={x(i)} y={y(max / 2)} textAnchor="middle">chauffe ?</text></>
+          : <><title>{`${l.result.frozen} réplication${l.result.frozen > 1 ? 's' : ''} figée${l.result.frozen > 1 ? 's' : ''} : moins de 2 utilisables, aucun chiffre`}</title><text className="unstable" x={x(i)} y={y(max / 2)} textAnchor="middle">figées</text></>}
       </g> })}
   </svg>
 }
@@ -191,11 +196,11 @@ export function Analysis({ active, layout, fleet, control, onEdit }: { active: b
       {error && <p role="alert" className="error">{error}</p>}
       {!a && !progress && <p className="meta empty">Choisir des paramètres, puis lancer.</p>}
       {a && <>
-        {a.results.some((r) => !r.detected) && <p className="error">Chauffe non détectée sur certains points. Allonger la durée ou choisir « Durée complète » ; classement incomplet.</p>}
-        <p className="meta">Débit en bacs/h · R = {done!.params.replications} · IC 95 % · {done!.params.measurement === 'horizon' ? `durée complète ${number(done!.params.seconds)} s · démarrage inclus` : 'chauffe écartée'} · emprise égale · solveur non validé</p>
+        {a.results.some((r) => !r.detected && r.throughput.length) && <p className="error">Chauffe non détectée sur certains points. Allonger la durée ou choisir « Durée complète » ; classement incomplet.</p>}
+        <p className="meta">Débit en bacs/h · R = {done!.params.replications}{frozenNote(a.results.reduce((n, r) => n + r.frozen, 0))}{a.results.some((r) => r.frozen) && ` sur ${a.runs.length * done!.params.replications} réplications`} · IC 95 % · {done!.params.measurement === 'horizon' ? `durée complète ${number(done!.params.seconds)} s · démarrage inclus` : 'chauffe écartée'} · emprise égale · solveur non validé</p>
         {done!.params.reference.layout.flow && <p className="meta">Le stock initial peut se vider avant que les entrées le renouvellent. Comparer les débits de début et de fin ci-dessous ; augmenter la durée change la mesure sur durée complète.</p>}
         {a.diagnostics.some((d) => d.noOutput > 0) && <p className="error">Certaines réplications n’ont aucune sortie sur la seconde moitié du run : arrêt ou alimentation insuffisante à examiner dans Simuler.</p>}
-        <p className="bench-ref"><span className="ref-key" aria-hidden="true" />Référence {a.reference.detected ? <strong>{number(a.reference.meanThroughput.mean)} ± {number(a.reference.meanThroughput.half)}</strong> : 'chauffe non détectée'}</p>
+        <p className="bench-ref"><span className="ref-key" aria-hidden="true" />Référence {a.reference.detected ? <strong>{number(a.reference.meanThroughput.mean)} ± {number(a.reference.meanThroughput.half)}</strong> : missing(a.reference)}</p>
         <p className="meta">Δ : écart entre les moyennes extrêmes testées, en bacs/h. « Net » : leurs IC 95 % ne se chevauchent pas ; repère descriptif, sans correction des comparaisons multiples.</p>
         <ol className="effects">{a.effects.map((e) => <li key={e.factor} className="effect">
           <header><h2>{LABEL[e.factor]}</h2>
@@ -208,10 +213,10 @@ export function Analysis({ active, layout, fleet, control, onEdit }: { active: b
           <tbody>{a.points.map((pt, i) => { const r = a.results[a.runOf[i]]
             const d = a.diagnostics[a.runOf[i]]
             return <tr key={i}><th scope="row">{pt.factor ? LABEL[pt.factor] : 'Référence'}</th><td>{pt.value === null ? '' : name(pt.value)}</td>
-              <td>{r.detected ? `${number(r.meanThroughput.mean)} ± ${number(r.meanThroughput.half)}` : 'chauffe non détectée'}</td>
+              <td>{r.detected ? `${number(r.meanThroughput.mean)} ± ${number(r.meanThroughput.half)}${frozenNote(r.frozen)}` : missing(r)}</td>
               <td>{number(d.first.mean)} ± {number(d.first.half)} / {number(d.last.mean)} ± {number(d.last.half)}{d.noOutput > 0 && <span className="error"> · {d.noOutput}/{done!.params.replications} sans sortie en fin</span>}</td>
               <td>{r.detected && Number.isFinite(r.meanLostRatio.mean) ? `${number(r.meanLostRatio.mean * 100)} %` : '—'}</td>
-              <td>{storageSlots(pt.layout)}</td><td>{r.detected ? `${number(r.warmupSeconds)} s` : 'non détectée'}</td></tr> })}</tbody>
+              <td>{storageSlots(pt.layout)}</td><td>{r.detected ? `${number(r.warmupSeconds)} s` : r.throughput.length ? 'non détectée' : '—'}</td></tr> })}</tbody>
         </table></div></details>
       </>}
     </div>

@@ -1,6 +1,6 @@
 ---
 name: experiment-protocol
-description: Protocole de mesure de Kinesis — réplications, intervalle de confiance, chauffe, base de normalisation, export et manifeste. À lire avant tout code de mesure, de campagne, d'indicateur affiché ou d'export de résultat.
+description: Protocole de mesure de Kinesis — réplications, intervalle de confiance, chauffe, blocage, convergence, contraintes client, export et manifeste. À lire avant tout code de mesure, de campagne, d'indicateur affiché ou d'export de résultat.
 ---
 
 # experiment-protocol
@@ -104,6 +104,36 @@ précision.
   graine de demande, compteurs bruts.
 - Débits mesurés avant l'étape Demande (bacs/h, sans demande) : non comparables.
 
+## Lab (étape Lab, définitions du 18 octobre 2026)
+
+Écrites avant le code (spec `docs/bmad/specs/spec-lab/SPEC.md`). Les valeurs marquées
+« à mesurer au lot CAP-3 » seront fixées après mesure dans le navigateur, jamais estimées.
+
+- **Réplication figée** (blocage du pilotage) : aucune ligne servie (`demand.served`)
+  pendant les 1 200 derniers pas (120 s simulées) de la réplication, donc figée jusqu'à la
+  fin. La file est toujours pleine : des lignes attendent toujours. Un run lent qui repart
+  compte normalement, pertes comprises. Réplication de moins de 120 s : jamais marquée.
+  Détection en lecture seule (le moteur n'est pas modifié, aucun arrêt anticipé).
+  `frozenSince` = dernier instant de service, en secondes simulées (0 si aucune ligne
+  servie), exporté avec la réplication. Une réplication figée n'entre ni dans le débit, ni
+  dans le temps perdu, ni dans la moyenne, ni dans l'IC ; leur nombre est donné à côté de
+  R. Moins de 2 réplications non figées : aucun chiffre pour cette flotte. Constat, pas
+  une preuve d'interblocage ; la détection reste en place après les règles de sécurité.
+- **Convergence** : demi-largeur de l'IC 95 % ≤ 5 % de la moyenne, calculée sur les
+  réplications non figées, avec un minimum de réplications non figées et un plafond de
+  temps (à mesurer au lot CAP-3). Plafond atteint sans convergence : « incertain », aucun
+  chiffre.
+- **Robots retenus** : plus petite flotte effectivement simulée dont la borne basse de
+  l'IC 95 % dépasse l'objectif ; jamais interpolée entre deux flottes.
+- **Équivalence** : deux candidats dont les IC 95 % se chevauchent sont dits
+  « équivalents à ±5 % » ; différents seulement si leurs IC sont disjoints.
+- **Plage de robots** : flottes 1, 2, 3… simulées une à une, sans saut ni dichotomie,
+  jusqu'au plateau confirmé (critère de saturation de 7d : 95 % du maximum tenu par les
+  deux flottes suivantes) ou à la capacité du plan.
+- **Durée d'une réplication** : fixée par le lab, assez longue pour conclure (en flux,
+  1 800 s ne voient que la vidange du stock) ; valeur à mesurer au lot CAP-3, modifiable
+  seulement en mode expert.
+
 ## Banc d'essai (Analyser, 14 octobre 2026)
 
 - Correction du 15 octobre : mode par défaut **durée complète**, démarrage inclus,
@@ -205,8 +235,9 @@ précision.
 - Une comparaison d'architectures exige une **base de normalisation choisie par
   l'utilisateur** (capacité de stockage égale, emprise au sol égale, ou front de Pareto).
   Jamais de valeur par défaut. La base est affichée sur le graphique et écrite dans
-  l'export. À l'étape Lab, elle sera remplacée par les contraintes du client (stock à
-  loger, surface maximale, éliminatoires) ; voir `docs/SCOPE.md`.
+  l'export. Étape Lab : remplacée par le stock à loger (en emplacements) et la surface
+  maximale (en cases de simulation, non calibrées), éliminatoires avec motif affiché ;
+  aucune base choisie par l'utilisateur.
 - Même protocole (R, chauffe, durée, demande) pour toutes les configurations comparées.
 
 ## Validation
