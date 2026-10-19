@@ -15,3 +15,18 @@
 - source_spec: `docs/bmad/implementation-artifacts/spec-lab-2-securite-pilotage.md`
   summary: Classique en fenêtre ou RHCR se fige (embouchures d'allées de grimpe occupées, face-à-face en voie unique) ; piste : verrou de sens par allée.
   evidence: classic-back 40×22, fenêtre, 34 robots, graine 1 : 9 lignes en 1 h puis figé ; prototype avec interdiction d'arrêt aux embouchures : 40 lignes, toujours figé.
+- source_spec: `docs/bmad/implementation-artifacts/spec-lab-6-ecran-analyser.md`
+  summary: Mesure « après chauffe » au Lab (MSER-5 sur les lignes servies par fenêtre de 10 s), prévue par SPEC.md (Assumptions) dans le mode expert, non faite au lot 6.
+  evidence: `converge` et `verdict` ne lisent que lignes/h en durée complète (`linesPerHour`) ; brancher la chauffe toucherait `converge`/`launch.ts`, hors du lot 6 (écran seul).
+- source_spec: `docs/bmad/implementation-artifacts/spec-lab-6-ecran-analyser.md`
+  summary: Affichage des réplications figées (colonne « Figées », point « incertain ») non exercé dans le navigateur.
+  evidence: `check/analyser.mjs` (deux petits plans 24 × 16, 300 s et 1 800 s) n'impose aucun cas figé et n'en vérifie pas l'affichage ; reprend l'entrée du lot 1 ci-dessus.
+- source_spec: `docs/bmad/implementation-artifacts/spec-lab-6-ecran-analyser.md`
+  summary: Aucun contrôle navigateur d'un lancement où un candidat éliminé précède un candidat simulé (rangs `configuration` décalés par rapport à l'ordre du cahier).
+  evidence: `check/analyser.mjs` ne lance que des candidats tous simulés ; le décalage n'est couvert que par la logique de `simulated()` et le champ `configuration` du manifeste.
+- source_spec: `docs/bmad/implementation-artifacts/spec-lab-6-ecran-analyser.md`
+  summary: Chemin « Budget épuisé pendant la sonde : aucun résultat » non contrôlé.
+  evidence: aucun test ni contrôle navigateur ne fait expirer le budget avant la fin de la sonde (budget minimal 30 s, sondes des petits plans en moins d'une seconde).
+- source_spec: `docs/bmad/implementation-artifacts/spec-lab-6-ecran-analyser.md`
+  summary: Taille d'un essai enregistré face au quota d'environ 5 Mo du `localStorage` non mesurée.
+  evidence: un essai garde plans et séries `lines`/`served` de chaque réplication (jusqu'à plus de 1 000 réplications au contrôle) ; seul le message de quota dépassé est testé (`preferences.test.ts`, stockage simulé).

@@ -491,7 +491,7 @@ function App() {
       {error && <p className="workshop-error error" role="alert">{error}</p>}</div>}
     {/* Toujours monté : un calcul en cours continue quand on change d'onglet. */}
     <div id="space-analyser" role="tabpanel" aria-labelledby="tab-analyser" hidden={tab !== 'analyser'}>
-      <Analysis active={tab === 'analyser'} layout={sim.layout} fleet={count} control={sim.control} onEdit={() => { navigate('concevoir'); document.getElementById('tab-concevoir')?.focus() }} /></div>
+      <Analysis active={tab === 'analyser'} onEdit={() => { navigate('concevoir'); document.getElementById('tab-concevoir')?.focus() }} /></div>
   </>
   )
 }

@@ -79,11 +79,11 @@ Validation finale de ce lot : huit nouveaux tests, **108/108 tests** au total,
 captures finales ordinateur/mobile inspectées. Benchmark final exécuté avant la
 suite complète, sans autre commande de test/mesure de cette session en parallèle.
 
-Correction du banc du 15 octobre : `study.test.ts` couvre durée complète avec vidange
+Correction du banc du 15 octobre (banc, `study.test.ts` et `check/bench.mjs` retirés le 19 octobre, remplacés par l'écran du Lab ci-dessous) : `study.test.ts` couvrait durée complète avec vidange
 puis arrêt, débit nul, absence de trajet libre, IC, déterminisme de l'analyse,
 compatibilité du mode après chauffe, séries invalides et durée non multiple de 10 s.
-Un effet partiellement mesuré reste sans écart ni mention net. `check/bench.mjs`
-exécute et recalcule les exports des deux modes, vérifie les diagnostics et le maintien
+Un effet partiellement mesuré restait sans écart ni mention net. `check/bench.mjs`
+exécutait et recalculait les exports des deux modes, vérifie les diagnostics et le maintien
 du libellé du protocole réellement calculé lorsque l'utilisateur change le prochain
 mode ; parcours annulation/erreur/onglets/clavier et captures ordinateur/mobile.
 Validation finale : npm run verify complet réussi, 100/100 tests, build, check et Edge/Firefox, 0 erreur console. Captures du résumé et du tableau début/fin sur ordinateur/mobile inspectées ; chiffres et limites consignés dans JOURNAL.md. Solveur toujours non validé.
@@ -374,17 +374,18 @@ Cela n'ajoute pas de dépendance npm au projet. Les versions effectivement test�
 | Éditeur, campagne et scènes 2025+/classique lisibles sur fond clair | captures ordinateur et mobile réellement inspectées |
 | Focus, clavier, hover, erreurs récupérables, scènes actives/pause, mobile et remplacement des ressources | parcours existants de `check.mjs`, `classic.mjs` et `remaining.mjs` |
 
-## Banc d'essai — Analyser (14 octobre 2026)
+## Analyser — écran du Lab (lot 6, 19 octobre 2026 ; remplace le banc d'essai du 14 octobre)
 
 | Comportement | Contrôle |
 |---|---|
-| Un seul paramètre change par point, emprise égale, valeur égale à la référence calculée une fois | `study.test.ts` |
-| Plans régénérés (technologie, allée, stations), allées refusées en AutoStore, plan d'un autre sol refusé, flotte trop grande, une seule valeur, plafond de 600 simulations | `study.test.ts`, `bench.mjs` (valeurs grisées et infobulle) |
-| Effet = écart des moyennes à chauffe détectée ; net si IC extrêmes disjoints ; tri par effet | `study.test.ts` sur valeurs synthétiques et réelles |
-| Analyse indépendante de l'ordre de fin des Workers, réplication manquante refusée | `study.test.ts` |
-| Chaque réplication du navigateur identique au moteur Node ; résultats, effets et tableau recalculés depuis l'export | `bench.mjs` |
-| Annulation et erreur de Worker sans résultat ni Worker résiduel ; calcul poursuivi en changeant d'onglet ; interface fluide pendant le calcul | `bench.mjs` |
-| Clavier (paramètre à la barre d'espace, valeurs atteignables), erreur effacée après correction, mobile sans débordement | `bench.mjs`, captures `bench-*.png` inspectées |
+| Bacs/h en durée complète depuis la série `served` (Détails seulement) | `convergence.test.ts` |
+| Cahiers : aller-retour à l'identique, entrées invalides ignorées et signalées, écriture refusée | `preferences.test.ts` |
+| Essais : aller-retour, parties discordantes (rangs, configuration, pilotage) rejetées, verdict recalculé au chargement, quota dépassé signalé | `preferences.test.ts` |
+| Champs invalides refusés avec le message de `sim/` (nom, candidats, références, objectif, robots au-delà de la capacité, tous éliminés avec motif) | `analyser.mjs` |
+| Lancement court réel : phrase et courbes conformes à `verdict(export)`, réplications rejouées identiques sous Node ; robots fixés (« fait m ± h », équivalences, « incertain ») ; échéance du budget atteinte, export recalculable | `analyser.mjs` |
+| Annulation et erreur de Worker sans essai ni Worker résiduel ; lancement poursuivi en changeant d'onglet ; interface fluide pendant le calcul | `analyser.mjs` |
+| Rechargement : cahier et essai identiques, autre version du code « à refaire », entrée illisible signalée ; suppression confirmée | `analyser.mjs` |
+| Clavier jusqu'à Lancer et Détails, aucune animation sous `prefers-reduced-motion`, mobile sans débordement | `analyser.mjs`, captures `analyser-*.png` inspectées |
 
 Les anciens écrans Campagne/Exploration et leurs contrôles (`exploration.mjs`, `control.mjs`,
 parties campagne de `check.mjs`, `classic.mjs`, `profiles.mjs`, `rhcr.mjs`) sont retirés

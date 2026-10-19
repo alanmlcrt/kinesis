@@ -1,6 +1,9 @@
 import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { CONFIGURATION_KEY, loadConfiguration, loadPlans, PLANS_KEY, saveConfiguration, savePlans } from './preferences.ts'
+import { BRIEFS_KEY, CONFIGURATION_KEY, loadBriefs, loadConfiguration, loadPlans, loadTrials, PLANS_KEY, saveBriefs, saveConfiguration, savePlans, saveTrials, TRIALS_KEY, type SavedBrief, type Trial } from './preferences.ts'
+import { prepareCandidates } from './sim/candidates.ts'
+import { runReplication } from './sim/campaign.ts'
+import { verdict, type Launch } from './sim/launch.ts'
 import { DEFAULT_LAYOUT, PRESETS, type Configuration } from './sim/layout.ts'
 
 function storage(t: TestContext) {
@@ -86,4 +89,52 @@ test('plans nommés : pilotage relu, plan ancien → défaut de sa technologie, 
   const { plans, warning } = loadPlans()
   assert.deepEqual(plans.map((p) => [p.name, p.method]), [['A', 'whole'], ['Ancien', 'rhcr'], ['Classique', 'whole']])
   assert.match(warning, /illisibles/)
+})
+
+const brief: SavedBrief = { name: 'Client A', profile: 'concentrated', references: 20, hot: 20, share: 80, queue: 50, objective: 900, stock: 100, plans: ['A', 'B'] }
+
+test('cahiers : aller-retour à l’identique, entrées invalides ignorées et signalées, écriture refusée', (t) => {
+  const { values, fake } = storage(t)
+  assert.deepEqual(loadBriefs(), { briefs: [], warning: '' })
+  const fixed: SavedBrief = { name: 'Client B', profile: 'uniform', references: 5, hot: 20, share: 80, queue: 10, fleet: 12, surface: 2000, plans: ['C'] }
+  assert.equal(saveBriefs([brief, fixed]), '')
+  assert.deepEqual(loadBriefs(), { briefs: [brief, fixed], warning: '' })
+  values.set(BRIEFS_KEY, JSON.stringify([brief, { ...brief, name: '' }, { ...brief, references: 0 }, { ...brief, fleet: 3 }, { ...brief, objective: undefined },
+    { ...brief, plans: [] }, { ...brief, plans: ['A', 'B', 'C', 'D'] }, { ...brief, stock: 1.5 }]))
+  const partial = loadBriefs()
+  assert.deepEqual(partial.briefs, [brief])
+  assert.match(partial.warning, /illisibles/)
+  values.set(BRIEFS_KEY, '{oops')
+  assert.match(loadBriefs().warning, /illisibles/)
+  fake.setItem = () => { throw new Error('quota') }
+  assert.match(saveBriefs([brief]), /échoué/)
+  assert.equal(values.get(BRIEFS_KEY), '{oops')
+})
+
+test('essais : aller-retour, verdict recalculable, entrée illisible ignorée, quota dépassé signalé', (t) => {
+  const { values, fake } = storage(t)
+  const prepared = prepareCandidates(brief, [{ name: 'A', layout: DEFAULT_LAYOUT, method: 'whole' }])
+  const p = prepared[0] as Extract<typeof prepared[number], { layout: unknown }>
+  const r = runReplication(p.layout, 2, 7, 150, 0, p.control)
+  const reduced = { configuration: r.configuration, fleet: r.fleet, seed: r.seed, lines: r.lines, served: r.served }
+  const launch = { capacities: [20], large: [false], secondsPerRobot: [0.1], objective: 900, seed: 1, results: [reduced], pending: [], exhausted: true } as unknown as Launch
+  const trial: Trial = { brief, candidates: [...prepared, { name: 'B', reason: '10 emplacements pour 100 à loger' }], launch, verdict: verdict(launch), date: '2026-10-19T00:00:00.000Z', code: 'abc1234', protocol: { seconds: 150, budget: 40, workers: 1 } }
+  assert.equal(saveTrials([trial]), '')
+  const back = loadTrials()
+  assert.equal(back.warning, '')
+  assert.deepEqual(back.trials, [JSON.parse(JSON.stringify(trial))])
+  assert.deepEqual(verdict(back.trials[0].launch), back.trials[0].verdict)
+  const otherSeed = { ...reduced, seed: 8 }
+  values.set(TRIALS_KEY, JSON.stringify([trial, { ...trial, launch: { ...launch, capacities: [] } }, { ...trial, code: 3 }, null,
+    { ...trial, launch: { ...launch, capacities: [20, 20], large: [false, false], secondsPerRobot: [0.1, 0.1] } }, // deux rangs pour un candidat simulé
+    { ...trial, launch: { ...launch, results: [{ ...reduced, configuration: 1 }] } }, // rang hors des candidats simulés
+    { ...trial, candidates: [{ ...p, control: { ...p.control, method: 'x' } }] }, // pilotage inconnu
+    { ...trial, launch: { ...launch, results: [reduced, { ...otherSeed, lines: [1] }] } }, // durées différentes : verdict() lève
+    { ...trial, verdict: { candidates: [], order: [], equivalent: [] } }])) // verdict enregistré faux : remplacé
+  const partial = loadTrials()
+  assert.equal(partial.trials.length, 2)
+  assert.deepEqual(partial.trials[1].verdict, verdict(launch), 'verdict enregistré cru au lieu d’être recalculé')
+  assert.match(partial.warning, /illisibles/)
+  fake.setItem = () => { throw new Error('QuotaExceededError') }
+  assert.match(saveTrials([trial, trial]), /plein/)
 })

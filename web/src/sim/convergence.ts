@@ -18,6 +18,11 @@ export function linesPerHour(r: Replication): number {
   return r.lines.reduce((a, v) => a + v, 0) / (r.lines.length * WINDOW_STEPS * DT) * 3600
 }
 
+// Bacs/h en durée complète (bacs servis sur [0, T] / T) : secondaire, montré seulement dans Détails.
+export function binsPerHour(r: Pick<Replication, 'served'>): number {
+  return r.served.reduce((a, v) => a + v, 0) / (r.served.length * WINDOW_STEPS * DT) * 3600
+}
+
 // n = réplications non figées ; les figées consomment le budget mais restent hors minimum et hors IC.
 export function converge(reps: Replication[], exhausted: boolean, minimum = MIN_REPLICATIONS): Decision {
   if (reps.length === 0) throw new RangeError('Aucune réplication.')

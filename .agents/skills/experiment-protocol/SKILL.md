@@ -185,6 +185,25 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   détectable. Temps réel indicatif (Node, 8 en parallèle, un seul run) : une réplication de
   1 800 s à 60 % prend 2 s en Classique, 20 à 31 s en Skypod et AutoStore, 64 s en Lifts ;
   le temps par seconde simulée n'est à peu près constant qu'en Skypod.
+- **Lancement à l'écran** (Analyser, lot 6, `Analysis.tsx` calqué sur `check/launch.mjs`) :
+  min(4, cœurs − 1) Workers, au moins 1 ; sonde = une réplication par candidat à 10 % de la
+  capacité (au moins 1 robot), graine du lancement, comprise dans le budget, non réutilisée ;
+  sonde inachevée à l'échéance : aucun résultat. À l'échéance, réplications en cours abandonnées
+  (ni comptées ni utilisées). Annulation ou Worker en erreur : tous les Workers arrêtés, aucun
+  essai. Mode expert (Détails seulement) : durée simulée (> 120 s, multiple de 10 s,
+  `LAB_SECONDS` par défaut ; autre durée = horizon déclaré « lignes/h sur les T premières
+  secondes »), budget (30 à 600 s, 600 par défaut), graine (1 par défaut). Mesure après chauffe
+  non disponible au Lab. Bacs/h (bacs servis sur [0, T] / T, `binsPerHour`) : Détails seulement,
+  moyenne ± IC 95 % des non figées d'un point convergé.
+- **Export du Lab** : `{ manifeste, launch, verdict }`. `launch` = `Launch` du lancement, réplications
+  réduites à `configuration, fleet, seed, lines, served, frozenSince` ; `verdict(launch)` redonne
+  `verdict` (recalcul contrôlé par `check/analyser.mjs`). Manifeste : version du code, date,
+  statut du solveur, modèles non calibrés, cahier, candidats (plan, pilotage, règle de choix du bac,
+  capacité, emplacements, emprise ; éliminés avec motif), protocole (durée, horizon, budget,
+  Workers, convergence, tenir, équivalence = IC chevauchants, figée, sonde), graines, vitesse de
+  sonde (temps réel, cette machine, un seul run). Chaque réplication se rejoue par
+  `runReplication(plan, fleet, seed, durée, configuration, pilotage)`. Essai d'une autre version
+  du code : marqué « à refaire ».
 - **Règles de sécurité du pilotage (CAP-8), mesure avant/après** : `node check/frozen.mjs
   <dossier sim/> <journal.jsonl>` (depuis `web/`), 8 réplications en parallèle, résultat ajouté au journal
   dès qu'il arrive et reprise sans refaire les réplications abouties. Plans : les 8 modèles prêts de Concevoir
@@ -200,7 +219,7 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   vaut que pour ces cas, aucune garantie d'absence de blocage. Temps réels bruts
   indicatifs (machine, parallélisme), sans conclusion.
 
-## Banc d'essai (Analyser, 14 octobre 2026)
+## Banc d'essai (Analyser, 14 octobre 2026 ; écran et `sim/study.ts` retirés le 19 octobre, remplacés par le Lab)
 
 - Correction du 15 octobre : mode par défaut **durée complète**, démarrage inclus,
   sans troncature. Débit = sorties de 0 à T / T, même T pour tous les points ; IC

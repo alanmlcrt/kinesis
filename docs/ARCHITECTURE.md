@@ -19,9 +19,9 @@ web/src/
   Editor.tsx      écran Concevoir (matrice + cartes)
   Lab.tsx         instruments de Simuler (fiche robot, courbes en direct)
   Congestion.tsx  « Où ça bloque » : carte de temps perdu 3D + coupe 2D
-  Analysis.tsx    écran Analyser : banc d’essai, un paramètre à la fois (résultats + cartes)
+  Analysis.tsx    écran Analyser (Lab) : cahier des charges, verdict avec courbes, tableau des essais, Détails
   replication.worker.ts  une réplication hors du fil d’affichage (pool de Workers)
-  preferences.ts  sauvegarde locale (configuration appliquée, plans nommés avec leur pilotage)
+  preferences.ts  sauvegarde locale (configuration appliquée, plans nommés avec leur pilotage, cahiers et essais du Lab)
   lab.css         styles des écrans ; jetons de couleur et base dans index.html
 web/check/        contrôles navigateur Playwright (npm run check), captures, results.json
   mapf3d.mjs     import/audit CSV MAPF officiel, contrôle mobile et sondes dérivées séparées
@@ -60,9 +60,8 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | `candidates.ts` | Lab : 1 à 3 candidats (plans enregistrés + pilotage) sous la demande commune d'un cahier | `prepareCandidates(brief, candidates)` → par candidat `{ name, layout, control }` (demande du cahier, `grouping`/`caps` du candidat) ou `{ name, reason }` (stock, surface ou bacs insuffisants, jamais simulé) ; `defaultMethod` (pilotage par défaut, aussi utilisé par `main.tsx` et `preferences.ts`), `controlFor` (aussi utilisé par `main.tsx`) |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
 | `campaign.ts` | Protocole de mesure : réplications (bacs et lignes par fenêtre), chauffe MSER-5, IC 95 %, réplications figées exclues, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `FROZEN_STEPS`, `analyzeFleet`, `pareto` |
-| `convergence.ts` | Lab : décision de convergence d'un point (candidat × flotte), lignes/h en durée complète, budget du lancement reçu en booléen | `converge(reps, exhausted, minimum)` → `continue`, `converged` (moyenne, demi-largeur) ou `uncertain` (sans chiffre) ; `linesPerHour`, `MIN_REPLICATIONS`, `LAB_SECONDS` |
+| `convergence.ts` | Lab : décision de convergence d'un point (candidat × flotte), lignes/h en durée complète, budget du lancement reçu en booléen | `converge(reps, exhausted, minimum)` → `continue`, `converged` (moyenne, demi-largeur) ou `uncertain` (sans chiffre) ; `linesPerHour`, `binsPerHour` (Détails seulement), `MIN_REPLICATIONS`, `LAB_SECONDS` |
 | `launch.ts` | Lab : ordonnancement d'un lancement (1 à 3 candidats, robot par robot, budget reçu en booléen) et verdict | `nextJob(launch)` → prochaine réplication ou `null` ; `verdict(launch)` → robots retenus ou motif (budget, capacité, plateau), points, ordre, équivalences à robots fixés ; `largePlan`, `saturation` (critère 7d) |
-| `study.ts` | Banc d’essai : points « un paramètre à la fois », effets, plans régénérés | `pointOf`, `studyPlan`, `studyJobs`, `analyzeStudy` |
 
 Modèle de cellules : sol `width × depth`, 4 voisins. Cases paires (x et z pairs) =
 emplacements (baie de stationnement, station, accès de grimpe) ; lignes et colonnes
@@ -99,13 +98,14 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
   Ne connaît pas la scène ; rend la main par `onApply(layout, count)`.
 - `Lab.tsx`, `Congestion.tsx` : lecture à 4 Hz du `State` ; historique borné ; lignes/h et
   en attente lus par `linesPerHour` / `pendingLines` du moteur, avant bacs/h.
-- `Analysis.tsx` : toujours monté (un calcul continue hors de l’onglet) ; valeurs
-  impossibles grisées d’avance via `checkPoint` ; jusqu’à 4 Workers, résultats rangés par
-  simulation/graine avant `analyzeStudy` ; export JSON recalculable (manifeste).
-  Mesure durée complète (par défaut) ou après chauffe, choisie dans `StudyParams` ;
-  `analyzeFleet` reçoit explicitement le choix d'inclure le démarrage. `analyzeStudy`
-  calcule aussi les débits des deux moitiés et le nombre de réplications sans sortie
-  en seconde moitié. Un effet incomplet reste sans classement chiffré.
+- `Analysis.tsx` : toujours monté (un lancement continue hors de l’onglet). Lancement calqué
+  sur `check/launch.mjs` : `prepareCandidates`, sonde (une réplication par candidat à 10 % de la
+  capacité, dans le budget), `largePlan`, boucle `nextJob` sur min(4, cœurs − 1) Workers, échéance
+  par minuterie (Workers arrêtés, réplications en cours abandonnées), `verdict`. Phrase, courbes
+  (SVG, `--c1..--c3` + forme) et Détails ne font que mettre en forme `verdict()` ; bacs/h par
+  `binsPerHour`. Essai = cahier, candidats préparés, `Launch` (réplications réduites), verdict,
+  date, `__COMMIT__`, protocole ; export `{ manifeste, launch, verdict }`, recalculable par
+  `verdict(launch)`. Annulation ou Worker en erreur : tous les Workers arrêtés, aucun essai.
 - Styles : jetons (`--accent`, `--radius`, `--shadow`…) sur `:root` dans `index.html`,
   écrans dans `lab.css`. Couleurs de la scène : `PALETTE` dans `scene/assets.ts`.
   `colors.ts` définit viridis (temps perdu) et `POPULARITY` / `referenceColor` (rang de
@@ -154,9 +154,7 @@ visible et la grille ne traverse pas l’intérieur. Cadrage centré sur l’ent
   (`Editor.tsx`), géométrie dans `scene/assets.ts`, test de cycles dans `profiles.test.ts`,
   hypothèses dans `docs/PROFILES.md`.
 - **Nouvelle méthode de pilotage** : `Control['method']` et branche dans `control.ts`,
-  option dans `Controls` (`main.tsx`), `METHODS` (`Editor.tsx`) et `NAMES` (`Analysis.tsx`).
-- **Nouveau paramètre du banc d’essai** : branche dans `pointOf` (`study.ts`, + test), entrée
-  dans `FACTORS` (`Analysis.tsx`), définition dans `experiment-protocol`.
+  option dans `Controls` (`main.tsx`), `METHODS` (`Editor.tsx` et `Analysis.tsx`).
 - **Nouvel onglet/écran** : entrée dans la liste des onglets de `App`, composant dédié ;
   le run se met en pause hors de Simuler (`navigate`).
 
@@ -167,7 +165,7 @@ visible et la grille ne traverse pas l’intérieur. Cadrage centré sur l’ent
   l’exigera.
 - Libellés courts des méthodes/rangements dupliqués entre `Editor.tsx` et `Analysis.tsx`.
 - `campaign.ts` garde `pareto`, `peak` et les bases capacité/Pareto, plus utilisés par
-  l’interface depuis le banc d’essai (testés, conservés pour le croisement à venir).
+  l’interface depuis le banc d’essai (testés, conservés).
 - La plupart des styles de base sont dans `index.html`.
 - Les contrôles navigateur s’appuient sur les libellés accessibles et quelques attributs
   (`data-cell`, `data-preset`, `name`) : changer un libellé impose de mettre à jour

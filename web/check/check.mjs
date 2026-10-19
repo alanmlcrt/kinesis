@@ -8,7 +8,7 @@ import { writeFile } from 'node:fs/promises'
 import { checkRemaining } from './remaining.mjs'
 import { checkClassic } from './classic.mjs'
 import { checkTheme } from './theme.mjs'
-import { checkBench } from './bench.mjs'
+import { checkAnalyser } from './analyser.mjs'
 import { checkProfiles } from './profiles.mjs'
 import { checkRhcr } from './rhcr.mjs'
 import { checkLab } from './lab.mjs'
@@ -606,7 +606,15 @@ try {
   console.log(`plan dense : ${dense.columns} travées, 72 robots, ${denseStats.fps.toFixed(1)} images/s, p95 ${denseStats.p95.toFixed(1)} ms, max ${denseStats.max.toFixed(1)} ms`)
   console.log('Plans nommés vérifiés : mesures du modèle « Densité maximale » conformes au moteur, enregistrement, doublon refusé, plan dense appliqué')
   const classic = await checkClassic({ page, measure, assertRenderedPlan })
-  const bench = await checkBench({ page, measure, PAGE })
+  const analyser = await checkAnalyser({ browser, PAGE })
+  // État que laissait l'ancien banc d'essai et dont dépend checkProfiles : pilotage trajet entier (RHCR laissé
+  // par checkClassic fige Ascenseurs), 10 robots, aucun plan enregistré, onglet Simuler.
+  await page.locator('#tab-concevoir').click()
+  await setFleet(page, 10)
+  await page.getByRole('radio', { name: 'Trajet entier', exact: true }).check()
+  await page.getByRole('button', { name: 'Appliquer le plan' }).click()
+  await page.evaluate(() => localStorage.setItem('kinesis.plans.v1', '[]'))
+  await page.locator('#tab-simulation').click()
   const profiles = await checkProfiles({ page, measure })
   const rhcr = await checkRhcr({ page, measure })
   const additional = await checkRemaining({ browser, page, PAGE, measure, assertRenderedPlan, errors })
@@ -614,10 +622,10 @@ try {
   await writeFile(fileURLToPath(new URL('./results.json', import.meta.url)), JSON.stringify({
     date: new Date().toISOString(), renderer, viewport: { width: 1280, height: 800 }, seed: 1,
     speed: 1, seconds: SECONDS, status: 'un seul run par flotte, solveur non validé',
-    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, stations, articles, demand, flow, bench, profiles, rhcr, scenario: { transfer, completed }, congestion: { ...congestion, text: undefined }, errors,
+    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, stations, articles, demand, flow, analyser, profiles, rhcr, scenario: { transfer, completed }, congestion: { ...congestion, text: undefined }, errors,
   }, null, 2))
   console.log(`erreurs console : ${errors.length}`)
-  console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, bench*.png, demand-{desktop,mobile}.png, mobile.png; résultats : web/check/results.json')
+  console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, analyser-*.png, demand-{desktop,mobile}.png, mobile.png; résultats : web/check/results.json')
 } finally {
   await browser?.close()
   if (server.exitCode === null) await new Promise((resolve) => {

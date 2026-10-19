@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { converge, linesPerHour, MIN_REPLICATIONS } from './convergence.ts'
+import { binsPerHour, converge, linesPerHour, MIN_REPLICATIONS } from './convergence.ts'
 import { runReplication, type Replication } from './campaign.ts'
 import { DEFAULT_LAYOUT } from './layout.ts'
 
@@ -14,6 +14,13 @@ test('lignes/h en durée complète, depuis la série d’une réplication réell
   const r = runReplication(DEFAULT_LAYOUT, 20, 3, 300)
   assert.equal(linesPerHour(r), r.lines.reduce((a, v) => a + v, 0) / 300 * 3600)
   assert.equal(linesPerHour(rep(1, 200)), 2000)
+})
+
+test('bacs/h en durée complète, depuis la série served d’une réplication réelle', () => {
+  const r = runReplication(DEFAULT_LAYOUT, 20, 3, 300)
+  assert.ok(r.served.some((v) => v > 0))
+  assert.equal(binsPerHour(r), r.served.reduce((a, v) => a + v, 0) / 300 * 3600)
+  assert.equal(binsPerHour({ served: [50, ...Array(35).fill(0)] }), 500)
 })
 
 test('convergente : continue sous le minimum même seuil atteint, convergée exactement au minimum', () => {
