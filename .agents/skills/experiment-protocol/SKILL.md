@@ -134,7 +134,8 @@ précision.
   1 800 s ne voient que la vidange du stock) ; valeur à mesurer au lot CAP-3, modifiable
   seulement en mode expert.
 - **Règles de sécurité du pilotage (CAP-8), mesure avant/après** : `node check/frozen.mjs
-  [dossier sim/]` (depuis `web/`). Plans : les 8 modèles prêts de Concevoir
+  <dossier sim/> <journal.jsonl>` (depuis `web/`), 8 réplications en parallèle, résultat ajouté au journal
+  dès qu'il arrive et reprise sans refaire les réplications abouties. Plans : les 8 modèles prêts de Concevoir
   (`templateLayout`, sol 48 × 32, 4 niveaux, 4 stations) ; pilotages trajet entier,
   fenêtre, RHCR et cession (horizon 8, budget 100 000) ; flottes à 25, 60 et 100 % de la
   capacité du plan (arrondi, au moins 1) ; graines 1 et 2 ; 1 800 s simulées, une

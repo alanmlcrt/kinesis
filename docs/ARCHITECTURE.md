@@ -172,7 +172,7 @@ visible et la grille ne traverse pas l’intérieur. Cadrage centré sur l’ent
 
 ## Vérifier
 
-`node check/frozen.mjs [dossier sim/]` (depuis `web/`, hors `npm run verify`) compte les
+`node check/frozen.mjs <dossier sim/> <journal.jsonl>` (reprise possible) (depuis `web/`, hors `npm run verify`) compte les
 réplications figées des 8 modèles prêts × 4 pilotages × 3 flottes × 2 graines, un processus
 par réplication ; mesure avant/après des règles de sécurité (protocole dans `experiment-protocol`).
 

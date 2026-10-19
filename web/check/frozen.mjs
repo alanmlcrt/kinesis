@@ -1,8 +1,10 @@
 // Taux de réplications figées (critère experiment-protocol) sur les 8 modèles prêts de Concevoir,
 // 4 pilotages, flottes à 25/60/100 % de la capacité, 2 graines, 1 800 s simulées. Mesure avant/après CAP-8.
-// Usage (depuis web/) : node check/frozen.mjs [dossier sim/] > résultats.json ; un processus par réplication.
+// Usage (depuis web/) : node check/frozen.mjs <dossier sim/> <journal.jsonl> > résultats.json ; un processus par
+// réplication, FROZEN_PARALLEL à la fois (8 par défaut : mémoire). Chaque résultat est ajouté au journal dès qu'il
+// arrive ; relancée avec le même journal, la mesure saute les réplications déjà abouties (les erreurs sont refaites).
 import { execFile } from 'node:child_process'
-import { availableParallelism } from 'node:os'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 
@@ -18,28 +20,37 @@ if (job) {
   const layout = templateLayout(id, 48, 32, 4, 4), fleet = Math.max(1, Math.round(validateLayout(layout) * share))
   const start = performance.now()
   const r = runReplication(layout, fleet, seed, SECONDS, 0, { method, horizon: 8, budget: 100000 })
-  console.log(JSON.stringify({ id, method, fleet, seed, frozenSince: r.frozenSince ?? null, bins: r.served.reduce((a, v) => a + v, 0), ms: Math.round(performance.now() - start) }))
+  console.log(JSON.stringify({ id, method, share, fleet, seed, frozenSince: r.frozenSince ?? null, bins: r.served.reduce((a, v) => a + v, 0), ms: Math.round(performance.now() - start) }))
 } else {
   const { TEMPLATES } = await import(pathToFileURL(`${dir}/layout.ts`).href)
-  const jobs = TEMPLATES.flatMap((t) => METHODS.flatMap((method) => SHARES.flatMap((share) => SEEDS.map((seed) => ({ id: t.id, method, share, seed })))))
-  const results = []
+  const log = process.argv[3] && resolve(process.argv[3])
+  if (!log) throw new Error('Journal manquant : node check/frozen.mjs <dossier sim/> <journal.jsonl>')
+  const key = (r) => `${r.id} ${r.method} ${r.share} ${r.seed}`
+  const all = TEMPLATES.flatMap((t) => METHODS.flatMap((method) => SHARES.flatMap((share) => SEEDS.map((seed) => ({ id: t.id, method, share, seed })))))
+  const wanted = new Set(all.map(key))
+  const done = new Map((existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
+    .filter((r) => !r.error && wanted.has(key(r))).map((r) => [key(r), r]))
+  const jobs = all.filter((j) => !done.has(key(j))), results = [...done.values()]
   let next = 0
-  const run = () => new Promise((done) => {
-    if (next >= jobs.length) return done()
+  const run = () => new Promise((finish) => {
+    if (next >= jobs.length) return finish()
     const j = jobs[next++]
     execFile(process.execPath, [fileURLToPath(import.meta.url), dir], { env: { ...process.env, FROZEN_JOB: JSON.stringify(j) }, maxBuffer: 1 << 20 }, (error, stdout, stderr) => {
       // Sortie illisible ou processus en échec : ligne d'erreur, le lot continue sans perdre les autres résultats.
+      let row
       try {
         if (error) throw error
-        results.push(JSON.parse(stdout.trim().split('\n').at(-1)))
+        row = JSON.parse(stdout.trim().split('\n').at(-1))
       } catch (e) {
-        results.push({ ...j, fleet: null, error: String(stderr).split('\n').find((l) => l.includes('Error')) ?? e.message.split('\n')[0] })
+        row = { ...j, fleet: null, error: String(stderr).split('\n').find((l) => l.includes('Error')) ?? e.message.split('\n')[0] }
       }
-      process.stderr.write(`${results.length}/${jobs.length}\r`)
-      run().then(done)
+      appendFileSync(log, JSON.stringify(row) + '\n')
+      results.push(row)
+      process.stderr.write(`${results.length}/${all.length}\r`)
+      run().then(finish)
     })
   })
-  await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 2) }, run))
+  await Promise.all(Array.from({ length: Number(process.env.FROZEN_PARALLEL) || 8 }, run))
   // Erreurs à part (flotte inconnue : tri par part de capacité) ; total = réplications abouties seulement.
   const ok = results.filter((r) => !r.error), errors = results.filter((r) => r.error)
   ok.sort((a, b) => a.id.localeCompare(b.id) || a.method.localeCompare(b.method) || a.fleet - b.fleet || a.seed - b.seed)
