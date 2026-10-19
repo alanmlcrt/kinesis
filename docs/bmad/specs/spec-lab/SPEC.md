@@ -1,6 +1,7 @@
 ---
 id: SPEC-lab
 companions:
+  - campaign-cost.md
   - ../../forge/lab-de-mesure-analyser/forged-idea.md
   - ../spec-demande/SPEC.md
   - ../../../SCOPE.md
@@ -9,7 +10,7 @@ companions:
 sources: []
 ---
 
-> **Contrat canonique**, dérivé de `.memlog.md` le 17 octobre 2026. En cas d'écart, ce noyau
+> **Contrat canonique**, dérivé de `.memlog.md` le 19 octobre 2026 (révision « temps mesurés » finalisée : lot 4 à recadrer sur ces décisions). En cas d'écart, ce noyau
 > prime sur la forge et sur `SCOPE.md`.
 
 # Étape Lab : nouvel écran Analyser
@@ -39,7 +40,7 @@ désormais dans le moteur (étape Demande) : le lab peut arbitrer.
   - **success :** Test de régression : un cas figé reproductible est marqué blocage et n'entre ni dans la moyenne ni dans l'IC.
 - **CAP-5**
   - **intent :** Le verdict tient en une phrase : le candidat qui tient l'objectif avec le moins de robots (ou, à robots fixés, celui qui fait le plus), robots au robot près, jamais interpolés ; courbes lignes/h par robots, avec leur bande d'IC.
-  - **success :** Test : chaque flotte de la plage est simulée, sans saut ni dichotomie ; à robots fixés, une seule flotte par candidat ; le nombre de robots retenu est une flotte effectivement simulée dont la borne basse de l'IC dépasse l'objectif ; deux candidats aux IC chevauchants sont dits « équivalents à ±5 % ». Contrôle navigateur : phrase et courbes conformes au résultat calculé.
+  - **success :** Test : chaque flotte de la plage est simulée, sans saut ni dichotomie ; sur un grand plan, la plage s'arrête à la première flotte qui tient l'objectif ; à robots fixés, une seule flotte par candidat ; le nombre de robots retenu est une flotte effectivement simulée dont la borne basse de l'IC dépasse l'objectif ; deux candidats aux IC chevauchants sont dits « équivalents à ±5 % ». Contrôle navigateur : phrase et courbes conformes au résultat calculé.
 - **CAP-6**
   - **intent :** Les essais sont rangés par cahier des charges dans un tableau conservé et exportable ; un essai obtenu avec une autre version du code est marqué « à refaire ».
   - **success :** Contrôle navigateur : essais retrouvés après rechargement ; export (données brutes + manifeste) suffisant pour recalculer le verdict ; essai d'une autre version marqué « à refaire ».
@@ -61,17 +62,18 @@ désormais dans le moteur (étape Demande) : le lab peut arbitrer.
 - Détails contient : R, IC, graines, bacs/h, règle de choix du bac, version du code, mode expert.
 - Stock à loger (en emplacements) et surface max (en cases de simulation, non calibrées) remplacent la base de normalisation ; éliminatoires, motif affiché. Aucune base choisie par l'utilisateur.
 - Plage de robots déduite par le lab, jamais saisie, assez large pour couvrir plusieurs flottes et le point de saturation ; chaque flotte de la plage est simulée.
-- Durée simulée d'une réplication fixée par le lab, assez longue pour conclure (en flux, 1 800 s ne voient que la vidange du stock) ; valeur mesurée et écrite dans `experiment-protocol`, modifiable seulement en mode expert.
+- Durée simulée d'une réplication fixée par le lab, déduite du budget de 10 min, de la taille du plan et de la vitesse mesurée sur la machine au lancement ; plancher strictement au-dessus de 120 s (sinon une réplication ne peut être marquée figée), valeur fixée par mesure au lot 4, assez longue pour conclure (en flux, 1 800 s ne voient que la vidange du stock) ; écrite dans `experiment-protocol`, modifiable seulement en mode expert. Le coût d'un lancement lui est proportionnel (`campaign-cost.md`).
 - Réplication figée : aucune ligne servie pendant les 120 dernières secondes simulées de la réplication, alors que des lignes attendent (figée jusqu'à la fin ; un run lent qui repart n'est pas figé, décision d'Alan du 18 octobre). La détection reste en place même après CAP-8.
-- Plage de robots : flottes croissantes d'un robot à partir de 1, arrêt au plateau confirmé (95 % du maximum tenu par les deux flottes suivantes, critère de 7d) ou à la capacité du plan.
+- Plage de robots : flottes croissantes d'un robot à partir de 1, arrêt au plateau confirmé (95 % du maximum tenu par les deux flottes suivantes, critère de 7d) ou à la capacité du plan. Grand plan = plage complète qui, au minimum de réplications et à la durée plancher, dépasse le budget d'après la vitesse mesurée au lancement ; aucun seuil en robots fixé d'avance. Sur un grand plan : plage bornée par l'objectif, robot par robot depuis 1, arrêt à la première flotte dont la borne basse de l'IC dépasse l'objectif ; plateau non vu (Q13).
 - Règles de sécurité dans `sim/`, déterministes, sans aucun conflit introduit ; livrées avant le verdict. Aucune garantie d'absence de blocage revendiquée : le pilotage actuel n'en a pas (diagnostic de l'étape 9 : 7 cas rejoués sur 8 figés).
 - Pilotage enregistré avec le plan (il se choisit déjà dans Concevoir) ; plan ancien sans pilotage : pilotage par défaut de sa technologie.
 - Références du cahier plus nombreuses que les bacs d'un candidat : candidat éliminé avec motif (ramener les références changerait la demande commune).
 - Règle de choix du bac fixée par l'architecture, non réglable ; le regroupement fait partie du candidat.
 - Mêmes graines et même demande pour tous les candidats d'un lancement (nombres aléatoires communs).
 - `campaign.ts` et les Workers sont gardés ; `study.ts` et `Analysis.tsx` sont remplacés, pas conservés en parallèle.
-- Minimum de réplications et plafond de temps fixés après mesure de la durée réelle d'une campagne dans le navigateur, jamais estimés.
+- Minimum de réplications et plafond de temps fixés après mesure de la durée réelle d'une campagne dans le navigateur, jamais estimés. Plafond de temps confirmé par Alan (Q11) : l'intention figée du lot 4 (plafond en réplications) est à renégocier. Nombre de réplications, donc verdict, dépendant de la machine : accepté (Q14).
 - Convergence, blocage et robots retenus définis dans `experiment-protocol` avant le code. `sim/` reste pur et déterministe.
+- Un lancement (jusqu'à 3 candidats) dure au plus 10 min d'horloge (Q12).
 - Animations : courbes dessinées au fil des réplications, bande qui se resserre, verdict en fondu, essai qui glisse à son rang ; rien d'autre.
 
 ## Non-goals
@@ -95,3 +97,6 @@ après rechargement et son export permet de refaire le calcul.
 - Lignes/h mesuré en durée complète par défaut (défaut de `experiment-protocol`) ; mode après chauffe dans le mode expert.
 - Cahiers et essais conservés dans le `localStorage` du navigateur, comme les plans enregistrés.
 - Le cahier remplace profil, références, seuil et file du plan ; regroupement et plafonds restent ceux du candidat.
+- Temps mesurés le 19 octobre (moteur ebf12da, un seul run par cas) : 1 800 s simulées = 13,6 s réelles en médiane, 156 s au pire, 8 en parallèle ; en tirer une durée de campagne reste une estimation (`campaign-cost.md`).
+
+- Plafond de temps porté par le lancement entier (10 min) : réponse « oui » à Q14 sans choix explicite entre flotte et lancement.
