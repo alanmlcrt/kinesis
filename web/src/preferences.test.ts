@@ -63,7 +63,7 @@ test('écriture refusée ou configuration invalide : avertissement sans perte de
 test('plans nommés : aller-retour, entrées invalides ignorées, stockage refusé', (t) => {
   const { values, fake } = storage(t)
   assert.deepEqual(loadPlans(), { plans: [], warning: '' })
-  const plans = [{ name: 'A', layout: structuredClone(PRESETS.dense) }, { name: 'B', layout: structuredClone(DEFAULT_LAYOUT) }]
+  const plans = [{ name: 'A', layout: structuredClone(PRESETS.dense), method: 'window' as const }, { name: 'B', layout: structuredClone(DEFAULT_LAYOUT), method: 'yield' as const }]
   assert.equal(savePlans(plans), '')
   assert.deepEqual(loadPlans(), { plans, warning: '' })
   values.set(PLANS_KEY, JSON.stringify([...plans, { name: 'A', layout: DEFAULT_LAYOUT }, { name: 'C', layout: { width: 3 } }, { name: '', layout: DEFAULT_LAYOUT }]))
@@ -76,4 +76,14 @@ test('plans nommés : aller-retour, entrées invalides ignorées, stockage refus
   assert.match(savePlans(plans), /échoué/)
   assert.equal(values.get(PLANS_KEY), '{oops', 'sauvegarde existante écrasée')
   assert.throws(() => JSON.parse(values.get(PLANS_KEY)!))
+})
+
+test('plans nommés : pilotage relu, plan ancien → défaut de sa technologie, pilotage inconnu ignoré', (t) => {
+  const { values } = storage(t)
+  const classic = { ...structuredClone(DEFAULT_LAYOUT), generation: 'classic' as const }
+  values.set(PLANS_KEY, JSON.stringify([{ name: 'A', layout: DEFAULT_LAYOUT, method: 'whole' }, { name: 'Ancien', layout: DEFAULT_LAYOUT },
+    { name: 'Classique', layout: classic }, { name: 'X', layout: DEFAULT_LAYOUT, method: 'x' }]))
+  const { plans, warning } = loadPlans()
+  assert.deepEqual(plans.map((p) => [p.name, p.method]), [['A', 'whole'], ['Ancien', 'rhcr'], ['Classique', 'whole']])
+  assert.match(warning, /illisibles/)
 })

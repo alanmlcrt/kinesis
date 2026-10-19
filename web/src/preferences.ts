@@ -1,4 +1,6 @@
 import { DEFAULT_LAYOUT, parseConfiguration, parseLayout, type Configuration, type Layout } from './sim/layout.ts'
+import { defaultMethod } from './sim/candidates.ts'
+import type { Control } from './sim/control.ts'
 
 export const CONFIGURATION_KEY = 'kinesis.configuration.v1'
 export function loadConfiguration(): { configuration: Configuration; warning: string } {
@@ -23,7 +25,9 @@ export function saveConfiguration(configuration: Configuration): string {
 
 // Plans nommés pour les comparaisons. Une entrée illisible est écartée sans effacer la sauvegarde.
 export const PLANS_KEY = 'kinesis.plans.v1'
-export type NamedPlan = { name: string; layout: Layout }
+// method : pilotage enregistré avec le plan ; plan ancien sans pilotage → défaut de sa technologie.
+export type NamedPlan = { name: string; layout: Layout; method: Control['method'] }
+const METHODS: Control['method'][] = ['whole', 'window', 'rhcr', 'yield']
 
 export function loadPlans(): { plans: NamedPlan[]; warning: string } {
   try {
@@ -34,7 +38,9 @@ export function loadPlans(): { plans: NamedPlan[]; warning: string } {
     for (const item of list) {
       try {
         const name = String((item as NamedPlan).name).trim()
-        if (name && name.length <= 40 && !plans.some((p) => p.name === name)) plans.push({ name, layout: parseLayout((item as NamedPlan).layout) })
+        const layout = parseLayout((item as NamedPlan).layout), method = (item as NamedPlan).method ?? defaultMethod(layout)
+        if (!METHODS.includes(method)) throw new RangeError()
+        if (name && name.length <= 40 && !plans.some((p) => p.name === name)) plans.push({ name, layout, method })
       } catch { /* entrée invalide ignorée, signalée ci-dessous */ }
     }
     return { plans, warning: plans.length === list.length ? '' : 'Des plans enregistrés sont illisibles et ont été ignorés.' }
@@ -45,7 +51,7 @@ export function loadPlans(): { plans: NamedPlan[]; warning: string } {
 
 export function savePlans(plans: NamedPlan[]): string {
   try {
-    localStorage.setItem(PLANS_KEY, JSON.stringify(plans.map((p) => ({ name: p.name, layout: parseLayout(p.layout) }))))
+    localStorage.setItem(PLANS_KEY, JSON.stringify(plans.map((p) => ({ name: p.name, layout: parseLayout(p.layout), method: p.method }))))
     return ''
   } catch {
     return 'L’enregistrement local des plans a échoué : ils restent disponibles tant que la page est ouverte.'

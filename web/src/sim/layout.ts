@@ -203,19 +203,7 @@ export function validateLayout(layout: Layout): number {
       used.add(c)
     }
   }
-  if (layout.demand !== undefined) {
-    const { profile, references, hot, share, queue } = layout.demand ?? {} as DemandSettings
-    const bins = binCount(layout)
-    if (profile !== 'uniform' && profile !== 'concentrated') throw new RangeError('Profil de commandes inconnu.')
-    if (!Number.isInteger(references) || references < 1 || references > 500 || references > bins) throw new RangeError(`Choisir 1 à ${Math.min(500, bins)} références (au plus le nombre de bacs du plan).`)
-    if (profile === 'concentrated' && (!Number.isInteger(hot) || !Number.isInteger(share) || hot < 1 || hot >= share || share > 99)) throw new RangeError('Profil concentré : X % des références pour Y % de la demande, entiers, 1 ≤ X < Y ≤ 99.')
-    if (!Number.isInteger(queue) || queue < 1 || queue > 1000) throw new RangeError('La file de commandes doit compter 1 à 1 000 lignes.')
-    const { grouping, caps } = layout.demand
-    if (grouping !== undefined && grouping !== 'line' && grouping !== 'batch') throw new RangeError('Regroupement inconnu : une ligne par visite ou batch par référence.')
-    if (caps !== undefined && (!Array.isArray(caps) || caps.length > 500 || Array.from(caps).some((c) => !Number.isInteger(c) || c < 1 || c > 1000))) {
-      throw new RangeError('Plafonds par référence : au plus 500 entiers de 1 à 1 000 lignes.')
-    }
-  }
+  if (layout.demand !== undefined) validateDemand(layout.demand, binCount(layout))
   const floor = layoutFloor(layout), first = stations[0].z * width + stations[0].x
   const seen = new Set([first]), queue = [first]
   for (let i = 0; i < queue.length; i++) {
@@ -230,6 +218,20 @@ export function validateLayout(layout: Layout): number {
     throw new RangeError(`Plan inaccessible : ${floor[c] === 'column' ? 'colonne' : floor[c] === 'station' ? 'station' : 'baie'} (${c % width}, ${Math.floor(c / width)}). Libérer une allée.`)
   }
   return floor.slice(0, width * depth).filter((kind) => kind === 'parking').length
+}
+
+// Réglages de demande ; bins : plafond de références (bacs du plan), absent pour un cahier sans plan.
+export function validateDemand(demand: DemandSettings, bins = Infinity): void {
+  const { profile, references, hot, share, queue } = demand ?? {} as DemandSettings
+  if (profile !== 'uniform' && profile !== 'concentrated') throw new RangeError('Profil de commandes inconnu.')
+  if (!Number.isInteger(references) || references < 1 || references > 500 || references > bins) throw new RangeError(`Choisir 1 à ${Math.min(500, bins)} références${Number.isFinite(bins) ? ' (au plus le nombre de bacs du plan)' : ''}.`)
+  if (profile === 'concentrated' && (!Number.isInteger(hot) || !Number.isInteger(share) || hot < 1 || hot >= share || share > 99)) throw new RangeError('Profil concentré : X % des références pour Y % de la demande, entiers, 1 ≤ X < Y ≤ 99.')
+  if (!Number.isInteger(queue) || queue < 1 || queue > 1000) throw new RangeError('La file de commandes doit compter 1 à 1 000 lignes.')
+  const { grouping, caps } = demand
+  if (grouping !== undefined && grouping !== 'line' && grouping !== 'batch') throw new RangeError('Regroupement inconnu : une ligne par visite ou batch par référence.')
+  if (caps !== undefined && (!Array.isArray(caps) || caps.length > 500 || Array.from(caps).some((c) => !Number.isInteger(c) || c < 1 || c > 1000))) {
+    throw new RangeError('Plafonds par référence : au plus 500 entiers de 1 à 1 000 lignes.')
+  }
 }
 
 export function floorNeighbors(layout: Layout, node: number): number[] {

@@ -1,0 +1,37 @@
+// Candidats du Lab : 1 à 3 plans enregistrés sous la demande commune d'un cahier des charges.
+import { binCount, footprint, storageSlots, validateDemand, validateLayout, type Layout } from './layout.ts'
+import { DEFAULT_CONTROL, type Control } from './control.ts'
+import type { DemandSettings } from './demand.ts'
+
+type Method = Control['method']
+// Pilotage par défaut de la technologie : trajet entier en Classique, RHCR ailleurs.
+export const defaultMethod = (layout: Layout): Method => layout.generation === 'classic' ? 'whole' : 'rhcr'
+export const controlFor = (layout: Layout, method: Method): Control =>
+  ({ ...DEFAULT_CONTROL, method, horizon: Math.max(DEFAULT_CONTROL.horizon, (layout.liftSteps ?? 5) / 5) })
+
+// Cahier minimal : demande commune (le regroupement et les plafonds restent au candidat),
+// stock à loger (emplacements) et surface max (cases), facultatifs.
+export type Brief = Omit<DemandSettings, 'grouping' | 'caps'> & { stock?: number; surface?: number }
+export type Candidate = { name: string; layout: Layout; method: Method }
+export type Prepared = { name: string; layout: Layout; control: Control } | { name: string; reason: string }
+
+export function prepareCandidates(brief: Brief, candidates: Candidate[]): Prepared[] {
+  if (!Array.isArray(candidates) || candidates.length < 1 || candidates.length > 3) throw new RangeError('Choisir 1 à 3 candidats.')
+  const names = candidates.map((c) => String(c?.name ?? '').trim())
+  if (names.some((n) => !n) || new Set(names).size !== names.length) throw new RangeError('Chaque candidat doit avoir un nom, différent des autres.')
+  const { profile, references, hot, share, queue, stock, surface } = brief ?? {} as Brief
+  const demand: DemandSettings = { profile, references, hot, share, queue }
+  validateDemand(demand)
+  for (const value of [stock, surface]) if (value !== undefined && (!Number.isInteger(value) || value < 1)) throw new RangeError('Stock à loger et surface max : entiers positifs.')
+  return candidates.map(({ layout, method }, i) => {
+    const name = names[i]
+    const slots = storageSlots(layout), area = footprint(layout), bins = binCount(layout)
+    if (stock !== undefined && slots < stock) return { name, reason: `${slots} emplacements pour ${stock} à loger` }
+    if (surface !== undefined && area > surface) return { name, reason: `emprise de ${area} cases pour ${surface} au plus` }
+    if (bins < references) return { name, reason: `${bins} bacs pour ${references} références` }
+    const { grouping, caps } = layout.demand ?? {}
+    const plan: Layout = { ...layout, demand: { ...demand, ...(grouping ? { grouping } : {}), ...(caps ? { caps: [...caps] } : {}) } }
+    validateLayout(plan)
+    return { name, layout: plan, control: controlFor(plan, method) }
+  })
+}

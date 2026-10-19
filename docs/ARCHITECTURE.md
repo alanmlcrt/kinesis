@@ -21,7 +21,7 @@ web/src/
   Congestion.tsx  « Où ça bloque » : carte de temps perdu 3D + coupe 2D
   Analysis.tsx    écran Analyser : banc d’essai, un paramètre à la fois (résultats + cartes)
   replication.worker.ts  une réplication hors du fil d’affichage (pool de Workers)
-  preferences.ts  sauvegarde locale (configuration appliquée, plans nommés)
+  preferences.ts  sauvegarde locale (configuration appliquée, plans nommés avec leur pilotage)
   lab.css         styles des écrans ; jetons de couleur et base dans index.html
 web/check/        contrôles navigateur Playwright (npm run check), captures, results.json
   mapf3d.mjs     import/audit CSV MAPF officiel, contrôle mobile et sondes dérivées séparées
@@ -51,12 +51,13 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | Module | Rôle | Entrées / sorties clés |
 |---|---|---|
 | `geometry.ts` | Contrat géométrique partagé moteur/plan/scène | `GEOMETRY`, `LEVEL_HEIGHT` |
-| `layout.ts` | Plan : type `Layout`, validation, graphe du sol, générateurs, édition | `validateLayout` → nb de baies ; `layoutFloor` ; `editLayout` ; `resizeLayout` ; `regularLayout` ; `aisleLayout` ; `withProfile` ; `layoutMetrics` ; `parseConfiguration` |
+| `layout.ts` | Plan : type `Layout`, validation (dont `validateDemand`), graphe du sol, générateurs, édition | `validateLayout` → nb de baies ; `layoutFloor` ; `editLayout` ; `resizeLayout` ; `regularLayout` ; `aisleLayout` ; `withProfile` ; `layoutMetrics` ; `parseConfiguration` |
 | `articles.ts` | Catalogue de formes et affectation initiale des N références de la demande aux bacs | `ARTICLES` (4 formes, rendu = référence modulo 4), `assignArticles` ; chaque référence a au moins un bac, graine indépendante des missions, stock par référence identique entre règles |
 | `demand.ts` | Demande client : commandes monolignes tirées d'un profil, file toujours pleine | `DEFAULT_DEMAND`, `demandSettings` (plan sans demande : min(20, bacs) références), `createDemand`, `takeLine`, `capOf` (plafond par référence, `DEFAULT_CAP` = 3) ; réglages dans `Layout.demand` (dont `grouping` : une ligne par visite par défaut ou batch par référence, `caps`), état `State.demand`, générateur propre dérivé de la graine du run (jamais `s.rng`) ; lignes prises par les missions de sortie de `sim.ts` |
 | `flow.ts` | Ports, progression des convoyeurs et réapprovisionnement synthétique | `createPorts`, `advanceFlow`, `conveyorPosition`, `binVisible` ; état sérialisable, durée fixe, une caisse par port |
 | `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` : mission de sortie = plus ancienne ligne servable, bac de sa référence au coût d'accès le plus faible (`State.binsByReference`, `Robot.lines` jusqu'à la fin du service ; en batch, lignes suivantes de même référence jusqu'au plafond ; service station `serviceSteps` = 16 pas par ligne ; `binRule` pour l'export) ; `robotPosition` / `binPosition` pour le rendu |
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) | `route`, `search`, `Control` |
+| `candidates.ts` | Lab : 1 à 3 candidats (plans enregistrés + pilotage) sous la demande commune d'un cahier | `prepareCandidates(brief, candidates)` → par candidat `{ name, layout, control }` (demande du cahier, `grouping`/`caps` du candidat) ou `{ name, reason }` (stock, surface ou bacs insuffisants, jamais simulé) ; `defaultMethod` (pilotage par défaut, aussi utilisé par `main.tsx` et `preferences.ts`), `controlFor` (aussi utilisé par `main.tsx`) |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
 | `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, réplications figées exclues, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `FROZEN_STEPS`, `analyzeFleet`, `pareto` |
 | `study.ts` | Banc d’essai : points « un paramètre à la fois », effets, plans régénérés | `pointOf`, `studyPlan`, `studyJobs`, `analyzeStudy` |

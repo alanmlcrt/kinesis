@@ -13,7 +13,7 @@ import { Editor } from './Editor.tsx'
 import { CongestionPanel, HeatLayer } from './Congestion.tsx'
 import { Analysis } from './Analysis.tsx'
 import { GEOMETRY } from './sim/geometry.ts'
-import { DEFAULT_CONTROL } from './sim/control.ts'
+import { controlFor, defaultMethod } from './sim/candidates.ts'
 import { loadConfiguration, saveConfiguration } from './preferences.ts'
 import { LiveLab } from './Lab.tsx'
 import { ARTICLES } from './sim/articles.ts'
@@ -399,7 +399,7 @@ function App() {
   const active = useRef<State | null>(null)
   if (!active.current) {
     const c = initial.current.configuration
-    active.current = createSim(c.seed, c.count, c.layout, { ...DEFAULT_CONTROL, method: c.method ?? (c.layout.generation === 'classic' ? 'whole' : 'rhcr'), horizon: Math.max(DEFAULT_CONTROL.horizon, (c.layout.liftSteps ?? 5) / 5) })
+    active.current = createSim(c.seed, c.count, c.layout, controlFor(c.layout, c.method ?? defaultMethod(c.layout)))
   }
   const sim = active.current
   const [count, setCount] = useState(initial.current.configuration.count)

@@ -115,9 +115,11 @@ export async function checkDemand({ browser, PAGE }) {
     assert.deepEqual(await page.locator('#storage-key .scale > span').allTextContents(), ['Réf. 1', '', 'Réf. 12'])
 
     // Plan enregistré : relu avec la même demande.
+    await page.getByLabel('Fenêtre glissante', { exact: true }).check()
     await page.locator('#plan-save-name').fill('Demande')
     await page.getByRole('button', { name: 'Enregistrer pour comparer' }).click()
     await page.getByText('Plan « Demande » enregistré pour les comparaisons.').waitFor()
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kinesis.plans.v1')).find((p) => p.name === 'Demande').method), 'window')
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('kinesis.plans.v1')).find((p) => p.name === 'Demande').layout.demand), wanted)
 
     // Hors bornes : plan non appliqué, message d'erreur visible.
