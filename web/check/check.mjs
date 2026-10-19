@@ -17,7 +17,6 @@ import { checkStations } from './stations.mjs'
 import { checkArticles } from './articles.mjs'
 import { checkDemand } from './demand.mjs'
 import { checkFlow } from './flow.mjs'
-import { checkSurroundings } from './surroundings.mjs'
 import { expected, resetPlan, usePlan, setFleet } from './plans.mjs'
 
 const SECONDS = 5
@@ -47,8 +46,6 @@ try {
 
   // GPU réel si possible ; le moteur de rendu effectivement utilisé est relevé plus bas.
   browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-gpu'] })
-  const surroundings = await checkSurroundings({ browser, PAGE })
-  console.log(`Abords vérifiés : ${JSON.stringify(surroundings)}`)
   const articles = await checkArticles({ browser, PAGE })
   console.log(`Articles et transferts vérifiés : ${JSON.stringify(articles)}`)
   const demand = await checkDemand({ browser, PAGE })
@@ -617,7 +614,7 @@ try {
   await writeFile(fileURLToPath(new URL('./results.json', import.meta.url)), JSON.stringify({
     date: new Date().toISOString(), renderer, viewport: { width: 1280, height: 800 }, seed: 1,
     speed: 1, seconds: SECONDS, status: 'un seul run par flotte, solveur non validé',
-    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, stations, articles, demand, flow, surroundings, bench, profiles, rhcr, scenario: { transfer, completed }, congestion: { ...congestion, text: undefined }, errors,
+    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, stations, articles, demand, flow, bench, profiles, rhcr, scenario: { transfer, completed }, congestion: { ...congestion, text: undefined }, errors,
   }, null, 2))
   console.log(`erreurs console : ${errors.length}`)
   console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, bench*.png, demand-{desktop,mobile}.png, mobile.png; résultats : web/check/results.json')

@@ -10,7 +10,18 @@ export async function checkTheme(page) {
       scheme: root.colorScheme,
       background: window.kinesisView.scene.background.getHexString(),
       floor: window.kinesisView.scene.getObjectByName('warehouse-floor').material.color.getHexString(),
+      footprint: (() => {
+        const floor = window.kinesisView.scene.getObjectByName('warehouse-floor'), grid = window.kinesisView.scene.getObjectByName('warehouse-grid')
+        return { width: floor.geometry.parameters.width, depth: floor.geometry.parameters.height,
+          expectedWidth: window.kinesis.sim.width, expectedDepth: window.kinesis.sim.depth,
+          hidesGrid: floor.material.depthWrite && floor.position.y > grid.position.y }
+      })(),
       controls: document.querySelectorAll('.panel .control-group').length,
+      grid: {
+        infinite: window.kinesisView.scene.getObjectByName('warehouse-grid').material.uniforms.infiniteGrid.value,
+        followsCamera: window.kinesisView.scene.getObjectByName('warehouse-grid').material.uniforms.followCamera.value,
+        decoration: !!window.kinesisView.scene.getObjectByName('surroundings'),
+      },
       cut: Array.from(document.querySelector('.cut').getContext('2d').getImageData(1, 1, 1, 1).data),
     }
   })
@@ -38,7 +49,12 @@ export async function checkTheme(page) {
   assert.equal(theme.scheme, 'light')
   assert.equal(theme.background, theme.colors.bg.slice(1))
   assert.ok(luminance(`#${theme.floor}`) > .6, 'sol resté sombre')
+  assert.equal(theme.floor, 'ffffff', 'surface de l’entrepôt non blanche')
+  assert.equal(theme.footprint.width, theme.footprint.expectedWidth, 'largeur du sol différente du plan')
+  assert.equal(theme.footprint.depth, theme.footprint.expectedDepth, 'profondeur du sol différente du plan')
+  assert.ok(theme.footprint.hidesGrid, 'grille visible à travers le sol blanc')
   assert.equal(theme.controls, 3, 'commandes sans regroupement')
+  assert.deepEqual(theme.grid, { infinite: true, followsCamera: true, decoration: false }, 'grille infinie absente ou décor encore présent')
   assert.deepEqual(theme.cut, [238, 241, 243, 255], 'fond de la coupe resté sombre')
   console.log(`Thème clair : fonds 3D/2D, commandes regroupées et contrastes vérifiés (texte min. ${Math.min(...ratios.map((r) => r.ratio)).toFixed(2)}:1)`)
   return { ...theme, ratios }

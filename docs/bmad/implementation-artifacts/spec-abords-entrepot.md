@@ -17,6 +17,8 @@ Rendre les alentours de l’entrepôt agréables à regarder dans la scène exis
 
 ## Implementation Notes
 
+- 18 octobre, décision utilisateur ultérieure : annuler cet aménagement et afficher seulement une grille infinie. Composant, palette et contrôle des abords retirés ; cadrage d’origine restauré. Ce document conserve la trace de la livraison annulée.
+
 - Aucun effet irréversible ni dépendance ajoutée ; petit ajout de présentation, sans règle de simulation. Route oneshot.
 - `web/src/scene/Surroundings.tsx` : décor statique fusionné par matériau, ressources libérées au remplacement ; palette dans `scene/assets.ts`.
 - `web/src/main.tsx` : montage et cadrage élargi ; `web/check/check.mjs` et `web/check/surroundings.mjs` : dégagement, changements de dimensions, captures ordinateur/mobile.

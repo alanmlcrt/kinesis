@@ -8,15 +8,9 @@ import type { FlowPort } from '../sim/flow.ts'
 // Assets locaux : aucune requête réseau, et une géométrie partagée par matériau.
 export const PALETTE = {
   shell: '#e2e5e7', rubber: '#20262c', steel: '#a8b3be', rack: '#65717c',
-  bin: '#7395a7', rim: '#a0bac7', accent: '#235f8c', floor: '#d5dde2',
+  bin: '#7395a7', rim: '#a0bac7', accent: '#235f8c', floor: '#ffffff',
   background: '#f1f4f6', sky: '#f6f8fa', ground: '#7d8b97', cell: '#aebbc5', section: '#8597a5',
   carton: '#caa366', contents: '#ffffff',
-  site: {
-    grass: '#b1bca3', asphalt: '#818c90', paving: '#d9dcd5', curb: '#c4cbc5',
-    paint: '#eeeeda', car: '#627c8b', carLight: '#dce0dd', rubber: '#303b40',
-    glass: '#506771', metal: '#526268', lamp: '#fff0c9', tail: '#a97667',
-    wood: '#a08e71', leaves: '#799373', soil: '#8d8e78',
-  },
 }
 
 function box(w: number, h: number, d: number, x = 0, y = 0, z = 0, radius = 0) {

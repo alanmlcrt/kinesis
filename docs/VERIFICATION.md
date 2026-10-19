@@ -2,13 +2,10 @@
 
 Chaque modification est testée avant d'être déclarée terminée. Depuis `web/` :
 
-Abords de l’entrepôt (18 octobre) : `check/surroundings.mjs`, inclus dans `npm run check`,
-contrôle un seul décor par scène, les sommets finis, le dégagement rectangulaire du plateau
-et des convoyeurs par AABB de chaque triangle (hors socle sous le sol), les dimensions
-16×16 / 80×64 et la stabilité des compteurs GPU sur deux allers-retours. Captures
-`surroundings-desktop.png`, `surroundings-detail.png`, `surroundings-mobile.png` ; téléphone
-390×844 rechargé à cette taille, panneau de congestion replié par défaut. Ce scénario
-ne teste pas le passage d’un panneau ouvert sur ordinateur à une fenêtre mobile.
+Grille infinie (18 octobre, remplace le décor annulé) : `check/theme.mjs`, inclus dans
+`npm run check`, vérifie les uniformes `infiniteGrid` et `followCamera` du composant
+drei et l’absence du décor, puis le sol blanc aux dimensions du plan, opaque et
+au-dessus de la grille extérieure. Captures habituelles `scene-20.png` et `mobile.png`.
 
 Lot de détour des 15–17 octobre 2026 : quatre tests ajoutés dans `sim/rhcr.test.ts`.
 Commande ciblée : `rtk proxy node --test --test-name-pattern "détour|trajet engagé" src/sim/rhcr.test.ts`.
