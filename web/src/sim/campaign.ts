@@ -12,8 +12,9 @@ export type Configuration = { name: string; layout: Layout; control?: Control }
 export type CampaignParams = { configurations: Configuration[]; base: Base | null; fleets: number[]; replications: number; seconds: number; seed: number }
 export const FROZEN_STEPS = 1200 // réplication figée : aucune ligne servie pendant ses 120 dernières secondes simulées
 // Séries par fenêtre (incréments) : assez pour refaire tout le calcul depuis l'export.
-// frozenSince : présent seulement si figée, dernier instant de service en secondes simulées (0 si aucune ligne).
-export type Replication = { configuration: number; fleet: number; seed: number; served: number[]; lost: number[]; free: number[]; controlStats?: ControlStats; frozenSince?: number }
+// served : bacs ; lines : lignes de commande servies (Demand.served) ; frozenSince : présent seulement si figée,
+// dernier instant de service en secondes simulées (0 si aucune ligne).
+export type Replication = { configuration: number; fleet: number; seed: number; served: number[]; lines: number[]; lost: number[]; free: number[]; controlStats?: ControlStats; frozenSince?: number }
 export type Interval = { mean: number; half: number }
 export type FleetResult = {
   configuration: number; fleet: number; warmupSeconds: number; detected: boolean; frozen: number
@@ -67,16 +68,16 @@ export function replicationSeeds(seed: number, count: number): number[] {
 }
 
 export function runReplication(layout: Layout, fleet: number, seed: number, seconds: number, configuration = 0, control?: Control): Replication {
-  const s = createSim(seed, fleet, layout, control), out: Replication = { configuration, fleet, seed, served: [], lost: [], free: [] }
+  const s = createSim(seed, fleet, layout, control), out: Replication = { configuration, fleet, seed, served: [], lines: [], lost: [], free: [] }
   const windows = Math.floor(seconds / (WINDOW_STEPS * DT))
-  let served = 0, lost = 0, free = 0, lines = s.demand.served, lastLine = 0, steps = 0
+  let served = 0, lost = 0, free = 0, lines = s.demand.served, windowLines = lines, lastLine = 0, steps = 0
   for (let w = 0; w < windows; w++) {
     for (let i = 0; i < WINDOW_STEPS; i++) {
       step(s); steps++
       if (s.demand.served !== lines) { lines = s.demand.served; lastLine = steps }
     }
     const total = completedServices(s)
-    out.served.push(total - served); out.lost.push(s.lostSteps - lost); out.free.push(s.freeSteps - free)
+    out.served.push(total - served); out.lines.push(lines - windowLines); windowLines = lines; out.lost.push(s.lostSteps - lost); out.free.push(s.freeSteps - free)
     served = total; lost = s.lostSteps; free = s.freeSteps
   }
   if (control) out.controlStats = { ...s.controlStats }
@@ -110,13 +111,14 @@ export function mser5(series: number[]): { windows: number; detected: boolean } 
 }
 
 // Quantile 0,975 de la loi de Student, 1 à 29 degrés de liberté (R de 2 à 30).
+// ponytail: au-delà de 29 degrés, la valeur à 29 (plus large que la vraie, donc prudente) ; table complète si l'écart compte.
 const T975 = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
   2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045]
 
 export function interval(values: number[]): Interval {
   const n = values.length, mean = values.reduce((a, v) => a + v, 0) / n
   const variance = values.reduce((a, v) => a + (v - mean) ** 2, 0) / (n - 1)
-  return { mean, half: T975[n - 2] * Math.sqrt(variance / n) }
+  return { mean, half: T975[Math.min(n - 2, T975.length - 1)] * Math.sqrt(variance / n) }
 }
 
 const sum = (values: number[], from: number) => { let s = 0; for (let i = from; i < values.length; i++) s += values[i]; return s }

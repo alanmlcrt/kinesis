@@ -106,8 +106,8 @@ précision.
 
 ## Lab (étape Lab, définitions du 18 octobre 2026)
 
-Écrites avant le code (spec `docs/bmad/specs/spec-lab/SPEC.md`). Les valeurs marquées
-« à mesurer au lot CAP-3 » seront fixées après mesure dans le navigateur, jamais estimées.
+Écrites avant le code (spec `docs/bmad/specs/spec-lab/SPEC.md`). Minimum et durée
+fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
 
 - **Réplication figée** (blocage du pilotage) : aucune ligne servie (`demand.served`)
   pendant les 1 200 derniers pas (120 s simulées) de la réplication, donc figée jusqu'à la
@@ -119,10 +119,26 @@ précision.
   dans le temps perdu, ni dans la moyenne, ni dans l'IC ; leur nombre est donné à côté de
   R. Moins de 2 réplications non figées : aucun chiffre pour cette flotte. Constat, pas
   une preuve d'interblocage ; la détection reste en place après les règles de sécurité.
-- **Convergence** : demi-largeur de l'IC 95 % ≤ 5 % de la moyenne, calculée sur les
-  réplications non figées, avec un minimum de réplications non figées et un plafond de
-  temps (à mesurer au lot CAP-3). Plafond atteint sans convergence : « incertain », aucun
-  chiffre.
+- **Convergence** (`sim/convergence.ts`, `converge`) : lignes/h en durée complète par
+  réplication (lignes servies sur [0, T] / T, série `Replication.lines`) ; convergé quand au
+  moins 2 réplications non figées (minimum) donnent une demi-largeur d'IC 95 % ≤ 5 % de la
+  moyenne, moyenne nulle exclue. Plafond = budget de temps du lancement entier (10 min
+  d'horloge, 1 à 3 candidats), reçu par `converge` sous forme de booléen « épuisé » : épuisé
+  sans convergence = « incertain », aucun chiffre. Les figées consomment le budget, restent
+  hors minimum et hors IC. Au-delà de 30 réplications, quantile de Student à 29 degrés
+  (2,045), plus large que le vrai. Nombre de réplications dépendant de la machine (vitesse),
+  accepté par Alan ; le minimum, lui, n'en dépend pas (résultats simulés déterministes).
+- **Minimum, mesure du 19 octobre** (`node check/duration.mjs minimum 1800 <journal>`,
+  journal `docs/bmad/lab-minimum.jsonl`) : 8 modèles prêts (48 × 32, 4 niveaux, 4 stations),
+  flotte à 60 % de la capacité, pilotage par défaut, 10 graines (`replicationSeeds(1, 10)`),
+  1 800 s. Critère : plus petit k ≥ 2 tel que, sur chaque cas ayant au moins k non figées, la
+  moyenne des k premières soit à ±5 % de celle de toutes ; résultat k = 2. Recoupé en rejouant
+  la règle pas à pas : partout où elle converge (Skypod en 3 à 6 réplications, Classique en 8
+  et 10), moyenne à ±1,2 % de celle des 10 ; AutoStore grille et deux côtés non convergés à
+  10 ; lifts-balanced figé 10/10, donc sans effet sur k ; autostore-two figé 1/10. Moyennes
+  de référence des deux AutoStore elles-mêmes non convergées. k = 2 est la plus petite valeur
+  possible : le critère ne l'a pas contredit, il ne la prouve pas. Un seul jeu de 10 graines
+  par cas, flotte unique : rien n'est garanti pour d'autres flottes ou plans.
 - **Robots retenus** : plus petite flotte effectivement simulée dont la borne basse de
   l'IC 95 % dépasse l'objectif ; jamais interpolée entre deux flottes.
 - **Équivalence** : deux candidats dont les IC 95 % se chevauchent sont dits
@@ -130,9 +146,19 @@ précision.
 - **Plage de robots** : flottes 1, 2, 3… simulées une à une, sans saut ni dichotomie,
   jusqu'au plateau confirmé (critère de saturation de 7d : 95 % du maximum tenu par les
   deux flottes suivantes) ou à la capacité du plan.
-- **Durée d'une réplication** : fixée par le lab, assez longue pour conclure (en flux,
-  1 800 s ne voient que la vidange du stock) ; valeur à mesurer au lot CAP-3, modifiable
-  seulement en mode expert.
+- **Durée d'une réplication** : 1 800 s simulées pour tout point du Lab, horizon déclaré
+  (décision d'Alan du 19 octobre) : le verdict se lit « lignes/h sur la première
+  demi-heure », pas un régime établi. Modifiable seulement en mode expert. Mesure qui l'a
+  motivée (`node check/duration.mjs floor <journal>`, journal `docs/bmad/lab-plancher.jsonl`,
+  mêmes plans et flotte, graines 1 et 2, une réplication de 10 800 s par cas, lignes/h relevé
+  de 300 à 10 800 s, un seul run par cas) : à ±5 % de la valeur à 10 800 s dès 300 s seulement
+  en skypod-flow ; aucun relevé avant 10 800 s ne tient sur l'ensemble (stabilité à 3 h non
+  démontrée : autostore-two bouge encore de −9 % entre 7 200 et 10 800 s) ; lignes/h baisse (classic-back 490 → 283, classic-cross
+  556 → 415, autostore-two 840 → 682, skypod-dense 1 352 → 1 226 ; graine 1). Sur 1 800 s,
+  lignes/h dépasse donc la valeur à 3 h jusqu'à +73 % (un seul run). Plus de 120 s : le figement reste
+  détectable. Temps réel indicatif (Node, 8 en parallèle, un seul run) : une réplication de
+  1 800 s à 60 % prend 2 s en Classique, 20 à 31 s en Skypod et AutoStore, 64 s en Lifts ;
+  le temps par seconde simulée n'est à peu près constant qu'en Skypod.
 - **Règles de sécurité du pilotage (CAP-8), mesure avant/après** : `node check/frozen.mjs
   <dossier sim/> <journal.jsonl>` (depuis `web/`), 8 réplications en parallèle, résultat ajouté au journal
   dès qu'il arrive et reprise sans refaire les réplications abouties. Plans : les 8 modèles prêts de Concevoir

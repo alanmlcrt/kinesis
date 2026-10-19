@@ -52,7 +52,7 @@ test('Effet : écart des moyennes, net seulement si les intervalles extrêmes so
 test('Durée complète : conserve les sorties transitoires, zéros et diagnostic de fin, sans mélange avec après chauffe', () => {
   const params = { ...p, measurement: 'horizon' as const, factors: [{ factor: 'fleet' as const, values: [2, 4] }] }
   const reps = studyJobs(params).map((j) => ({ configuration: j.run, fleet: j.fleet, seed: j.seed,
-    served: [...Array(20).fill(j.run === 0 ? 10 : 0), ...Array(20).fill(0)], lost: Array(40).fill(10), free: Array(40).fill(0) }))
+    served: [...Array(20).fill(j.run === 0 ? 10 : 0), ...Array(20).fill(0)], lines: [], lost: Array(40).fill(10), free: Array(40).fill(0) }))
   const a = analyzeStudy(params, reps)
   assert.equal(a.reference.meanThroughput.mean, 1800)
   assert.equal(a.reference.warmupSeconds, 0)

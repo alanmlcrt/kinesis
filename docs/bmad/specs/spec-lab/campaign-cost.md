@@ -28,7 +28,7 @@ choisir la règle de plage ; minimum, plafond et durée simulée restent à mesu
 
 1. Temps d'une flotte n interpolé linéairement entre (0, 0) et les flottes mesurées à
    25, 60 et 100 % de la capacité.
-2. Temps proportionnel à la durée simulée. Indice seulement : 300 s seuls → 1 800 s sous
+2. Temps proportionnel à la durée simulée. **Démentie hors Skypod le 19 octobre** (`check/duration.mjs floor`, un seul run) : temps par seconde simulée à peu près constant en Skypod RHCR, divisé par 2 à 3 entre 300 et 10 800 s en Classique et AutoStore. Indice seulement : 300 s seuls → 1 800 s sous
    charge donnent un rapport de 5 à 13 selon les cas (charge différente, pas une preuve).
 3. Horloge = somme des temps / 7,6 (parallélisme mesuré sous Node). Le navigateur
    (`Analysis.tsx`) lance au plus 4 Workers : au moins deux fois plus long, non mesuré.

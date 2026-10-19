@@ -59,7 +59,8 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) ; table de réservations partagée par période, caches (voisins, distances au but) non énumérables sur l'état | `route`, `search`, `Control` |
 | `candidates.ts` | Lab : 1 à 3 candidats (plans enregistrés + pilotage) sous la demande commune d'un cahier | `prepareCandidates(brief, candidates)` → par candidat `{ name, layout, control }` (demande du cahier, `grouping`/`caps` du candidat) ou `{ name, reason }` (stock, surface ou bacs insuffisants, jamais simulé) ; `defaultMethod` (pilotage par défaut, aussi utilisé par `main.tsx` et `preferences.ts`), `controlFor` (aussi utilisé par `main.tsx`) |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
-| `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, réplications figées exclues, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `FROZEN_STEPS`, `analyzeFleet`, `pareto` |
+| `campaign.ts` | Protocole de mesure : réplications (bacs et lignes par fenêtre), chauffe MSER-5, IC 95 %, réplications figées exclues, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `FROZEN_STEPS`, `analyzeFleet`, `pareto` |
+| `convergence.ts` | Lab : décision de convergence d'un point (candidat × flotte), lignes/h en durée complète, budget du lancement reçu en booléen | `converge(reps, exhausted, minimum)` → `continue`, `converged` (moyenne, demi-largeur) ou `uncertain` (sans chiffre) ; `linesPerHour`, `MIN_REPLICATIONS`, `LAB_SECONDS` |
 | `study.ts` | Banc d’essai : points « un paramètre à la fois », effets, plans régénérés | `pointOf`, `studyPlan`, `studyJobs`, `analyzeStudy` |
 
 Modèle de cellules : sol `width × depth`, 4 voisins. Cases paires (x et z pairs) =
@@ -176,6 +177,9 @@ visible et la grille ne traverse pas l’intérieur. Cadrage centré sur l’ent
 `node check/frozen.mjs <dossier sim/> <journal.jsonl>` (reprise possible) (depuis `web/`, hors `npm run verify`) compte les
 réplications figées des 8 modèles prêts × 4 pilotages × 3 flottes × 2 graines, un processus
 par réplication ; mesure avant/après des règles de sécurité (protocole dans `experiment-protocol`).
+`node check/duration.mjs floor <journal.jsonl>` et `minimum <T> <journal.jsonl>` (même reprise, hors `npm run verify`)
+mesurent lignes/h de 300 à 10 800 s et le minimum de réplications du Lab (8 modèles prêts à 60 %, protocole dans
+`experiment-protocol`) ; sortie en échec si une réplication a échoué.
 `FINGERPRINT_METHODS=whole node check/fingerprint.mjs <dossier sim/ de référence>` compare pas à pas deux moteurs
 (empreinte de l'état observable) ; `node check/speed.mjs [<dossier sim/>]` donne temps réel et lignes servies de 8 cas
 lents, un à la fois (machine non chargée, un seul run).

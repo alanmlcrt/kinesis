@@ -31,6 +31,9 @@ test('intervalle de confiance à 95 % (Student)', () => {
   assert.equal(mean, 3)
   assert.ok(Math.abs(half - 2.776 * Math.sqrt(2.5 / 5)) < 1e-12)
   assert.ok(Math.abs(interval([10, 12]).half - 12.706 * 1) < 1e-12)
+  // Au-delà de 30 réplications : quantile à 29 degrés (2,045), plus large que le vrai.
+  const many = Array.from({ length: 40 }, (_, i) => i % 2)
+  assert.ok(Math.abs(interval(many).half - 2.045 * Math.sqrt(10 / 39 / 40)) < 1e-12)
 })
 
 test('réplication : déterministe et identique au moteur pas à pas', () => {
@@ -43,13 +46,15 @@ test('réplication : déterministe et identique au moteur pas à pas', () => {
   assert.equal(total(rep.served), s.robots.reduce((x, r) => x + r.visits, 0))
   assert.equal(total(rep.lost), s.lostSteps)
   assert.equal(total(rep.free), s.freeSteps)
+  assert.equal(rep.lines.length, rep.served.length)
+  assert.equal(total(rep.lines), s.demand.served)
 })
 
 test('analyse d’une flotte : chauffe commune la plus longue, débit et ratio après chauffe', () => {
   const steady = Array.from({ length: 100 }, (_, i) => 1 + i % 2)
   const reps = [
-    { configuration: 0, fleet: 4, seed: 1, served: [...Array(10).fill(0), ...steady], lost: Array(110).fill(2), free: Array(110).fill(4) },
-    { configuration: 0, fleet: 4, seed: 2, served: [...Array(20).fill(0), ...steady.slice(10)], lost: Array(110).fill(1), free: Array(110).fill(4) },
+    { configuration: 0, fleet: 4, seed: 1, served: [...Array(10).fill(0), ...steady], lines: [], lost: Array(110).fill(2), free: Array(110).fill(4) },
+    { configuration: 0, fleet: 4, seed: 2, served: [...Array(20).fill(0), ...steady.slice(10)], lines: [], lost: Array(110).fill(1), free: Array(110).fill(4) },
   ]
   const r = analyzeFleet(reps)
   assert.deepEqual(r.replicationWarmupSeconds, [100, 200])
