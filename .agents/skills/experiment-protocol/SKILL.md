@@ -220,9 +220,24 @@ précision.
   réservées pendant chaque transit ; sommet final tenu jusqu'au prochain plan. Horizon
   en déplacements de 0,5 s. Approche conservatrice, sans garantie de progrès en flotte
   dense, ni revendication de RHCR validé (étape 9).
+- **Planification périodique (19 octobre 2026, fenêtre, RHCR, cession)** : toute la flotte
+  est planifiée d'un coup toutes les 10 pas (1 s, `PERIOD`), avant les déplacements, par
+  identifiant croissant, contre une seule table de réservations (robots × instants)
+  construite une fois par période et mise à jour à chaque trajet engagé ou cédé ; aucune
+  recherche entre deux périodes. Préfixe engagé en RHCR et cession : au moins une période
+  de déplacement (coupe au premier sommet tenable atteint à 10 pas ou plus), sinon tout le
+  trajet trouvé ; en fenêtre, trajet vers le sommet tenable le plus proche du but dans
+  l'horizon, comme avant.
+  Attente sans trajet hors du but d'ici la période suivante comptée en temps perdu (un robot
+  arrivé au but qui attend la période pour sa tâche suivante ne l'est pas, comme avant).
+  Planification « à la RHCR » (fenêtre glissante priorisée), sans revendiquer de reproduire
+  l'article ni ses résultats. Trajet entier
+  inchangé pas à pas (empreinte `check/fingerprint.mjs`). Débits, figements et
+  opérations antérieurs au 19 octobre en fenêtre/RHCR/cession : non comparables.
 - Budget par recherche : nombre maximal d'opérations, jamais une durée réelle.
-  Une opération = un candidat voisin examiné, une insertion robot/pas dans la table
-  espace-temps ou un test temporel de collision. BFS libre servant au temps perdu exclu.
+  Une opération = un candidat voisin examiné (carte des distances au but comprise, même
+  quand elle est reprise du cache) ou un test temporel de collision. La table de
+  réservations partagée n'est plus comptée par recherche. BFS libre servant au temps perdu exclu.
   Si épuisé : préfixe sûr déjà trouvé ou attente ; nombre d'épuisements exporté.
 - Opérations, recherches et épuisements : totaux bruts des R réplications, chauffe
   incluse, reproductibles. Temps réel : durée totale des réplications (simulation,

@@ -412,6 +412,9 @@ avec eux ; le tableau ci-dessous décrit l'étape 7d telle qu'elle a été véri
 | Budget en opérations, épuisement sans réservation résiduelle, attente comptée | `control.test.ts` |
 | Traversée d'une source libérée dans le futur, attente temporelle, pas de collision | `control.test.ts`, couloir à deux robots et stress de flotte |
 | Régression : attendre sur une colonne conserve son verrou, sans double compte du temps perdu | `control.test.ts` |
+| Planification périodique (19 octobre) : recherches seulement aux pas de période, attente hors du but comptée en temps perdu, aucun conflit sur les 8 modèles × fenêtre/RHCR/cession | `control.test.ts`, `invariants.test.ts` |
+| Trajet entier inchangé pas à pas après la planification périodique | `FINGERPRINT_METHODS=whole node check/fingerprint.mjs <sim/ du commit d2a60e9>` (hors `npm test`) |
+| Temps réel de 8 cas lents | `node check/speed.mjs`, un seul run par cas, machine non chargée |
 | Même plan et base explicite, paramètres vides/invalides, deux plans refusés | `control.mjs` |
 | Worker, annulation après progression, erreur récupérable, focus et fermeture pendant le calcul | `control.mjs` |
 | Export avec paramètres, séries, opérations et durées ; Worker identique à Node, résultats recalculés | `control.mjs`, huit réplications, deux méthodes et flottes 2/4 |

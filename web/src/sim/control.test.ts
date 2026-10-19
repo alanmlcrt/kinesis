@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_CONTROL, nodeOf, route, validateControl } from './control.ts'
-import { createSim, robotPosition, step, type State, onGround } from './sim.ts'
-import { regularLayout, DEFAULT_LAYOUT, PRESETS, templateLayout } from './layout.ts'
+import { createSim, robotPosition, step, type State, onGround, PERIOD } from './sim.ts'
+import { regularLayout, DEFAULT_LAYOUT, PRESETS, TEMPLATES, templateLayout, validateLayout } from './layout.ts'
 import { runReplication, validateCampaign } from './campaign.ts'
 
 const windowControl = { ...DEFAULT_CONTROL, method: 'window' as const }
@@ -153,7 +153,8 @@ test('fenêtre : flotte de 300 robots, réservations et occupations sûres', () 
 test('cession : invariants, déterminisme et places cédées sur plan dense', () => {
   const layout = templateLayout('skypod-dense', DEFAULT_LAYOUT.width, DEFAULT_LAYOUT.depth, DEFAULT_LAYOUT.levels, 2)
   const run = () => {
-    const s = createSim(1, 60, layout, { ...DEFAULT_CONTROL, method: 'yield' })
+    // 90 robots : avec la planification périodique, aucune cession à 60 sur ces 300 s (1 à 90).
+    const s = createSim(1, 90, layout, { ...DEFAULT_CONTROL, method: 'yield' })
     for (let i = 0; i < 3000; i++) { step(s); if (i % 50 === 0) invariant(s) }
     invariant(s)
     return s
@@ -248,4 +249,41 @@ test('sécurité R2 : RHCR ne coupe jamais le trajet sur une attente à la case 
   const kept = a.path.slice(0, a.pathLength)
   assert.equal(kept[0], 58, 'attente temporelle nécessaire')
   assert.notEqual(kept.at(-1), 58, 'préfixe gardé réduit à des attentes sur place')
+})
+
+// Planification périodique (fenêtre, RHCR, cession) : aucune recherche entre deux périodes, toute la flotte d'un coup.
+test('fenêtre, RHCR, cession : recherches seulement aux pas de période', () => {
+  for (const method of ['window', 'rhcr', 'yield'] as const) {
+    const s = createSim(2, 40, DEFAULT_LAYOUT, { ...DEFAULT_CONTROL, method })
+    let searches = 0
+    for (let i = 0; i < 600; i++) {
+      const tick = s.tick
+      step(s)
+      if (s.controlStats.searches !== searches) assert.equal(tick % PERIOD, 0, `${method} : recherche au pas ${tick}`)
+      searches = s.controlStats.searches
+    }
+    assert.ok(searches > 0 && s.demand.served > 0, method)
+  }
+})
+
+// Planification périodique : sur les 8 modèles prêts, flotte à 60 % de la capacité, aucun conflit en fenêtre, RHCR, cession.
+test('planification périodique : aucun conflit sur les 8 modèles prêts', () => {
+  for (const t of TEMPLATES) for (const method of ['window', 'rhcr', 'yield'] as const) {
+    const layout = templateLayout(t.id, 24, 16, 3, 2)
+    checked(layout, Math.max(1, Math.round(validateLayout(layout) * .6)), 1, 120, { ...DEFAULT_CONTROL, method })
+  }
+})
+
+// Attente d'un robot sans trajet hors de son but jusqu'à la période suivante : comptée en temps perdu, à sa case.
+test('planification périodique : attente hors du but comptée en temps perdu', () => {
+  const s = createSim(1, 40, DEFAULT_LAYOUT, { ...DEFAULT_CONTROL, method: 'rhcr' })
+  let checks = 0
+  for (let i = 0; i < 1200; i++) {
+    const waiting = s.tick % PERIOD !== 0 ? s.robots.filter((r) => r.pathIndex === r.pathLength && onGround(s, r) && nodeOf(s, r) !== r.goal) : []
+    const before = waiting.map((r) => s.lost[r.level * s.width * s.depth + r.z * s.width + r.x])
+    step(s)
+    // Chaque robot en attente pendant ce pas (hors période) ajoute un pas perdu à sa case.
+    waiting.forEach((r, k) => { checks++; assert.ok(s.lost[r.level * s.width * s.depth + r.z * s.width + r.x] > before[k], `robot ${r.id} au pas ${s.tick - 1}`) })
+  }
+  assert.ok(checks > 0, 'aucune attente observée')
 })

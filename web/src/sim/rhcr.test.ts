@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { rollingWindow, type Graph } from './rhcr.ts'
-import { createSim, step, type State, onGround } from './sim.ts'
+import { createSim, step, type State, onGround, PERIOD, STEPS_PER_CELL } from './sim.ts'
 import { DEFAULT_CONTROL, nodeOf, route } from './control.ts'
 import { DEFAULT_LAYOUT, regularLayout, withProfile } from './layout.ts'
 import { runReplication } from './campaign.ts'
@@ -106,7 +106,8 @@ test('RHCR entrepôt : détour guidé autour d’un robot arrêté, trajet engag
     const moving = structuredClone(s)
     const beforeB = structuredClone(b)
     assert.equal(route(s, a, 2, 'home'), true)
-    assert.equal(a.pathLength, 1); assert.equal(a.path[0], 16)
+    // Préfixe d'au moins une période (2 déplacements), coupé au premier sommet tenable.
+    assert.equal(a.pathLength, 2); assert.deepEqual(a.path.slice(0, 2), [16, 32])
     assert.equal(s.reserved[16], a.id); assert.deepEqual(b, beforeB)
     assert.ok(s.controlStats.operations <= s.controlStats.searches * s.control.budget)
     const bounded = structuredClone(s)
@@ -160,7 +161,7 @@ test('RHCR warehouse: tail discarded, goal retained, exhausted budget safe', () 
   const s = createSim(3, 1, regularLayout(16, 16, 2, 3, 2, 2), control), r = s.robots[0]
   const goal = s.columns[0].cell
   assert.equal(route(s, r, goal, 'toRack'), true)
-  assert.equal(r.pathLength, 1); assert.equal(r.goal, goal)
+  assert.ok(r.pathLength * STEPS_PER_CELL >= PERIOD, 'préfixe d’au moins une période'); assert.equal(r.goal, goal)
   const small = createSim(3, 20, DEFAULT_LAYOUT, { ...control, budget: 100 })
   for (let i = 0; i < 100; i++) { step(small); safety(small) }
   assert.ok(small.controlStats.exhausted > 0)

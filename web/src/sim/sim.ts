@@ -14,6 +14,7 @@ export const STATION_STEPS = 16 // transfert station : montée, manipulation, re
 export const ENGAGEMENT_STEPS = 5
 export const LEAD = 3 // avance par défaut, voir Control.lead
 export const STATION_QUEUE = 2
+export const PERIOD = 10 // fenêtre, RHCR, cession : planification de la flotte toutes les 10 pas (1 s) ; le trajet entier garde ses départs décalés (tick % 10), indépendants
 
 export type Phase = 'idle' | 'toRack' | 'engageTake' | 'upTake' | 'take' | 'downTake' |
   'bufferToStation' | 'toStation' | 'service' | 'bufferToReturn' | 'toReturn' |
@@ -207,11 +208,92 @@ function putAuto(s: State, r: Robot, b: Bin): void {
   }
 }
 
+// Départ de tâche ou étape suivante d'un robot sans trajet : choix du bac, file de station, trajet.
+function decide(s: State, r: Robot, round: number): void {
+  const auto = s.layout.profile === 'autostore', lift = s.layout.profile === 'lifts'
+  const b = r.bin === -1 ? undefined : s.bins[r.bin]
+  if (r.phase === 'idle') {
+    // Anti-famine : au plus LEAD cycles d'avance sur le robot le plus lent (avant : 0, la flotte attendait le dernier).
+    if (!s.layout.flow && r.returns > round + (s.control.lead ?? LEAD)) return
+    if (s.layout.flow) {
+      let receiving = false
+      for (const incoming of s.bins) if (incoming.status === 'ready' && incoming.reservedBy === -1) {
+        r.station = s.ports[incoming.flowPort].cell
+        if (admitted(s, r) && route(s, r, r.station, 'toStation')) {
+          r.bin = r.targetBin = incoming.id; r.column = -1; r.job = 'receive'; r.dropBuffer = false
+          incoming.reservedBy = r.id; receiving = true; break
+        }
+      }
+      if (receiving) return
+      r.station = s.ports[s.outlets[(r.id + r.returns) % s.outlets.length]].cell
+    }
+    // Plus ancienne ligne dont la référence a un bac libre ; parmi ses bacs, coût d'accès le plus faible
+    // vers la station, départage par identifiant. Chaque référence n'est examinée qu'une fois.
+    const sx = r.station % s.width, sz = Math.floor(r.station / s.width), tried = new Set<number>()
+    let bin: Bin | undefined, line = -1
+    for (let i = 0; i < s.demand.lines.length && !bin; i++) {
+      const reference = s.demand.lines[i]
+      if (tried.has(reference)) continue
+      tried.add(reference)
+      let best = Infinity
+      for (const id of s.binsByReference[reference]) {
+        const b = s.bins[id], cell = s.columns[b.column].cell
+        if (s.layout.flow && b.status !== 'stored' || b.reservedBy !== -1 || b.carrier !== -1 || !lift && s.columns[b.column].owner !== -1) continue
+        const cost = Math.abs(cell % s.width - sx) + Math.abs(Math.floor(cell / s.width) - sz) + (auto ? s.stacks[b.column].length - b.level : b.level)
+        if (cost < best) { best = cost; bin = b; line = i }
+      }
+    }
+    if (!bin) want(s, r, false)
+    else if (want(s, r, route(s, r, stockNode(s, bin), 'toRack'))) {
+      const col = s.columns[bin.column]
+      // Batch : avec la ligne choisie, les suivantes de même référence, jusqu'au plafond, relevées avant toute
+      // prise puis prises de la dernière à la première (les remplaçantes s'ajoutent en fin de file).
+      const settings = demandSettings(s.layout), taken = [line]
+      if (settings.grouping === 'batch') {
+        const cap = capOf(settings, bin.article)
+        for (let j = line + 1; j < s.demand.lines.length && taken.length < cap; j++) if (s.demand.lines[j] === bin.article) taken.push(j)
+      }
+      for (let k = taken.length - 1; k >= 0; k--) r.lines.push(takeLine(s.demand, s.layout, taken[k]))
+      r.targetBin = bin.id
+      r.bin = auto ? s.stacks[bin.column].at(-1)! : bin.id
+      r.job = r.bin === bin.id ? 'serve' : 'dig'
+      r.column = bin.column
+      bin.reservedBy = r.id
+      s.bins[r.bin].reservedBy = r.id
+      if (!lift) col.owner = r.id
+    }
+  } else if (auto && r.phase === 'toRack') {
+    const target = r.job === 'restore' ? r.home : stockNode(s, b!)
+    if (nodeOf(s, r) === target) { arrive(s, r); phase(r, 'take') }
+    else want(s, r, route(s, r, target, 'toRack'))
+  } else if (r.phase === 'toReturn') {
+    const col = s.columns[b!.column]
+    const target = auto && r.dropBuffer ? r.home : stockNode(s, b!)
+    if (want(s, r, (lift || col.owner === -1 || col.owner === r.id) && route(s, r, target, 'toReturn'))) { if (!lift) col.owner = r.id; r.column = b!.column }
+  } else if (r.phase === 'toStation') want(s, r, admitted(s, r) && route(s, r, r.station, 'toStation'))
+  else if (r.phase === 'bufferToStation') {
+    // Libérer la colonne via le trajet direct ; la baie reste un repli si la station est indisponible.
+    if (!want(s, r, admitted(s, r) && route(s, r, r.station, 'toStation'))) route(s, r, r.home, 'bufferToStation')
+  } else if (r.phase === 'bufferToReturn') {
+    const col = s.columns[b!.column]
+    const target = auto && r.dropBuffer ? r.home : stockNode(s, b!)
+    if (want(s, r, (lift || col.owner === -1 || col.owner === r.id) && route(s, r, target, 'toReturn'))) { if (!lift) col.owner = r.id; r.column = b!.column }
+    else route(s, r, r.home, 'bufferToReturn')
+  } else if (r.phase === 'home') want(s, r, route(s, r, r.home, 'home'))
+}
+
 export function step(s: State): void {
   const cells = s.width * s.depth, auto = s.layout.profile === 'autostore', lift = s.layout.profile === 'lifts', direct = auto || lift
   if (s.layout.flow) advanceFlow(s)
   let round = Infinity
   for (const r of s.robots) if (r.returns < round) round = r.returns
+  // Fenêtre, RHCR, cession : toute la flotte planifiée d'un coup à chaque période, par identifiant, avant les
+  // déplacements, contre une seule table de réservations (fenêtre glissante priorisée, à la RHCR). Aucune recherche entre deux.
+  if (s.control.method !== 'whole' && s.tick % PERIOD === 0) for (const r of s.robots) {
+    if (r.pathIndex < r.pathLength) continue
+    if (nodeOf(s, r) !== r.goal) want(s, r, route(s, r, r.goal, r.phase))
+    else decide(s, r, round)
+  }
   // Priorité fixe par identifiant, essais de départ espacés et décalés entre robots.
   for (const r of s.robots) {
     if (r.blocked && r.pathIndex === r.pathLength) {
@@ -250,8 +332,10 @@ export function step(s: State): void {
       }
       continue
     }
+    // Fenêtre, RHCR, cession : trajet replanifié seulement à la période ; l'attente d'ici là compte comme temps perdu.
+    // Premier pas d'attente compté ici (le décompte en tête de boucle ne voyait pas encore le robot bloqué).
     if (s.control.method !== 'whole' && nodeOf(s, r) !== r.goal) {
-      want(s, r, route(s, r, r.goal, r.phase))
+      if (!r.blocked) { r.blocked = true; s.lost[r.level * cells + r.z * s.width + r.x]++; s.lostSteps++ }
       continue
     }
     const b = r.bin === -1 ? undefined : s.bins[r.bin]
@@ -303,76 +387,7 @@ export function step(s: State): void {
         if (auto && s.buffers[r.id].length) autoPickup(s, r, true)
         else { r.bin = -1; phase(r, 'home') }
       }
-    } else if (s.tick % 10 === r.id % 10) {
-      if (r.phase === 'idle') {
-        // Anti-famine : au plus LEAD cycles d'avance sur le robot le plus lent (avant : 0, la flotte attendait le dernier).
-        if (!s.layout.flow && r.returns > round + (s.control.lead ?? LEAD)) continue
-        if (s.layout.flow) {
-          let receiving = false
-          for (const incoming of s.bins) if (incoming.status === 'ready' && incoming.reservedBy === -1) {
-            r.station = s.ports[incoming.flowPort].cell
-            if (admitted(s, r) && route(s, r, r.station, 'toStation')) {
-              r.bin = r.targetBin = incoming.id; r.column = -1; r.job = 'receive'; r.dropBuffer = false
-              incoming.reservedBy = r.id; receiving = true; break
-            }
-          }
-          if (receiving) continue
-          r.station = s.ports[s.outlets[(r.id + r.returns) % s.outlets.length]].cell
-        }
-        // Plus ancienne ligne dont la référence a un bac libre ; parmi ses bacs, coût d'accès le plus faible
-        // vers la station, départage par identifiant. Chaque référence n'est examinée qu'une fois.
-        const sx = r.station % s.width, sz = Math.floor(r.station / s.width), tried = new Set<number>()
-        let bin: Bin | undefined, line = -1
-        for (let i = 0; i < s.demand.lines.length && !bin; i++) {
-          const reference = s.demand.lines[i]
-          if (tried.has(reference)) continue
-          tried.add(reference)
-          let best = Infinity
-          for (const id of s.binsByReference[reference]) {
-            const b = s.bins[id], cell = s.columns[b.column].cell
-            if (s.layout.flow && b.status !== 'stored' || b.reservedBy !== -1 || b.carrier !== -1 || !lift && s.columns[b.column].owner !== -1) continue
-            const cost = Math.abs(cell % s.width - sx) + Math.abs(Math.floor(cell / s.width) - sz) + (auto ? s.stacks[b.column].length - b.level : b.level)
-            if (cost < best) { best = cost; bin = b; line = i }
-          }
-        }
-        if (!bin) want(s, r, false)
-        else if (want(s, r, route(s, r, stockNode(s, bin), 'toRack'))) {
-          const col = s.columns[bin.column]
-          // Batch : avec la ligne choisie, les suivantes de même référence, jusqu'au plafond, relevées avant toute
-          // prise puis prises de la dernière à la première (les remplaçantes s'ajoutent en fin de file).
-          const settings = demandSettings(s.layout), taken = [line]
-          if (settings.grouping === 'batch') {
-            const cap = capOf(settings, bin.article)
-            for (let j = line + 1; j < s.demand.lines.length && taken.length < cap; j++) if (s.demand.lines[j] === bin.article) taken.push(j)
-          }
-          for (let k = taken.length - 1; k >= 0; k--) r.lines.push(takeLine(s.demand, s.layout, taken[k]))
-          r.targetBin = bin.id
-          r.bin = auto ? s.stacks[bin.column].at(-1)! : bin.id
-          r.job = r.bin === bin.id ? 'serve' : 'dig'
-          r.column = bin.column
-          bin.reservedBy = r.id
-          s.bins[r.bin].reservedBy = r.id
-          if (!lift) col.owner = r.id
-        }
-      } else if (auto && r.phase === 'toRack') {
-        const target = r.job === 'restore' ? r.home : stockNode(s, b!)
-        if (nodeOf(s, r) === target) { arrive(s, r); phase(r, 'take') }
-        else want(s, r, route(s, r, target, 'toRack'))
-      } else if (r.phase === 'toReturn') {
-        const col = s.columns[b!.column]
-        const target = auto && r.dropBuffer ? r.home : stockNode(s, b!)
-        if (want(s, r, (lift || col.owner === -1 || col.owner === r.id) && route(s, r, target, 'toReturn'))) { if (!lift) col.owner = r.id; r.column = b!.column }
-      } else if (r.phase === 'toStation') want(s, r, admitted(s, r) && route(s, r, r.station, 'toStation'))
-      else if (r.phase === 'bufferToStation') {
-        // Libérer la colonne via le trajet direct ; la baie reste un repli si la station est indisponible.
-        if (!want(s, r, admitted(s, r) && route(s, r, r.station, 'toStation'))) route(s, r, r.home, 'bufferToStation')
-      } else if (r.phase === 'bufferToReturn') {
-        const col = s.columns[b!.column]
-        const target = auto && r.dropBuffer ? r.home : stockNode(s, b!)
-        if (want(s, r, (lift || col.owner === -1 || col.owner === r.id) && route(s, r, target, 'toReturn'))) { if (!lift) col.owner = r.id; r.column = b!.column }
-        else route(s, r, r.home, 'bufferToReturn')
-      } else if (r.phase === 'home') want(s, r, route(s, r, r.home, 'home'))
-    }
+    } else if (s.control.method === 'whole' && s.tick % 10 === r.id % 10) decide(s, r, round)
   }
   s.tick++
 }

@@ -1,6 +1,6 @@
 // Pilotage des trajets : le moteur conserve tâches, colonnes, bacs et durées.
 import type { State, Robot, Phase } from './sim.ts'
-import { STEPS_PER_CELL, onGround } from './sim.ts'
+import { PERIOD, STEPS_PER_CELL, onGround } from './sim.ts'
 import { floorNeighbors } from './layout.ts'
 import { windowSearch } from './rhcr.ts'
 
@@ -17,8 +17,24 @@ export function validateControl(c: Control): void {
   }
 }
 
+// Caches de calcul portés par l'état, non énumérables : absents des copies JSON ou structuredClone (reconstruits
+// à la demande), sans effet sur le résultat. Les opérations qu'ils évitent restent comptées dans le budget.
+// Supposent le sol et le plan constants pendant la vie de l'état, et aucun robot déplacé hors de `retrace`
+// entre deux `route` d'un même pas (vrai dans `step` : on planifie avant de déplacer).
+// counts : table des réservations de la période (pas tick), nombre de robots par (instant, case) ; stamps : marques du robot qui planifie.
+type Cache = { neighbors: number[][]; distances: Map<string, { distances: Int32Array; operations: number }>; stamps: Int32Array; stamp: number; counts: Int16Array; tick: number }
+function cache(s: State): Cache {
+  let c = (s as State & { cache?: Cache }).cache
+  if (!c) {
+    c = { neighbors: Array.from({ length: s.floor.length }, (_, n) => floorNeighbors(s.layout, n)), distances: new Map(), stamps: new Int32Array(0), stamp: 0, counts: new Int16Array(0), tick: -1 }
+    Object.defineProperty(s, 'cache', { value: c, enumerable: false })
+  }
+  return c
+}
+
+// Tableau partagé : ne jamais le modifier.
 export function neighbors(s: State, c: number): number[] {
-  return floorNeighbors(s.layout, c)
+  return cache(s).neighbors[c]
 }
 export const nodeOf = (s: State, r: Robot) => r.z * s.width + r.x + (s.layout.profile === 'lifts' ? r.level * s.width * s.depth : 0)
 export const moveSteps = (s: State, from: number, to: number) => s.layout.profile === 'lifts' && Math.abs(to - from) === s.width * s.depth ? s.layout.liftSteps! : STEPS_PER_CELL
@@ -76,45 +92,85 @@ function weightedSearch(s: State, from: number, to: number, robots: boolean, spe
   return false
 }
 
+// Instants × cases tenus par un robot au sol sur la fenêtre : sa case, et la suivante pendant la transition.
+function marks(s: State, r: Robot, ticks: number, f: (key: number) => void): void {
+  if (!onGround(s, r)) return
+  const cells = s.floor.length
+  let cell = nodeOf(s, r), index = r.pathIndex, progress = r.progress
+  for (let t = 0; t <= ticks; t++) {
+    f(t * cells + cell)
+    if (index < r.pathLength) {
+      if (r.path[index] !== cell) f(t * cells + r.path[index])
+      if (++progress === moveSteps(s, cell, r.path[index])) { cell = r.path[index++]; progress = 0 }
+    }
+  }
+}
+
+// Table partagée de la planification en cours (un seul pas : les robots ne bougent pas pendant qu'on planifie),
+// reconstruite au premier appel d'un nouveau pas, puis tenue à jour à chaque trajet engagé ou cédé.
+function table(s: State): Int16Array {
+  const memo = cache(s), ticks = s.control.horizon * STEPS_PER_CELL
+  if (memo.tick !== s.tick || memo.counts.length !== (ticks + 1) * s.floor.length) {
+    memo.counts = new Int16Array((ticks + 1) * s.floor.length)
+    for (const r of s.robots) marks(s, r, ticks, (k) => memo.counts[k]++)
+    memo.tick = s.tick
+  }
+  return memo.counts
+}
+
+// Change le trajet de r en gardant la table du pas à jour (si elle est en service pour ce pas).
+function retrace(s: State, r: Robot, change: () => void): void {
+  const memo = cache(s), ticks = s.control.horizon * STEPS_PER_CELL, live = memo.tick === s.tick
+  if (live) marks(s, r, ticks, (k) => memo.counts[k]--)
+  change()
+  if (live) marks(s, r, ticks, (k) => memo.counts[k]++)
+}
+
 // Réservations espace-temps des préfixes engagés. Source ET destination restent occupées
 // pendant le transit : pas de croisement d'arêtes, ni de suivi à distance nulle.
-function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): number[] | null {
-  const cells = s.floor.length, horizon = s.control.horizon, ticks = horizon * STEPS_PER_CELL
-  const from = nodeOf(s, r), distances = new Int32Array(cells).fill(-1), open = [goal]
-  distances[goal] = 0
-  if (rolling(s)) {
-    // Un robot arrêté à son but est déjà réservé immobile sur toute la fenêtre.
-    // Le contourner dans l'heuristique évite de viser sans fin le raccourci occupé.
-    const blocked = new Set(s.robots.filter((other) => other.id !== r.id && onGround(s, other) && other.pathIndex >= other.pathLength && nodeOf(s, other) === other.goal).map((other) => nodeOf(s, other)))
-    if (blocked.has(goal)) return null
-    const buckets: number[][] = [[goal]]
-    for (let cost = 0; cost < buckets.length; cost++) for (const c of buckets[cost] ?? []) {
-      if (distances[c] !== cost) continue
-      for (const n of neighbors(s, c)) {
-        if (!spend()) return null
-        if (n < 0 || blocked.has(n) || n !== from && !transit(s, n)) continue
-        const next = cost + moveSteps(s, c, n) / STEPS_PER_CELL
-        if (distances[n] !== -1 && distances[n] <= next) continue
-        distances[n] = next; (buckets[next] ??= []).push(n)
+function windowPath(s: State, r: Robot, goal: number, spend: (count?: number) => boolean): number[] | null {
+  const cells = s.floor.length, horizon = s.control.horizon, ticks = horizon * STEPS_PER_CELL, memo = cache(s)
+  const from = nodeOf(s, r)
+  // Un robot arrêté à son but est déjà réservé immobile sur toute la fenêtre.
+  // Le contourner dans l'heuristique évite de viser sans fin le raccourci occupé.
+  const blocked = rolling(s) ? new Set(s.robots.filter((other) => other.id !== r.id && onGround(s, other) && other.pathIndex >= other.pathLength && nodeOf(s, other) === other.goal).map((other) => nodeOf(s, other))) : new Set<number>()
+  if (blocked.has(goal)) return null
+  // La carte ne dépend que du but, des robots arrêtés (RHCR) et du départ s'il est hors voie (seul passage permis).
+  // ponytail: cache vidé en entier au-delà de 512 cartes, une éviction plus fine si la mémoire compte.
+  const key = `${goal} ${transit(s, from) ? -1 : from} ${[...blocked].sort((a, b) => a - b).join(',')}`
+  let map = memo.distances.get(key)
+  if (!map) {
+    const distances = new Int32Array(cells).fill(-1), open = [goal]
+    let operations = 0
+    distances[goal] = 0
+    if (rolling(s)) {
+      const buckets: number[][] = [[goal]]
+      for (let cost = 0; cost < buckets.length; cost++) for (const c of buckets[cost] ?? []) {
+        if (distances[c] !== cost) continue
+        for (const n of neighbors(s, c)) {
+          operations++
+          if (n < 0 || blocked.has(n) || n !== from && !transit(s, n)) continue
+          const next = cost + moveSteps(s, c, n) / STEPS_PER_CELL
+          if (distances[n] !== -1 && distances[n] <= next) continue
+          distances[n] = next; (buckets[next] ??= []).push(n)
+        }
       }
+    } else for (let i = 0; i < open.length; i++) for (const n of neighbors(s, open[i])) {
+        operations++
+        if (n < 0 || distances[n] !== -1 || (n !== from && !transit(s, n))) continue
+        distances[n] = distances[open[i]] + 1; open.push(n)
     }
-  } else for (let i = 0; i < open.length; i++) for (const n of neighbors(s, open[i])) {
-      if (!spend()) return null
-      if (n < 0 || distances[n] !== -1 || (n !== from && !transit(s, n))) continue
-      distances[n] = distances[open[i]] + 1; open.push(n)
+    if (memo.distances.size >= 512) memo.distances.clear()
+    memo.distances.set(key, map = { distances, operations })
   }
-  const reservations = Array.from({ length: ticks + 1 }, () => new Set<number>())
-  for (const other of s.robots) if (other.id !== r.id && onGround(s, other)) {
-    let cell = nodeOf(s, other), index = other.pathIndex, progress = other.progress
-    for (let t = 0; t <= ticks; t++) {
-      if (!spend()) return null
-      reservations[t].add(cell)
-      if (index < other.pathLength) {
-        reservations[t].add(other.path[index])
-        if (++progress === moveSteps(s, cell, other.path[index])) { cell = other.path[index++]; progress = 0 }
-      }
-    }
-  }
+  if (!spend(map.operations)) return null
+  const distances = map.distances
+  // Réservations des autres : table partagée moins les marques de r lui-même.
+  const counts = table(s)
+  if (memo.stamps.length !== counts.length) memo.stamps = new Int32Array(counts.length)
+  const stamps = memo.stamps, stamp = ++memo.stamp
+  marks(s, r, ticks, (k) => { stamps[k] = stamp })
+  const reserved = (t: number, c: number) => counts[t * cells + c] - (stamps[t * cells + c] === stamp ? 1 : 0) > 0
   const parents = new Map<number, number>([[from, -1]]), queue = [from]
   const distance = (c: number) => distances[c % cells] < 0 ? Infinity : distances[c % cells]
   // Ne jamais s'arrêter sur un accès de grimpe traversé : le robot au-dessus doit pouvoir redescendre.
@@ -122,7 +178,7 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
   const terminalSafe = (key: number) => {
     if (key % cells !== goal && s.floor[key % cells] === 'column' && s.layout.profile !== 'autostore') return false
     for (let t = Math.floor(key / cells) * STEPS_PER_CELL; t <= ticks; t++) {
-      if (!spend() || reservations[t].has(key % cells)) return false
+      if (!spend() || reserved(t, key % cells)) return false
     }
     return true
   }
@@ -133,7 +189,7 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
       terminal: (c, t) => terminalSafe(t * cells + c),
       safe: (c, n, begin, end) => {
         for (let t = begin * STEPS_PER_CELL; t <= end * STEPS_PER_CELL; t++) {
-          if (!spend() || reservations[t].has(c) || reservations[t].has(n)) return false
+          if (!spend() || reserved(t, c) || reserved(t, n)) return false
         }
         return true
       } })
@@ -144,7 +200,8 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
     let time = 0, previous = from
     for (let i = 0; i < path.length; i++) {
       time += moveSteps(s, previous, path[i]) / STEPS_PER_CELL; previous = path[i]
-      if (previous !== from && terminalSafe(time * cells + previous)) return path.slice(0, i + 1)
+      // Au moins une période de planification de déplacement : le robot ne replanifie qu'à la suivante.
+      if (previous !== from && time * STEPS_PER_CELL >= PERIOD && terminalSafe(time * cells + previous)) return path.slice(0, i + 1)
     }
     return path
   }
@@ -163,7 +220,7 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
       let safe = true
       for (let t = time * STEPS_PER_CELL; t <= (time + duration) * STEPS_PER_CELL; t++) {
         if (!spend()) break planning
-        if (reservations[t].has(c) || reservations[t].has(n)) { safe = false; break }
+        if (reserved(t, c) || reserved(t, n)) { safe = false; break }
       }
       if (!safe) continue
       parents.set(next, key); queue.push(next)
@@ -184,9 +241,10 @@ export function route(s: State, r: Robot, to: number, phase: Phase): boolean {
   if (from === to) return false
   let used = 0, exhausted = false
   s.controlStats.searches++
-  const spend = () => {
-    if (used === s.control.budget) { exhausted = true; return false }
-    used++; return true
+  // count > 1 : opérations d'un calcul gardé en cache, comptées comme si elles étaient refaites une à une.
+  const spend = (count = 1) => {
+    if (used + count > s.control.budget) { used = s.control.budget; exhausted = true; return false }
+    used += count; return true
   }
   let path: number[] | null = null
   if (s.control.method === 'whole') {
@@ -208,9 +266,11 @@ export function route(s: State, r: Robot, to: number, phase: Phase): boolean {
 
 function commit(s: State, r: Robot, path: number[]): void {
   for (const lift of s.lifts) if (path.some((n) => n % (s.width * s.depth) === lift.cell)) lift.owner = r.id
-  for (let i = 0; i < path.length; i++) r.path[i] = path[i]
+  retrace(s, r, () => {
+    for (let i = 0; i < path.length; i++) r.path[i] = path[i]
+    r.pathLength = path.length; r.pathIndex = 0; r.progress = 0
+  })
   if (s.control.method !== 'whole' && path[0] !== nodeOf(s, r)) s.reserved[path[0]] = r.id
-  r.pathLength = path.length; r.pathIndex = 0; r.progress = 0
 }
 
 // Cession : le premier robot arrêté sur le trajet libre de r, en attente de son propre trajet
@@ -218,7 +278,7 @@ function commit(s: State, r: Robot, path: number[]): void {
 // but et phase, puis replanifie normalement. Le détour compte comme temps perdu.
 // ponytail: un seul bloqueur par échec, un pas de côté, pas de chaîne de cessions.
 // mutual (fenêtre, RHCR) : cession seulement si le trajet libre du bloqueur vers son but passe par r.
-function clear(s: State, r: Robot, to: number, spend: () => boolean, mutual = false): number[] | null {
+function clear(s: State, r: Robot, to: number, spend: (count?: number) => boolean, mutual = false): number[] | null {
   const from = nodeOf(s, r)
   if (!search(s, from, to, false, spend)) return null
   const way: number[] = []
@@ -242,10 +302,9 @@ function clear(s: State, r: Robot, to: number, spend: () => boolean, mutual = fa
     if (side?.at(-1) !== n) continue
     // Cession utile seulement si r obtient un trajet avec ce pas de côté ; engagé aussitôt,
     // il empêche le cédant de revenir sur la case (pas d'oscillation).
-    for (let i = 0; i < side.length; i++) b.path[i] = side[i]
-    b.pathIndex = 0; b.pathLength = side.length
+    retrace(s, b, () => { for (let i = 0; i < side.length; i++) b.path[i] = side[i]; b.pathIndex = 0; b.pathLength = side.length })
     const path = windowPath(s, r, to, spend)
-    b.pathIndex = b.pathLength = 0
+    retrace(s, b, () => { b.pathIndex = b.pathLength = 0 })
     // Cession retenue seulement si r quitte sa case (une attente sur place ne débloque rien).
     if (!path || path.every((n) => n === from)) continue
     commit(s, b, side); s.controlStats.yields = (s.controlStats.yields ?? 0) + 1
