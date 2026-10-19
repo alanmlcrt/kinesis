@@ -61,6 +61,7 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
 | `campaign.ts` | Protocole de mesure : réplications (bacs et lignes par fenêtre), chauffe MSER-5, IC 95 %, réplications figées exclues, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `FROZEN_STEPS`, `analyzeFleet`, `pareto` |
 | `convergence.ts` | Lab : décision de convergence d'un point (candidat × flotte), lignes/h en durée complète, budget du lancement reçu en booléen | `converge(reps, exhausted, minimum)` → `continue`, `converged` (moyenne, demi-largeur) ou `uncertain` (sans chiffre) ; `linesPerHour`, `MIN_REPLICATIONS`, `LAB_SECONDS` |
+| `launch.ts` | Lab : ordonnancement d'un lancement (1 à 3 candidats, robot par robot, budget reçu en booléen) et verdict | `nextJob(launch)` → prochaine réplication ou `null` ; `verdict(launch)` → robots retenus ou motif (budget, capacité, plateau), points, ordre, équivalences à robots fixés ; `largePlan`, `saturation` (critère 7d) |
 | `study.ts` | Banc d’essai : points « un paramètre à la fois », effets, plans régénérés | `pointOf`, `studyPlan`, `studyJobs`, `analyzeStudy` |
 
 Modèle de cellules : sol `width × depth`, 4 voisins. Cases paires (x et z pairs) =
@@ -180,6 +181,9 @@ par réplication ; mesure avant/après des règles de sécurité (protocole dans
 `node check/duration.mjs floor <journal.jsonl>` et `minimum <T> <journal.jsonl>` (même reprise, hors `npm run verify`)
 mesurent lignes/h de 300 à 10 800 s et le minimum de réplications du Lab (8 modèles prêts à 60 %, protocole dans
 `experiment-protocol`) ; sortie en échec si une réplication a échoué.
+`node check/launch.mjs <journal.jsonl> [objectif] [budget_s]` (hors `npm run verify`) joue un lancement réel du Lab sous Node
+(3 plans prêts, sonde comprise, 4 threads persistants comme les Workers, réplications en cours abandonnées à l'échéance,
+résumé en dernière ligne du journal, sortie en échec si une réplication échoue).
 `FINGERPRINT_METHODS=whole node check/fingerprint.mjs <dossier sim/ de référence>` compare pas à pas deux moteurs
 (empreinte de l'état observable) ; `node check/speed.mjs [<dossier sim/>]` donne temps réel et lignes servies de 8 cas
 lents, un à la fois (machine non chargée, un seul run).

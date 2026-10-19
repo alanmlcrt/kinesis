@@ -146,6 +146,32 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
 - **Plage de robots** : flottes 1, 2, 3… simulées une à une, sans saut ni dichotomie,
   jusqu'au plateau confirmé (critère de saturation de 7d : 95 % du maximum tenu par les
   deux flottes suivantes) ou à la capacité du plan.
+- **Ordonnancement d'un lancement** (`sim/lab.ts`, lot 5) : prochaine réplication = celle du
+  candidat au plus faible coût lancé estimé (somme des flottes de ses réplications lancées ×
+  temps par robot de sa sonde ; rang le plus bas à égalité), à sa plus petite flotte
+  ouverte à qui il manque une réplication (moins que le minimum lancées, ou aucune en
+  cours) ; sinon ouverture de la flotte suivante, pour occuper les Workers. Graines au même
+  rang pour tous les candidats et toutes les flottes. Point clos : convergé, ou au moins le
+  minimum de non figées dont la borne haute de l'IC est sous l'objectif (il ne peut pas le
+  tenir ; affiché « incertain », sans chiffre), dans tous les modes avec objectif. Robots retenus : plus petite flotte convergée
+  dont la borne basse dépasse l'objectif, toutes les plus petites étant closes ; aucune flotte
+  ouverte au-delà sur un grand plan. Plage complète : on continue au-delà, arrêt
+  à la saturation (critère 7d sur flottes consécutives, convergées ou closes, plateau tenu
+  sur 10 % de la capacité au-delà, au moins 2 flottes : au pas d'un robot, 2 flottes donnaient
+  un faux plateau à 11 robots sur classic-back, contrôle réel du 19 octobre, un seul run) ou à la capacité. Robots fixés : une
+  flotte par candidat. Budget épuisé : plus rien n'est lancé, non convergés « incertain »,
+  candidat sans flotte retenue « non atteint » (budget épuisé, capacité atteinte ou plateau
+  sous l'objectif).
+- **Grand plan** : `MIN_REPLICATIONS × s × capacité × (capacité + 1) / 2 / Workers` au-dessus
+  du budget divisé par le nombre de candidats, avec s = temps d'une sonde (une réplication de
+  1 800 s à 10 % de la capacité, au moins 1 robot) / sa flotte, sonde comprise dans le budget.
+  Coût supposé proportionnel à la flotte d'après la mesure de cadrage du 19 octobre (journal
+  `docs/bmad/lab-plage.jsonl`, un seul run, Node, 8 processus, 2 graines, 1 800 s, pilotage par
+  défaut) : skypod-balanced 1 à 88 robots, 3 315 s de calcul, 0,9 s à 1 robot, 22,8 s à 88 ;
+  autostore-grid 1 à 72 robots, 3 407 s, 0,7 s à 1 robot, 50,2 s à 72. Le temps par robot baisse
+  quand la flotte grandit : la sonde surestime le coût (plus de grands plans), sans garantie.
+- **Verdict** : avec un objectif, candidats rangés par robots retenus exacts ; à robots fixés,
+  par moyenne, « équivalents à ±5 % » si les IC se chevauchent.
 - **Durée d'une réplication** : 1 800 s simulées pour tout point du Lab, horizon déclaré
   (décision d'Alan du 19 octobre) : le verdict se lit « lignes/h sur la première
   demi-heure », pas un régime établi. Modifiable seulement en mode expert. Mesure qui l'a
