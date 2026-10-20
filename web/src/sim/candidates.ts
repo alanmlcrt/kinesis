@@ -4,8 +4,9 @@ import { DEFAULT_CONTROL, type Control } from './control.ts'
 import type { DemandSettings } from './demand.ts'
 
 type Method = Control['method']
-// Pilotage par défaut de la technologie : trajet entier en Classique, RHCR ailleurs.
-export const defaultMethod = (layout: Layout): Method => layout.generation === 'classic' ? 'whole' : 'rhcr'
+// Pilotage par défaut de la technologie : trajet entier en Classique et Lifts (fenêtre, RHCR, cession s'y figent,
+// campagne du 20 octobre), RHCR ailleurs.
+export const defaultMethod = (layout: Layout): Method => layout.generation === 'classic' || layout.profile === 'lifts' ? 'whole' : 'rhcr'
 export const controlFor = (layout: Layout, method: Method): Control =>
   ({ ...DEFAULT_CONTROL, method, horizon: Math.max(DEFAULT_CONTROL.horizon, (layout.liftSteps ?? 5) / 5) })
 

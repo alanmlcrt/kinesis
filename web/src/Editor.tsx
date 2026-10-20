@@ -239,8 +239,10 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   }
   const apply = () => { try { const plan = finished(); validateLayout(plan); onApply(plan, Number(robots), pilot) } catch (e) { fail(e) } }
   const metrics = (() => { try { return layoutMetrics({ ...draft, levels: Number(fields.levels) || 1 }) } catch { return null } })()
-  const autostore = draft.profile === 'autostore', classic = draft.generation === 'classic'
-  const pilot: Method = classic ? 'whole' : method
+  const autostore = draft.profile === 'autostore', classic = draft.generation === 'classic', lifts = draft.profile === 'lifts'
+  // Classique et Lifts : fenêtre, RHCR et cession se figent (campagne du 20 octobre) ; seul le trajet entier est proposé.
+  const wholeOnly = classic || lifts
+  const pilot: Method = wholeOnly ? 'whole' : method
   const view = frame ?? { w: draft.width, d: draft.depth }
   // Demande : écrite dans le brouillon au premier réglage (annulable) ; carte jamais touchée, plan sans champ demand.
   const bins = binCount({ ...draft, levels: Number(fields.levels) || 1, fill: Number(fields.fill) || 1 }), maxReferences = Math.min(500, bins)
@@ -412,8 +414,8 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
         <p id="fleet-capacity" className="meta">{metrics ? `${robots || 0} robots pour ${metrics.fleet} baies de stationnement au plus.` : 'De 1 à 300 robots ; la compatibilité du plan est vérifiée à l’application.'}</p>
       </div>
       <div className="card">
-        <Pills name="method" legend="Pilotage des robots (recherche de chemin)" value={pilot} options={METHODS.filter(([v]) => !classic || v === 'whole').map(([v, text]) => [v, text])} onChange={setMethod} />
-        <p className="meta how">{classic ? 'Skypod classique : fenêtre et RHCR se bloquent sur ces plans (0 cycle mesuré, docs/VALIDATION.md) ; seul le trajet entier est proposé.' : METHODS.find(([v]) => v === pilot)![2]}</p>
+        <Pills name="method" legend="Pilotage des robots (recherche de chemin)" value={pilot} options={METHODS.filter(([v]) => !wholeOnly || v === 'whole').map(([v, text]) => [v, text])} onChange={setMethod} />
+        <p className="meta how">{wholeOnly ? `${classic ? 'Skypod classique' : 'Étages et gaines'} : fenêtre, RHCR et cession se figent sur ces plans (${classic ? '36' : '18'} réplications figées sur ${classic ? '36' : '18'}, campagne du 20 octobre, un seul run par case) ; seul le trajet entier est proposé.` : METHODS.find(([v]) => v === pilot)![2]}</p>
       </div>
       {metrics && <dl className="card tiles">
         <div><dt>Emplacements</dt><dd>{metrics.slots}</dd></div>

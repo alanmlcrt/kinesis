@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { controlFor, defaultMethod, prepareCandidates, type Brief, type Candidate } from './candidates.ts'
 import { createDemand, takeLine } from './demand.ts'
 import { replicationSeeds, runReplication } from './campaign.ts'
-import { DEFAULT_LAYOUT, PRESETS, withProfile } from './layout.ts'
+import { DEFAULT_LAYOUT, PRESETS, templateLayout, withProfile } from './layout.ts'
 import { DEFAULT_CONTROL } from './control.ts'
 
 const brief: Brief = { profile: 'concentrated', references: 20, hot: 20, share: 80, queue: 50 }
@@ -66,6 +66,7 @@ test('erreurs : nombre de candidats, noms, cahier invalide même si tous seraien
 test('pilotage par défaut : entier en Classique, RHCR ailleurs ; horizon selon la durée des gaines', () => {
   assert.equal(defaultMethod({ ...DEFAULT_LAYOUT, generation: 'classic' }), 'whole')
   assert.equal(defaultMethod(DEFAULT_LAYOUT), 'rhcr')
+  assert.equal(defaultMethod(templateLayout('lifts-balanced', 24, 16, 3, 2)), 'whole')
   assert.equal(controlFor(DEFAULT_LAYOUT, 'rhcr').horizon, 8)
   const lifts = withProfile(DEFAULT_LAYOUT, 'lifts', undefined, 50)
   assert.equal(controlFor(lifts, 'rhcr').horizon, 10)
