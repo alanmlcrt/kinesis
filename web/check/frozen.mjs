@@ -1,5 +1,5 @@
 // Taux de réplications figées (critère experiment-protocol) sur les 8 modèles prêts de Concevoir,
-// 4 pilotages, flottes à 25/60/100 % de la capacité, 2 graines, 1 800 s simulées. Mesure avant/après CAP-8.
+// 4 pilotages (configuration du Lab, `controlFor`), flottes à 25/60/100 % de la capacité, 2 graines, 1 800 s simulées. Mesure avant/après CAP-8.
 // Usage (depuis web/) : node check/frozen.mjs <dossier sim/> <journal.jsonl> > résultats.json ; un processus par
 // réplication, FROZEN_PARALLEL à la fois (8 par défaut : mémoire). Chaque résultat est ajouté au journal dès qu'il
 // arrive ; relancée avec le même journal, la mesure saute les réplications déjà abouties (les erreurs sont refaites).
@@ -15,12 +15,15 @@ const job = process.env.FROZEN_JOB
 if (job) {
   const { runReplication } = await import(pathToFileURL(`${dir}/campaign.ts`).href)
   const { templateLayout, validateLayout } = await import(pathToFileURL(`${dir}/layout.ts`).href)
+  const { controlFor } = await import(pathToFileURL(`${dir}/candidates.ts`).href)
   const { id, method, share, seed } = JSON.parse(job)
   // Plan prêt tel que Concevoir le propose : sol 48 × 32, 4 niveaux, 4 stations.
   const layout = templateLayout(id, 48, 32, 4, 4), fleet = Math.max(1, Math.round(validateLayout(layout) * share))
   const start = performance.now()
-  const r = runReplication(layout, fleet, seed, SECONDS, 0, { method, horizon: 8, budget: 100000 })
-  console.log(JSON.stringify({ id, method, share, fleet, seed, frozenSince: r.frozenSince ?? null, bins: r.served.reduce((a, v) => a + v, 0), ms: Math.round(performance.now() - start) }))
+  // Pilotage du Lab (horizon selon les gaines) : celui de `controlFor` du dossier mesuré.
+  const control = controlFor(layout, method)
+  const r = runReplication(layout, fleet, seed, SECONDS, 0, control)
+  console.log(JSON.stringify({ id, method, share, fleet, seed, horizon: control.horizon, frozenSince: r.frozenSince ?? null, bins: r.served.reduce((a, v) => a + v, 0), ms: Math.round(performance.now() - start) }))
 } else {
   const { TEMPLATES } = await import(pathToFileURL(`${dir}/layout.ts`).href)
   const log = process.argv[3] && resolve(process.argv[3])

@@ -232,6 +232,15 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   protection limitée au service et à la manutention) 57/192 avec R6 et R7 contre 56 sans,
   aucun effet sur les cas ; R8 (aucun arrêt à côté d'une gaine), R5 à R8 ensemble : 57/192,
   bacs Lifts 155 → 1 par rapport à R5 à R7, 3 petits cas Lifts sur 6 refigés (600 s). Un seul run par case, aucune garantie d'absence de blocage. Champ `ms` des journaux `lab-figees-*.jsonl` sans valeur (campagnes lancées en parallèle).
+- **Lot 8, verrous d'allée et de gaine (20 octobre 2026)** : aucune règle gardée. `check/frozen.mjs` mesure désormais
+  le pilotage du Lab (`controlFor` du dossier mesuré, horizon dans chaque ligne du journal). Prototypés et retirés sur
+  mesure (campagne réduite Classique + Lifts, fenêtre/RHCR/cession, mêmes flottes, graines et durée, un seul run par
+  case, `docs/bmad/lab-verrous-prototypes.jsonl`) : V1 verrou d'allée (un robot par allée de grimpe en Classique), V2
+  aucun arrêt sur une embouchure d'allée ou de cabine hors but, V3 horizon Lifts `ceil(niveaux × liftSteps / 10) + 4`.
+  Classique 36/36 figées dans toutes les combinaisons, bacs 1 304 → 533 à 1 275 ; Lifts 18/18 → 17/18 avec V2 et V3
+  (bacs 136 → 130) mais 4 petits cas Lifts du lot 7 sur 6 refigés, V3 seul 136 → 81 bacs. Campagne complète avant
+  (f3be6bd) et après : 56/192, identiques case par case. Diagnostic hors règle : horizon 32 en Classique, classic-cross
+  18 → 5 figées, classic-back 18 → 18 (allées de 27 cases pour un horizon de 8). Un seul run par case, aucune garantie.
 
 ## Banc d'essai (Analyser, 14 octobre 2026 ; écran et `sim/study.ts` retirés le 19 octobre, remplacés par le Lab)
 

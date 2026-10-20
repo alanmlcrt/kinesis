@@ -174,8 +174,8 @@ visible et la grille ne traverse pas l’intérieur. Cadrage centré sur l’ent
 ## Vérifier
 
 `node check/frozen.mjs <dossier sim/> <journal.jsonl>` (reprise possible) (depuis `web/`, hors `npm run verify`) compte les
-réplications figées des 8 modèles prêts × 4 pilotages × 3 flottes × 2 graines, un processus
-par réplication ; mesure avant/après des règles de sécurité (protocole dans `experiment-protocol`).
+réplications figées des 8 modèles prêts × 4 pilotages × 3 flottes × 2 graines, pilotage du Lab
+(`controlFor` du dossier mesuré, depuis le lot 8), un processus par réplication ; mesure avant/après des règles de sécurité (protocole dans `experiment-protocol`).
 `node check/duration.mjs floor <journal.jsonl>` et `minimum <T> <journal.jsonl>` (même reprise, hors `npm run verify`)
 mesurent lignes/h de 300 à 10 800 s et le minimum de réplications du Lab (8 modèles prêts à 60 %, protocole dans
 `experiment-protocol`) ; sortie en échec si une réplication a échoué.
