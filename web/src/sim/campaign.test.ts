@@ -68,12 +68,12 @@ test('analyse d’une flotte : chauffe commune la plus longue, débit et ratio a
 
 // Blocage (CAP-4) : aucune ligne servie pendant les 120 dernières secondes simulées.
 test('réplication figée : marquée, dernier instant de service, déterministe', () => {
-  // Classique en fenêtre : figement connu, non traité par les règles de sécurité (CAP-8).
+  // Classique en fenêtre : figement connu, non traité par les règles de sécurité (CAP-8, lot 7).
   const grid = templateLayout('classic-back', 20, 16, 4, 2), window = { ...DEFAULT_CONTROL, method: 'window' as const }
-  // Planification périodique (19 octobre) : 3 robots ne se figent plus ici, 4 se figent (mesuré).
-  const rep = runReplication(grid, 4, 1, 600, 0, window)
-  assert.equal(rep.frozenSince, 200.1) // dernière ligne à 200,1 s, puis plus rien (mesuré)
-  assert.deepEqual(runReplication(grid, 4, 1, 600, 0, window), rep)
+  // Lot 7 (R6, R7) : 4 robots, graine 1, ne se figent plus ici ; 8 robots, graine 2, se figent (mesuré).
+  const rep = runReplication(grid, 8, 2, 600, 0, window)
+  assert.equal(rep.frozenSince, 168.6) // dernière ligne à 168,6 s, puis plus rien (mesuré)
+  assert.deepEqual(runReplication(grid, 8, 2, 600, 0, window), rep)
   const healthy = runReplication(DEFAULT_LAYOUT, 87, 1, 600)
   assert.equal(healthy.frozenSince, undefined)
   assert.ok(!('frozenSince' in healthy), 'champ absent quand la réplication n’est pas figée')

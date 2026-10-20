@@ -30,3 +30,6 @@
 - source_spec: `docs/bmad/implementation-artifacts/spec-lab-6-ecran-analyser.md`
   summary: Taille d'un essai enregistré face au quota d'environ 5 Mo du `localStorage` non mesurée.
   evidence: un essai garde plans et séries `lines`/`served` de chaque réplication (jusqu'à plus de 1 000 réplications au contrôle) ; seul le message de quota dépassé est testé (`preferences.test.ts`, stockage simulé).
+- source_spec: `docs/bmad/implementation-artifacts/spec-lab-7-blocages-classique-lifts.md`
+  summary: Après R6 et R7, Classique et Lifts en fenêtre/RHCR/cession restent figés sur tous les plans 48 × 32 de la campagne (36/36 et 18/18), bien que les deux cas reproduits sur petits plans soient débloqués ; décider si l'on prototype verrou de sens et réservation verticale (non autorisés par la spec, les deux cas n'étant plus figés).
+  evidence: `docs/bmad/lab-figees-avant.jsonl` / `lab-figees-apres.jsonl` : 58 → 56 figées, gain seulement en AutoStore deux côtés ; bacs Classique 954 → 1 304, Lifts 0 → 136 (figement plus tardif).

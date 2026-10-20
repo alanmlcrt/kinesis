@@ -144,7 +144,8 @@ test('RHCR ascenseurs : détour pondéré, transitions verticales entières et b
   Object.assign(b, { x: 1, z: 0, home: 1, goal: 1, returns: 4 })
   s.occupied[0] = a.id; s.occupied[1] = b.id
   assert.equal(route(s, a, 2, 'home'), true)
-  assert.equal(a.pathLength, 1); assert.equal(a.path[0], cells)
+  // R7 (lot 7) : la coupe ne s'arrête plus dans la cabine au niveau 1, elle va jusqu'à la case voisine.
+  assert.deepEqual(a.path.slice(0, a.pathLength), [cells, cells + 1])
   const copy = structuredClone(s)
   for (let t = 1; t <= 200 && nodeOf(s, a) !== 2; t++) {
     step(s); step(copy); safety(s); assert.deepEqual(s, copy)

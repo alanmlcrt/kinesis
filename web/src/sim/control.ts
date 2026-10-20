@@ -175,8 +175,10 @@ function windowPath(s: State, r: Robot, goal: number, spend: (count?: number) =>
   const distance = (c: number) => distances[c % cells] < 0 ? Infinity : distances[c % cells]
   // Ne jamais s'arrêter sur un accès de grimpe traversé : le robot au-dessus doit pouvoir redescendre.
   // AutoStore : toute la grille est « colonne » et les robots roulent au sommet, rien à libérer.
+  // Lifts (R7) : jamais d'arrêt dans une cabine hors but, la gaine doit rester libre pour les autres.
   const terminalSafe = (key: number) => {
-    if (key % cells !== goal && s.floor[key % cells] === 'column' && s.layout.profile !== 'autostore') return false
+    const c = key % cells
+    if (c !== goal && (s.floor[c] === 'column' && s.layout.profile !== 'autostore' || s.floor[c] === 'lift')) return false
     for (let t = Math.floor(key / cells) * STEPS_PER_CELL; t <= ticks; t++) {
       if (!spend() || reserved(t, key % cells)) return false
     }
@@ -277,7 +279,8 @@ function commit(s: State, r: Robot, path: number[]): void {
 // (ni en service, ni en manutention), s'écarte vers une case voisine hors de ce trajet. Il garde
 // but et phase, puis replanifie normalement. Le détour compte comme temps perdu.
 // ponytail: un seul bloqueur par échec, un pas de côté, pas de chaîne de cessions.
-// mutual (fenêtre, RHCR) : cession seulement si le trajet libre du bloqueur vers son but passe par r.
+// mutual (fenêtre, RHCR) : cession seulement si le trajet libre du bloqueur vers son but passe par r (blocage mutuel) ;
+// cession : blocage mutuel ou ordre strict.
 function clear(s: State, r: Robot, to: number, spend: (count?: number) => boolean, mutual = false): number[] | null {
   const from = nodeOf(s, r)
   if (!search(s, from, to, false, spend)) return null
@@ -287,17 +290,17 @@ function clear(s: State, r: Robot, to: number, spend: (count?: number) => boolea
   const c = way.find((n) => s.occupied[n] !== -1)
   if (c === undefined) return null
   const b = s.robots[s.occupied[c]]
-  // Ordre strict (cycles terminés, puis identifiant) : deux robots ne se cèdent jamais la place tour à tour.
-  if (b.returns < r.returns || b.returns === r.returns && b.id < r.id) return null
   if (b.pathIndex < b.pathLength || !onGround(s, b) || nodeOf(s, b) === b.goal) return null
-  if (mutual) {
-    if (!search(s, c, b.goal, false, spend)) return null
+  // Ordre strict (cycles terminés, puis identifiant) : deux robots ne se cèdent jamais la place tour à tour,
+  // sauf blocage mutuel (R6) : le trajet libre du bloqueur vers son but passe par r, il cède quel que soit l'ordre.
+  const ahead = b.returns > r.returns || b.returns === r.returns && b.id > r.id
+  if (mutual || !ahead) {
     let through = false
-    for (let n = b.goal; n !== c; n = s.parent[n]) if (n === from) { through = true; break }
+    if (search(s, c, b.goal, false, spend)) for (let n = b.goal; n !== c; n = s.parent[n]) if (n === from) { through = true; break }
     if (!through) return null
   }
   for (const n of neighbors(s, c)) {
-    if (n < 0 || n === from || way.includes(n) || !transit(s, n) || s.occupied[n] !== -1 || s.reserved[n] !== -1) continue
+    if (n < 0 || n === from || way.includes(n) || !transit(s, n) || s.floor[n] === 'lift' || s.occupied[n] !== -1 || s.reserved[n] !== -1) continue
     const side = windowPath(s, b, n, spend)
     if (side?.at(-1) !== n) continue
     // Cession utile seulement si r obtient un trajet avec ce pas de côté ; engagé aussitôt,

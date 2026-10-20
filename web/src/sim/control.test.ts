@@ -209,7 +209,7 @@ test('sécurité E : RHCR, échange de places entre deux robots arrêtés (AutoS
 })
 
 // Couloir 10..14 (rangée 0) et poche 60 sous la case 12 ; a (robot 0) en 11 vise 14, b (robot 1) arrêté en 12.
-function corridor(method: 'window' | 'rhcr', bGoal: number) {
+function corridor(method: 'window' | 'rhcr' | 'yield', bGoal: number) {
   const s = createSim(1, 2, DEFAULT_LAYOUT, { ...DEFAULT_CONTROL, method })
   s.floor.fill('blocked'); s.occupied.fill(-1); s.reserved.fill(-1)
   for (const c of [10, 11, 12, 13, 14, 60]) s.floor[c] = 'lane'
@@ -286,4 +286,55 @@ test('planification périodique : attente hors du but comptée en temps perdu', 
     waiting.forEach((r, k) => { checks++; assert.ok(s.lost[r.level * s.width * s.depth + r.z * s.width + r.x] > before[k], `robot ${r.id} au pas ${s.tick - 1}`) })
   }
   assert.ok(checks > 0, 'aucune attente observée')
+})
+
+// Classique et Lifts (lot 7) : deux cas figés reproduits sur 5f58671, débloqués par R6 et R7 (mesuré : chacun reste figé sans sa règle).
+test('sécurité R6 : cession mutuelle hors ordre des cycles', () => {
+  for (const method of ['window', 'rhcr', 'yield'] as const) {
+    // a a fini plus de cycles que b : l'ordre strict interdisait à b de céder, même en blocage mutuel.
+    const free = corridor(method, 14); free.a.returns = 1
+    assert.equal(route(free.s, free.a, 14, 'home'), false, `${method} : hors blocage mutuel, l'ordre strict reste`)
+    const mutual = corridor(method, 10); mutual.a.returns = 1
+    assert.equal(route(mutual.s, mutual.a, 14, 'home'), true, method)
+    assert.equal(mutual.b.path[mutual.b.pathLength - 1], 60) // poche : seule case de côté libre
+    for (let i = 0; i < 15; i++) { step(mutual.s); invariant(mutual.s) }
+  }
+})
+
+test('sécurité R6 : Classique, embouchure d’allée de grimpe tenue des deux côtés', () => {
+  // Avant : A chargé au bas de l'allée x = 4 veut sortir, C attend à l'embouchure ; 16 lignes, figée depuis 200,1 s.
+  const layout = templateLayout('classic-back', 20, 16, 4, 2)
+  const rep = runReplication(layout, 4, 1, 600, 0, windowControl)
+  assert.equal(rep.frozenSince, undefined)
+  assert.deepEqual(runReplication(layout, 4, 1, 600, 0, windowControl), rep)
+  checked(layout, 4, 1, 600, windowControl)
+})
+
+test('sécurité R7 : Lifts, gaine encerclée, jamais d’arrêt dans une cabine hors but', () => {
+  // Avant : D dans la cabine (22, 0) au niveau 3, cases voisines tenues par B, F, G ; 16 lignes, figée depuis 293,6 s.
+  const layout = templateLayout('lifts-balanced', 24, 16, 3, 2)
+  const rep = runReplication(layout, 8, 1, 600, 0, windowControl)
+  assert.equal(rep.frozenSince, undefined)
+  assert.deepEqual(runReplication(layout, 8, 1, 600, 0, windowControl), rep)
+  checked(layout, 8, 1, 600, windowControl)
+})
+
+test('sécurité R7 : gaine de 8 niveaux, montée planifiée sans arrêt en cabine', () => {
+  // Traversée complète (8 × 15 pas) plus longue que l'horizon de 8 déplacements : mesuré 30 à 31 lignes en 600 s.
+  const layout = templateLayout('lifts-balanced', 24, 16, 8, 2)
+  for (const method of ['window', 'rhcr', 'yield'] as const) {
+    const rep = runReplication(layout, 4, 1, 600, 0, { ...DEFAULT_CONTROL, method })
+    assert.equal(rep.frozenSince, undefined, method)
+    assert.ok(rep.lines.reduce((a, v) => a + v, 0) > 0, method)
+  }
+})
+
+test('lot 7 : les 12 petits cas reproduits restent non figés (fenêtre, RHCR, cession ; graines 1 et 2)', () => {
+  // Mesuré avant R6 et R7 : 7 figés sur 12 à 600 s ; après : 0.
+  for (const [id, levels, fleet] of [['classic-back', 4, 4], ['lifts-balanced', 3, 8]] as const) {
+    const layout = templateLayout(id, id === 'classic-back' ? 20 : 24, 16, levels, 2)
+    for (const method of ['window', 'rhcr', 'yield'] as const) for (const seed of [1, 2]) {
+      assert.equal(runReplication(layout, fleet, seed, 600, 0, { ...DEFAULT_CONTROL, method }).frozenSince, undefined, `${id} ${method} graine ${seed}`)
+    }
+  }
 })

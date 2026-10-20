@@ -218,6 +218,20 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   d'invariants, pas par ce script. Un seul run par case : pas d'IC ; le taux mesuré ne
   vaut que pour ces cas, aucune garantie d'absence de blocage. Temps réels bruts
   indicatifs (machine, parallélisme), sans conclusion.
+- **Lot 7, Classique et Lifts (19 octobre 2026)** : deux règles gardées dans `sim/control.ts`.
+  R6 : en blocage mutuel (trajet libre du bloqueur vers son but passant par le demandeur), le
+  bloqueur cède quel que soit l'ordre des cycles ; hors blocage mutuel, l'ordre strict reste.
+  R7 : jamais d'arrêt dans une cabine d'ascenseur hors but. Même protocole que CAP-8, « avant »
+  = copie de 0ac295f (`docs/bmad/lab-figees-avant.jsonl`), « après » = code final
+  (`docs/bmad/lab-figees-apres.jsonl`) : 58 → 56 figées sur 192 ; Classique et Lifts en
+  fenêtre/RHCR/cession restent 36/36 et 18/18 figées (bacs servis cumulés 954 → 1 304 et
+  0 → 136, figement plus tardif) ; AutoStore deux côtés en fenêtre 2 → 0 ; Skypod 0 → 0 ;
+  trajet entier inchangé (empreinte identique). Cas reproduits sur petits plans (Classique
+  20 × 16, 4 robots ; Lifts 24 × 16, 8 robots ; fenêtre/RHCR/cession, graines 1 et 2,
+  1 800 s) : 10/12 figés avant, 0/12 après. Règles retirées sur mesure : R5 (but périmé,
+  protection limitée au service et à la manutention) 57/192 avec R6 et R7 contre 56 sans,
+  aucun effet sur les cas ; R8 (aucun arrêt à côté d'une gaine), R5 à R8 ensemble : 57/192,
+  bacs Lifts 155 → 1 par rapport à R5 à R7, 3 petits cas Lifts sur 6 refigés (600 s). Un seul run par case, aucune garantie d'absence de blocage. Champ `ms` des journaux `lab-figees-*.jsonl` sans valeur (campagnes lancées en parallèle).
 
 ## Banc d'essai (Analyser, 14 octobre 2026 ; écran et `sim/study.ts` retirés le 19 octobre, remplacés par le Lab)
 
