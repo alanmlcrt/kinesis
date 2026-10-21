@@ -143,7 +143,7 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   l'IC 95 % dépasse l'objectif ; jamais interpolée entre deux flottes.
 - **Équivalence** : deux candidats dont les IC 95 % se chevauchent sont dits
   « équivalents à ±5 % » ; différents seulement si leurs IC sont disjoints.
-- **Plage de robots** : flottes 1, 2, 3… simulées une à une, sans saut ni dichotomie,
+- **Plage de robots** (avec objectif) : flottes 1, 2, 3… simulées une à une, sans saut ni dichotomie,
   jusqu'au plateau confirmé (critère de saturation de 7d : 95 % du maximum tenu par les
   deux flottes suivantes) ou à la capacité du plan.
 - **Ordonnancement d'un lancement** (`sim/lab.ts`, lot 5) : prochaine réplication = celle du
@@ -162,6 +162,24 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   flotte par candidat. Budget épuisé : plus rien n'est lancé, non convergés « incertain »,
   candidat sans flotte retenue « non atteint » (budget épuisé, capacité atteinte ou plateau
   sous l'objectif).
+- **Capacité maximale** (21 octobre 2026, demandé par Alan : le client ne connaît pas la capacité
+  d'un entrepôt) : ni objectif ni robots fixés. Flottes sur une grille au pas de 10 % de la
+  capacité (au moins 1 robot), capacité comprise, ouvertes jusqu'au plateau (plus petite flotte
+  de la grille à 95 % du maximum suivie de 2 flottes de la grille toutes à 95 %) ou à la
+  capacité ; grand plan ignoré. Point clos sans converger si sa borne haute est sous 95 % de la
+  borne basse d'une autre flotte (il ne peut pas être sur le plateau). Pic = flotte convergée de
+  plus forte moyenne (repère descriptif, biais haut du maximum de moyennes bruitées) ; robots
+  retenus = début du plateau, à un pas de grille près ; rang par pic, plage close seulement
+  (plateau ou capacité), équivalence par IC chevauchants ; budget épuisé : « plafond non
+  trouvé, au moins (borne basse du pic) ». Au pas d'un robot, aucun des trois plans 48 × 32
+  n'atteignait son plateau en 10 min (`docs/bmad/lab-max-10min.jsonl`, un seul run) ; grille et
+  clôture (`docs/bmad/lab-max-grille-10min.jsonl`, un seul run, 4 threads) : skypod-balanced
+  plateau à 75 robots, pic 1 344 lignes/h à 105 ; classic-back plateau à 176, pic 590 à 211 ;
+  autostore-grid budget épuisé (forte dispersion, ±15 % entre graines à 48 robots).
+- **Variantes** : un plan enregistré décliné sur un paramètre (niveaux, remplissage, rangement,
+  regroupement, pilotage hors Classique et Lifts), 2 ou 3 valeurs, `variants` de
+  `sim/candidates.ts` ; chaque variante est un candidat complet dans le manifeste, rien n'est
+  enregistré dans Concevoir.
 - **Grand plan** : `MIN_REPLICATIONS × s × capacité × (capacité + 1) / 2 / Workers` au-dessus
   du budget divisé par le nombre de candidats, avec s = temps d'une sonde (une réplication de
   1 800 s à 10 % de la capacité, au moins 1 robot) / sa flotte, sonde comprise dans le budget.

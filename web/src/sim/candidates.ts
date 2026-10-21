@@ -36,3 +36,34 @@ export function prepareCandidates(brief: Brief, candidates: Candidate[]): Prepar
     return { name, layout: plan, control: controlFor(plan, method) }
   })
 }
+
+// Variantes dans le Lab : un plan enregistré décliné sur un paramètre, 2 ou 3 valeurs, sans rien enregistrer dans Concevoir.
+// Valeurs en texte (saisie et cahier) ; bornes de niveaux et de remplissage vérifiées par validateLayout dans prepareCandidates.
+export type VaryKey = 'levels' | 'fill' | 'storage' | 'grouping' | 'method'
+export type Vary = { key: VaryKey; values: string[] }
+export const VARY: Record<VaryKey, { label: string; options?: [string, string][]; name: (v: string) => string }> = {
+  levels: { label: 'Niveaux', name: (v) => `${v} niveau${Number(v) > 1 ? 'x' : ''}` },
+  fill: { label: 'Remplissage (%)', name: (v) => `${v} %` },
+  storage: { label: 'Rangement', options: [['random', 'Aléatoire'], ['near-station', 'Près des stations'], ['by-article', 'Par référence'], ['abc', 'Par popularité']], name: (v) => VARY.storage.options!.find(([k]) => k === v)![1] },
+  grouping: { label: 'Regroupement', options: [['line', 'Une ligne par visite'], ['batch', 'Batch par référence']], name: (v) => VARY.grouping.options!.find(([k]) => k === v)![1] },
+  method: { label: 'Pilotage', options: [['whole', 'Trajet entier'], ['window', 'Fenêtre'], ['rhcr', 'RHCR'], ['yield', 'Cession']], name: (v) => VARY.method.options!.find(([k]) => k === v)![1] },
+}
+
+export function variants(base: Candidate, vary: Vary): Candidate[] {
+  const spec = VARY[vary?.key], values = vary?.values
+  if (!spec) throw new RangeError('Paramètre à faire varier inconnu.')
+  if (!Array.isArray(values) || values.length < 2 || values.length > 3 || new Set(values).size !== values.length) throw new RangeError('Faire varier : 2 ou 3 valeurs différentes.')
+  return values.map((v) => {
+    if (spec.options ? !spec.options.some(([k]) => k === v) : !/^\d+$/.test(v)) throw new RangeError(`${spec.label} : valeur « ${v} » invalide.`)
+    const layout = structuredClone(base.layout)
+    let method = base.method
+    if (vary.key === 'levels' || vary.key === 'fill') layout[vary.key] = Number(v)
+    if (vary.key === 'storage') layout.storage = v as Layout['storage']
+    if (vary.key === 'grouping') layout.demand = { ...layout.demand!, grouping: v as 'line' | 'batch' }
+    if (vary.key === 'method') {
+      if (v !== 'whole' && defaultMethod(layout) === 'whole') throw new RangeError('Classique et Lifts : trajet entier seul (fenêtre, RHCR et cession s’y figent).')
+      method = v as Method
+    }
+    return { name: `${base.name} · ${spec.name(v)}`, layout, method }
+  })
+}

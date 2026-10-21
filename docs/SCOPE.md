@@ -20,7 +20,10 @@ réplications restent nécessaires pour comparer les configurations.
 Décision du 17 octobre 2026 (forge `docs/bmad/forge/lab-de-mesure-analyser/`) : la
 question devient **« quel candidat tient l'objectif du client, en lignes de commande/h,
 avec le moins de robots ? »**. La courbe débit/robots, donc le seuil de saturation, en
-reste l'instrument.
+reste l'instrument. Décision d'Alan du 21 octobre 2026 : l'utilisateur ne connaît souvent pas
+la capacité d'un entrepôt ; le Lab propose aussi, par défaut, la **capacité maximale** (plafond
+de lignes/h de chaque candidat et robots à partir desquels il est atteint, sans objectif), et
+des **variantes** d'un plan enregistré (un paramètre décliné) sans passer par Concevoir.
 
 **Utilisateur cible** : la personne qui dimensionne un entrepôt robotisé pour un cahier
 des charges client (objectif en lignes de commande/h, profil de commandes, stock à loger

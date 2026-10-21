@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { controlFor, defaultMethod, prepareCandidates, type Brief, type Candidate } from './candidates.ts'
+import { controlFor, defaultMethod, prepareCandidates, variants, type Brief, type Candidate } from './candidates.ts'
 import { createDemand, takeLine } from './demand.ts'
 import { replicationSeeds, runReplication } from './campaign.ts'
 import { DEFAULT_LAYOUT, PRESETS, templateLayout, withProfile } from './layout.ts'
@@ -70,4 +70,20 @@ test('pilotage par défaut : entier en Classique, RHCR ailleurs ; horizon selon 
   assert.equal(controlFor(DEFAULT_LAYOUT, 'rhcr').horizon, 8)
   const lifts = withProfile(DEFAULT_LAYOUT, 'lifts', undefined, 50)
   assert.equal(controlFor(lifts, 'rhcr').horizon, 10)
+})
+
+test('variantes : un paramètre, 2 ou 3 valeurs, plan d’origine intact ; bornes et Classique vérifiés', () => {
+  const [a] = candidates(), before = structuredClone(a)
+  const levels = prepareCandidates(brief, variants(a, { key: 'levels', values: ['2', '6'] }))
+  assert.deepEqual(a, before, 'plan d’origine modifié')
+  assert.deepEqual(levels.map((c) => [c.name, 'layout' in c && c.layout.levels]), [['A · 2 niveaux', 2], ['A · 6 niveaux', 6]])
+  const grouping = variants(a, { key: 'grouping', values: ['line', 'batch'] })
+  assert.deepEqual(grouping.map((c) => c.layout.demand?.grouping), ['line', 'batch'])
+  assert.deepEqual(variants(a, { key: 'method', values: ['rhcr', 'whole', 'yield'] }).map((c) => c.method), ['rhcr', 'whole', 'yield'])
+  assert.deepEqual(variants(a, { key: 'storage', values: ['abc', 'random'] }).map((c) => c.name), ['A · Par popularité', 'A · Aléatoire'])
+  assert.throws(() => prepareCandidates(brief, variants(a, { key: 'levels', values: ['4', '9'] })), RangeError) // 8 niveaux au plus
+  for (const values of [['4'], ['4', '4'], ['1', '2', '3', '4'], ['4', 'x']]) assert.throws(() => variants(a, { key: 'levels', values }), RangeError)
+  assert.throws(() => variants(a, { key: 'storage', values: ['random', 'nowhere'] }), RangeError)
+  const classic = { name: 'C', layout: templateLayout('classic-back', 48, 32, 4, 4), method: 'whole' as const }
+  assert.throws(() => variants(classic, { key: 'method', values: ['whole', 'rhcr'] }), /trajet entier seul/)
 })

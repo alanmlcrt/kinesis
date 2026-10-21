@@ -1,5 +1,5 @@
 // Analyser (Lab, lot 6) : cahier, refus, annulation, Worker en erreur, lancement court réel, export recalculé sous Node,
-// réplications rejouées, rechargement, « à refaire », clavier, mouvement réduit, mobile.
+// réplications rejouées, rechargement, « à refaire », clavier, mouvement réduit, mobile ; capacité maximale sur deux variantes d'un plan.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +35,9 @@ export async function checkAnalyser({ browser, PAGE }) {
     for (const p of plans) await lab.getByRole('checkbox', { name: p.name, exact: true }).check()
     await field('brief-references').fill('0'); await refused('références')
     await field('brief-references').fill('10')
+    assert.equal(await lab.getByRole('radio', { name: 'Capacité maximale', exact: true }).isChecked(), true, 'question par défaut')
+    assert.equal(await field('brief-target').count(), 0, 'champ cible en capacité maximale')
+    await lab.getByRole('radio', { name: 'Objectif en lignes/h', exact: true }).check()
     await refused('Objectif en lignes/h positif.')
     await lab.getByRole('radio', { name: 'Robots fixés', exact: true }).check()
     await field('brief-target').fill('1000'); await refused('capacité de chaque candidat')
@@ -241,10 +244,48 @@ export async function checkAnalyser({ browser, PAGE }) {
     await page.reload(); await lab.waitFor()
     assert.equal(await field('brief-name').inputValue(), 'Brouillon')
     assert.deepEqual(await lab.locator('.brief input[name="brief-plan"]:checked').evaluateAll((l) => l.map((e) => e.parentElement.textContent)), ['Équilibré'])
+
+    // Capacité maximale sur deux variantes d'Équilibré (1 et 2 niveaux), sans plan enregistré de plus : 300 s, budget 60 s.
+    await field('brief-name').fill('Variantes')
+    await lab.getByRole('radio', { name: 'Capacité maximale', exact: true }).check()
+    await lab.getByRole('checkbox', { name: 'Faire varier un paramètre de Équilibré', exact: true }).check()
+    await field('brief-vary-key').selectOption('levels')
+    await field('brief-vary-0').fill('1'); await refused('2 ou 3 valeurs')
+    await field('brief-vary-1').fill('9'); await refused('1 à 8 niveaux')
+    await field('brief-vary-1').fill('2')
+    await lab.locator('.brief').screenshot({ path: fileURLToPath(new URL('./analyser-variants.png', import.meta.url)) })
+    await lab.locator('.lab-more summary').click()
+    await field('lab-seconds').fill('300'); await field('lab-budget').fill('60')
+    await launch.click()
+    await page.waitForFunction(() => document.querySelectorAll('.trials tbody tr').length === 1, null, { timeout: 120000 })
+    const [maxFile] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter' }).click()])
+    const maxData = JSON.parse(await readFile(await maxFile.path(), 'utf8')), mv = verdict(maxData.launch)
+    assert.deepEqual(mv, maxData.verdict); assert.equal(maxData.launch.objective, undefined); assert.equal(maxData.launch.fleet, undefined)
+    assert.deepEqual(maxData.manifeste.cahier.vary, { key: 'levels', values: ['1', '2'] })
+    const variantNames = maxData.manifeste.candidats.map((c) => c.nom)
+    assert.deepEqual(variantNames, ['Équilibré · 1 niveau', 'Équilibré · 2 niveaux'])
+    assert.deepEqual(maxData.manifeste.candidats.map((c) => c.plan.levels), [1, 2])
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('kinesis.plans.v1')).map((p) => p.name)), ['Équilibré'], 'variante enregistrée comme plan')
+    const maxSentence = await lab.locator('.verdict-sentence').innerText()
+    mv.candidates.forEach((cv, c) => {
+      const d = cv.points.find((p) => p.fleet === cv.peak)?.decision
+      const said = mv.order.includes(c) ? (cv.retained !== null ? `${variantNames[c]} plafonne à ${fmt(d.mean)} ± ${fmt(d.half)} lignes/h` : `${variantNames[c]} : ${fmt(d.mean)} ± ${fmt(d.half)} lignes/h`)
+        : d?.state === 'converged' ? `${variantNames[c]} : plafond non trouvé` : `${variantNames[c]} incertain`
+      assert.ok(maxSentence.includes(said), `phrase : ${maxSentence}`)
+      assert.deepEqual(cv.retained === null ? [] : [cv.retained], cv.retained === null ? [] : [cv.saturation])
+    })
+    await lab.locator('.board').evaluate((e) => { e.scrollTop = 0 })
+    await shot('max')
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 390), 'page plus large que l’écran (variantes)')
+    await lab.locator('.vary').scrollIntoViewIfNeeded()
+    await shot('variants-mobile')
+    await page.setViewportSize({ width: 1280, height: 800 })
+
     assert.deepEqual(errors, [], 'erreurs console')
-    const summary = { wallSeconds: Math.round(wall), workers: m.protocole.workers, replications: data.launch.results.length, replayed, sentence, secondsPerRobot: data.launch.secondsPerRobot,
+    const summary = { max: maxSentence, wallSeconds: Math.round(wall), workers: m.protocole.workers, replications: data.launch.results.length, replayed, sentence, secondsPerRobot: data.launch.secondsPerRobot,
       budget30: { replications: timed.launch.results.length, sentence: budgetSentence }, fixed: fixedSentence, p95 }
-    console.log(`Analyser vérifié (un seul run, 300 s simulées, budget 40 s, ${summary.workers} Workers) : ${summary.replications} réplications en ${summary.wallSeconds} s, ${replayed} rejouées identiques sous Node, verdict recalculé depuis l’export ; « ${sentence} » ; échéance de 30 s à 10 800 s simulées : ${timed.launch.results.length} réplications, « ${budgetSentence} » ; robots fixés : « ${fixedSentence} » ; interface p95 ${p95.toFixed(1)} ms pendant le calcul`)
+    console.log(`Analyser vérifié (un seul run, 300 s simulées, budget 40 s, ${summary.workers} Workers) : ${summary.replications} réplications en ${summary.wallSeconds} s, ${replayed} rejouées identiques sous Node, verdict recalculé depuis l’export ; « ${sentence} » ; échéance de 30 s à 10 800 s simulées : ${timed.launch.results.length} réplications, « ${budgetSentence} » ; robots fixés : « ${fixedSentence} » ; interface p95 ${p95.toFixed(1)} ms pendant le calcul ; capacité maximale, variantes 1 et 2 niveaux, budget 60 s : ${maxData.launch.results.length} réplications, « ${maxSentence} »`)
     return summary
   } finally { await page.close() }
 }

@@ -4,7 +4,9 @@ import { interval, replicationSeeds, type Replication } from './campaign.ts'
 import { converge, linesPerHour, MIN_REPLICATIONS, type Decision } from './convergence.ts'
 
 export type Job = { configuration: number; fleet: number; seed: number }
-// configuration = rang du candidat ; objective (lignes/h) ou fleet (robots fixés), jamais les deux.
+// configuration = rang du candidat ; objective (lignes/h) ou fleet (robots fixés), jamais les deux ; aucun des deux :
+// capacité maximale (flottes au pas de 10 % de la capacité jusqu'au plateau 7d, robots retenus = saturation, à un pas près ;
+// au pas d'un robot, aucun plan 48 × 32 n'atteint son plateau en 10 min, docs/bmad/lab-max-10min.jsonl).
 // large : grand plan par candidat (largePlan), plage bornée par l'objectif ; secondsPerRobot : sonde du lancement, pour le partage.
 export type Launch = {
   capacities: number[]; large: boolean[]; secondsPerRobot: number[]; objective?: number; fleet?: number; seed: number
@@ -12,7 +14,8 @@ export type Launch = {
 }
 export type Point = { fleet: number; decision: Decision }
 // reason : pourquoi aucune flotte retenue (budget épuisé, capacité atteinte, plateau sous l'objectif) ; null sinon ou en cours.
-export type CandidateVerdict = { retained: number | null; reason: 'budget' | 'capacity' | 'plateau' | null; done: boolean; saturation: number | null; points: Point[] }
+// peak : capacité maximale seulement, flotte convergée de plus forte moyenne (repère descriptif, comme la saturation).
+export type CandidateVerdict = { retained: number | null; reason: 'budget' | 'capacity' | 'plateau' | null; done: boolean; saturation: number | null; points: Point[]; peak?: number }
 export type Verdict = { candidates: CandidateVerdict[]; order: number[]; equivalent: [number, number][] }
 
 export function validateLaunch(l: Launch): void {
@@ -20,7 +23,7 @@ export function validateLaunch(l: Launch): void {
   if (n < 1 || n > 3 || l.large.length !== n || l.secondsPerRobot.length !== n) throw new RangeError('Choisir 1 à 3 candidats.')
   if (!l.secondsPerRobot.every((s) => Number.isFinite(s) && s > 0)) throw new RangeError('Vitesse de sonde positive.')
   if (!l.capacities.every((c) => Number.isInteger(c) && c >= 1)) throw new RangeError('Capacité : entier ≥ 1.')
-  if ((l.objective === undefined) === (l.fleet === undefined)) throw new RangeError('Un objectif ou un nombre de robots, pas les deux.')
+  if (l.objective !== undefined && l.fleet !== undefined) throw new RangeError('Un objectif ou un nombre de robots, pas les deux.')
   if (l.objective !== undefined && !(Number.isFinite(l.objective) && l.objective > 0)) throw new RangeError('Objectif en lignes/h positif.')
   if (l.fleet !== undefined && !(Number.isInteger(l.fleet) && l.fleet >= 1 && l.capacities.every((c) => l.fleet! <= c))) throw new RangeError('Robots fixés : entier de 1 à la capacité de chaque candidat.')
 }
@@ -34,10 +37,12 @@ export function largePlan(capacity: number, secondsPerRobot: number, workers: nu
 // Critère 7d : plus petite flotte à 95 % du maximum, au moins `follow` flottes plus grandes toutes à 95 %, sur des
 // flottes consécutives (une flotte manquante ne compte pas comme tenue). Au pas d'un robot, 2 flottes suivantes ne
 // suffisent pas (courbe lente : faux plateau, contrôle réel du 19 octobre) : le lancement en exige 10 % de la capacité.
-export function saturation(points: { fleet: number; mean: number }[], follow = 2): number | null {
+// grid : flottes possibles dans l'ordre (capacité maximale) ; consécutives = voisines dans la grille. Sans grid : pas d'un robot.
+export function saturation(points: { fleet: number; mean: number }[], follow = 2, grid?: number[]): number | null {
   const sorted = [...points].sort((a, b) => a.fleet - b.fleet), max = Math.max(...sorted.map((p) => p.mean))
   if (!(max > 0)) return null
-  const i = sorted.findIndex((p, k) => sorted.slice(k).every((q, j) => q.mean >= 0.95 * max && q.fleet === p.fleet + j))
+  const next = (f: number) => grid ? grid[grid.indexOf(f) + 1] : f + 1
+  const i = sorted.findIndex((_, k) => sorted.slice(k).every((q, j) => q.mean >= 0.95 * max && (j === 0 || q.fleet === next(sorted[k + j - 1].fleet))))
   return i >= 0 && sorted.length - i >= follow + 1 ? sorted[i].fleet : null
 }
 
@@ -51,16 +56,27 @@ const holds = (l: Launch, d: Decision) => d.state === 'converged' && l.objective
 function closed(l: Launch, c: number, f: number): boolean {
   if (decide(l, c, f).state === 'converged') return true
   // Flotte qui ne peut pas tenir l'objectif (borne haute sous l'objectif) : close sans converger, dans tous les modes.
-  if (l.objective === undefined) return false
-  const live = at(l, c, f).filter((r) => r.frozenSince === undefined).sort((a, b) => a.seed - b.seed)
-  if (live.length < MIN_REPLICATIONS) return false
-  const { mean, half } = interval(live.map(linesPerHour))
-  return mean + half < l.objective
+  // Capacité maximale : close si sa borne haute est sous 95 % de la borne basse d'une autre flotte (hors plateau).
+  const live = (g: number) => at(l, c, g).filter((r) => r.frozenSince === undefined).sort((a, b) => a.seed - b.seed)
+  const ic = (g: number) => live(g).length < MIN_REPLICATIONS ? null : interval(live(g).map(linesPerHour))
+  const own = ic(f)
+  if (!own) return false
+  if (l.objective !== undefined) return own.mean + own.half < l.objective
+  if (!maximum(l)) return false
+  return fleets(l, c).some((g) => { const o = g !== f ? ic(g) : null; return o !== null && own.mean + own.half < 0.95 * (o.mean - o.half) })
 }
+const maximum = (l: Launch) => l.objective === undefined && l.fleet === undefined
+// Grille de la capacité maximale : pas de 10 % de la capacité (au moins 1 robot), capacité comprise.
+const grid = (l: Launch, c: number) => { const cap = l.capacities[c], s = Math.max(1, Math.ceil(cap / 10))
+  return [...Array.from({ length: Math.floor(cap / s) }, (_, i) => (i + 1) * s).filter((f) => f < cap), cap] }
 const opened = (l: Launch, c: number) => Math.max(0, ...[...l.results, ...l.pending].filter((r) => r.configuration === c).map((r) => r.fleet))
-const follow = (l: Launch, c: number) => Math.max(2, Math.ceil(0.1 * l.capacities[c]))
-const fleets = (l: Launch, c: number) => l.fleet !== undefined ? [l.fleet] : Array.from({ length: opened(l, c) }, (_, i) => i + 1)
-// Points pour la saturation : convergés, ou clos sous l'objectif avec leur moyenne au minimum de réplications
+// Grand plan : seulement sous un objectif (plage bornée par lui) ; en capacité maximale, la plage va au plateau.
+const large = (l: Launch, c: number) => l.large[c] && l.objective !== undefined
+const follow = (l: Launch, c: number) => maximum(l) ? 2 : Math.max(2, Math.ceil(0.1 * l.capacities[c]))
+const fleets = (l: Launch, c: number) => l.fleet !== undefined ? [l.fleet] : maximum(l) ? grid(l, c).filter((f) => f <= opened(l, c))
+  : Array.from({ length: opened(l, c) }, (_, i) => i + 1)
+const plateau = (l: Launch, c: number) => saturation(plateauPoints(l, c), follow(l, c), maximum(l) ? grid(l, c) : undefined)
+// Points pour la saturation : convergés, ou clos sous l'objectif ou hors plateau avec leur moyenne au minimum de réplications
 // (sinon un plateau sous l'objectif, clos sans converger, ne serait jamais vu). Repère descriptif, comme en 7d.
 const plateauPoints = (l: Launch, c: number) => fleets(l, c).flatMap((f) => {
   const d = decide(l, c, f)
@@ -82,7 +98,7 @@ function candidateJob(l: Launch, c: number): Job | null {
     return { configuration: c, fleet: f, seed: seeds.find((s) => !used.has(s))! }
   }
   // Grand plan : rien au-dessus de la plus petite flotte qui tient l'objectif (anticipation devenue inutile).
-  const top = l.large[c] ? fleets(l, c).find((f) => holds(l, decide(l, c, f))) : undefined
+  const top = large(l, c) ? fleets(l, c).find((f) => holds(l, decide(l, c, f))) : undefined
   for (const f of fleets(l, c)) {
     if (top !== undefined && f > top) break
     if (closed(l, c, f)) continue
@@ -90,10 +106,10 @@ function candidateJob(l: Launch, c: number): Job | null {
     if (launched < MIN_REPLICATIONS || pendingAt(l, c, f) === 0) return job(f)
   }
   if (l.fleet !== undefined) return null
-  const next = opened(l, c) + 1
+  const next = maximum(l) ? grid(l, c).find((f) => f > opened(l, c)) ?? Infinity : opened(l, c) + 1
   if (next > l.capacities[c]) return null
   if (top !== undefined) return null
-  if (!l.large[c] && saturation(plateauPoints(l, c), follow(l, c)) !== null) return null
+  if (!large(l, c) && plateau(l, c) !== null) return null
   return job(next)
 }
 
@@ -111,16 +127,19 @@ export function nextJob(l: Launch): Job | null {
 export function verdict(l: Launch): Verdict {
   validateLaunch(l)
   const candidates = l.capacities.map((_, c): CandidateVerdict => {
-    const r = l.fleet !== undefined ? null : retained(l, c), done = r !== null || (l.pending.every((j) => j.configuration !== c) && candidateJob(l, c) === null)
-    const sat = l.large[c] ? null : saturation(plateauPoints(l, c), follow(l, c))
+    const sat = large(l, c) ? null : plateau(l, c), max = maximum(l)
+    const r = l.fleet !== undefined ? null : max ? sat : retained(l, c), done = r !== null || (l.pending.every((j) => j.configuration !== c) && candidateJob(l, c) === null)
     const reason = r !== null || (l.fleet !== undefined && done) ? null : done ? (sat !== null ? 'plateau' : 'capacity') : l.exhausted ? 'budget' : null
-    return { retained: r, reason, done,
-      saturation: sat, points: fleets(l, c).map((f) => ({ fleet: f, decision: decide(l, c, f) })) }
+    const points = fleets(l, c).map((f) => ({ fleet: f, decision: decide(l, c, f) }))
+    const best = points.reduce<Point | null>((b, p) => p.decision.state === 'converged' && (!b || p.decision.mean > (b.decision as { mean: number }).mean) ? p : b, null)
+    return { retained: r, reason, done, saturation: sat, points, ...(max && best ? { peak: best.fleet } : {}) }
   })
   const equivalent: [number, number][] = []
   let order: number[]
-  if (l.fleet !== undefined) {
-    const mean = (c: number) => { const d = candidates[c].points[0].decision; return d.state === 'converged' ? d : null }
+  if (l.objective === undefined) {
+    // Robots fixés : le point unique ; capacité maximale : le pic, rangé seulement plage close (plateau ou capacité du plan).
+    const mean = (c: number) => { const v = candidates[c], p = l.fleet !== undefined ? v.points[0] : v.done ? v.points.find((q) => q.fleet === v.peak) : undefined
+      return p?.decision.state === 'converged' ? p.decision : null }
     order = candidates.map((_, c) => c).filter((c) => mean(c)).sort((a, b) => mean(b)!.mean - mean(a)!.mean || a - b)
     for (let i = 0; i < order.length; i++) for (let j = i + 1; j < order.length; j++) {
       const a = mean(order[i])!, b = mean(order[j])!

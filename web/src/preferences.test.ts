@@ -97,9 +97,13 @@ test('cahiers : aller-retour à l’identique, entrées invalides ignorées et s
   const { values, fake } = storage(t)
   assert.deepEqual(loadBriefs(), { briefs: [], warning: '' })
   const fixed: SavedBrief = { name: 'Client B', profile: 'uniform', references: 5, hot: 20, share: 80, queue: 10, fleet: 12, surface: 2000, plans: ['C'] }
-  assert.equal(saveBriefs([brief, fixed]), '')
-  assert.deepEqual(loadBriefs(), { briefs: [brief, fixed], warning: '' })
-  values.set(BRIEFS_KEY, JSON.stringify([brief, { ...brief, name: '' }, { ...brief, references: 0 }, { ...brief, fleet: 3 }, { ...brief, objective: undefined },
+  // Capacité maximale (ni objectif ni robots) et variantes d'un seul plan.
+  const max: SavedBrief = { ...fixed, name: 'Client C', fleet: undefined, plans: ['C'], vary: { key: 'levels', values: ['4', '6'] } }
+  delete max.fleet
+  assert.equal(saveBriefs([brief, fixed, max]), '')
+  assert.deepEqual(loadBriefs(), { briefs: [brief, fixed, max], warning: '' })
+  values.set(BRIEFS_KEY, JSON.stringify([brief, { ...brief, name: '' }, { ...brief, references: 0 }, { ...brief, fleet: 3 }, { ...brief, vary: { key: 'levels', values: ['4', '6'] } },
+    { ...max, vary: { key: 'colour', values: ['4', '6'] } }, { ...max, vary: { key: 'levels', values: ['4'] } },
     { ...brief, plans: [] }, { ...brief, plans: ['A', 'B', 'C', 'D'] }, { ...brief, stock: 1.5 }]))
   const partial = loadBriefs()
   assert.deepEqual(partial.briefs, [brief])

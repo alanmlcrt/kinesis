@@ -1,6 +1,6 @@
 // Lancement réel du Lab sous Node : 3 candidats, objectif en lignes/h, budget de 10 min d'horloge sonde comprise,
 // 4 threads persistants (nombre maximal de Workers de l'écran). Contrôle de réalisme du lot 5, un seul run.
-// Usage (depuis web/) : node check/launch.mjs <journal.jsonl> [objectif=900] [budget_s=600] ; une ligne par réplication
+// Usage (depuis web/) : node check/launch.mjs <journal.jsonl> [objectif=900 | max] [budget_s=600] ; max = capacité maximale ; une ligne par réplication
 // puis le résumé (durée, réplications, verdict, « un seul run ») en dernière ligne du journal et sur la sortie.
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import { appendFileSync, writeFileSync } from 'node:fs'
@@ -22,8 +22,8 @@ if (!isMainThread) {
   const { DEFAULT_DEMAND } = await sim('demand.ts')
   const { LAB_SECONDS } = await sim('convergence.ts')
   const { largePlan, nextJob, verdict } = await sim('launch.ts')
-  const log = process.argv[2], objective = Number(process.argv[3] ?? 900), budget = Number(process.argv[4] ?? 600), WORKERS = 4
-  if (!log || !(objective > 0) || !(budget > 0)) throw new Error('Usage : node check/launch.mjs <journal.jsonl> [objectif > 0] [budget_s > 0]')
+  const log = process.argv[2], max = process.argv[3] === 'max', objective = max ? undefined : Number(process.argv[3] ?? 900), budget = Number(process.argv[4] ?? 600), WORKERS = 4
+  if (!log || !(max || objective > 0) || !(budget > 0)) throw new Error('Usage : node check/launch.mjs <journal.jsonl> [objectif > 0] [budget_s > 0]')
   writeFileSync(log, '')
   const ids = ['skypod-balanced', 'autostore-grid', 'classic-back']
   const prepared = prepareCandidates(DEFAULT_DEMAND, ids.map((id) => { const layout = templateLayout(id, 48, 32, 4, 4); return { name: id, layout, method: defaultMethod(layout) } }))
@@ -39,7 +39,7 @@ if (!isMainThread) {
   const secondsPerRobot = probes.map((p) => p.ms / 1000 / p.replication.fleet)
   // Budget restant après la sonde pour juger du grand plan.
   const probeSeconds = elapsed()
-  const l = { capacities, secondsPerRobot, large: capacities.map((cap, c) => largePlan(cap, secondsPerRobot[c], WORKERS, budget - probeSeconds, prepared.length)), objective, seed: 1, results: [], pending: [], exhausted: false }
+  const l = { capacities, secondsPerRobot, large: capacities.map((cap, c) => largePlan(cap, secondsPerRobot[c], WORKERS, budget - probeSeconds, prepared.length)), ...(max ? {} : { objective }), seed: 1, results: [], pending: [], exhausted: false }
 
   // Chaque thread libre prend la prochaine réplication ; à l'échéance, les réplications en cours sont abandonnées.
   // Thread sans réplication à prendre : il attend le prochain résultat (qui peut ouvrir une flotte) au lieu de s'arrêter.
@@ -65,10 +65,11 @@ if (!isMainThread) {
   const wall = elapsed()
   l.pending = [] // réplications abandonnées à l'échéance : ni comptées ni utilisées
   const v = verdict(l)
-  const summary = JSON.stringify({ oneRun: true, failure, objective, budget, workers: WORKERS, seconds: LAB_SECONDS, wallSeconds: +wall.toFixed(1), probeSeconds: +probeSeconds.toFixed(1), killed,
+  const summary = JSON.stringify({ oneRun: true, failure, objective: objective ?? 'max', budget, workers: WORKERS, seconds: LAB_SECONDS, wallSeconds: +wall.toFixed(1), probeSeconds: +probeSeconds.toFixed(1), killed,
     candidates: prepared.map((p, c) => ({ name: p.name, capacity: capacities[c], secondsPerRobot: +secondsPerRobot[c].toFixed(3), large: l.large[c],
       replications: l.results.filter((r) => r.configuration === c).length, retained: v.candidates[c].retained, reason: v.candidates[c].reason,
       retainedPoint: v.candidates[c].points.find((pt) => pt.fleet === v.candidates[c].retained)?.decision ?? null,
+      peak: v.candidates[c].peak, peakPoint: v.candidates[c].points.find((pt) => pt.fleet === v.candidates[c].peak)?.decision ?? null,
       fleets: v.candidates[c].points.length, converged: v.candidates[c].points.filter((pt) => pt.decision.state === 'converged').length, saturation: v.candidates[c].saturation })),
     order: v.order.map((c) => prepared[c].name) })
   appendFileSync(log, summary + '\n')

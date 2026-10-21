@@ -386,6 +386,7 @@ Cela n'ajoute pas de dépendance npm au projet. Les versions effectivement test�
 | Annulation et erreur de Worker sans essai ni Worker résiduel ; lancement poursuivi en changeant d'onglet ; interface fluide pendant le calcul | `analyser.mjs` |
 | Rechargement : cahier et essai identiques, autre version du code « à refaire », entrée illisible signalée ; suppression confirmée | `analyser.mjs` |
 | Clavier jusqu'à Lancer et Détails, aucune animation sous `prefers-reduced-motion`, mobile sans débordement | `analyser.mjs`, captures `analyser-*.png` inspectées |
+| Capacité maximale par défaut, variantes d'un plan (refus 1 valeur, 9 niveaux), phrase conforme à `verdict(export)`, aucun plan ajouté dans Concevoir | `analyser.mjs`, captures `analyser-max.png`, `analyser-variants*.png` ; plateau en 10 min sur trois plans 48 × 32 : `node check/launch.mjs <journal> max 600` |
 
 Les anciens écrans Campagne/Exploration et leurs contrôles (`exploration.mjs`, `control.mjs`,
 parties campagne de `check.mjs`, `classic.mjs`, `profiles.mjs`, `rhcr.mjs`) sont retirés

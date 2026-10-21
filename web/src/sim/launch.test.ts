@@ -178,3 +178,37 @@ test('entrées invalides refusées', () => {
   assert.throws(() => nextJob(launch({ capacities: [0] })), RangeError)
   assert.throws(() => largePlan(10, 0.2, 0, 600, 3), RangeError)
 })
+
+test('capacité maximale : grille au pas de 10 % jusqu’au plateau même en grand plan, retenue = saturation, rang par pic', () => {
+  const l = play(launch({ capacities: [20, 20, 6], large: [true, true, true], secondsPerRobot: [1, 1, 1], objective: undefined }),
+    noisy((c, f) => [Math.min(100 * f, 500), Math.min(100 * f, 800), 100 * f][c]), 2)
+  const v = verdict(l)
+  assert.deepEqual(v.candidates.map((c) => [c.retained, c.reason, c.done]), [[6, null, true], [8, null, true], [null, 'capacity', true]])
+  // Pas de 2 robots (10 % de 20) : plateau à 6 suivi de 2 flottes de la grille puis arrêt ; pas de 1 robot pour la capacité 6.
+  assert.deepEqual([...new Set(l.results.filter((r) => r.configuration === 0).map((r) => r.fleet))].sort((a, b) => a - b), [2, 4, 6, 8, 10])
+  assert.equal(Math.max(...l.results.filter((r) => r.configuration === 2).map((r) => r.fleet)), 6)
+  const peak = (c: number) => v.candidates[c].points.find((p) => p.fleet === v.candidates[c].peak)!.decision
+  assert.ok(v.candidates.every((c, i) => c.peak !== undefined && peak(i).state === 'converged'))
+  assert.deepEqual(v.order, [1, 2, 0]) // 800, 600 (capacité, plage close), 500
+  assert.deepEqual(v.equivalent, [])
+  // Budget épuisé avant le plateau : rien de retenu ni de rangé, pic mesuré quand même.
+  const cut = verdict({ ...play(launch({ objective: undefined }), noisy((_, f) => 100 * f), 1, 6), exhausted: true })
+  assert.deepEqual([cut.candidates[0].retained, cut.candidates[0].reason, cut.candidates[0].peak, cut.order], [null, 'budget', 6, []])
+})
+
+test('saturation sur une grille : voisines dans la grille, trou refusé', () => {
+  const grid = [15, 30, 45, 60, 75, 90, 105, 120, 135, 146]
+  assert.equal(saturation([{ fleet: 15, mean: 100 }, { fleet: 30, mean: 480 }, { fleet: 45, mean: 500 }, { fleet: 60, mean: 495 }], 2, grid), 30)
+  assert.equal(saturation([{ fleet: 30, mean: 480 }, { fleet: 60, mean: 500 }, { fleet: 75, mean: 495 }, { fleet: 90, mean: 490 }], 2, grid), 60) // 30 isolé par le trou à 45
+  assert.equal(saturation([{ fleet: 135, mean: 490 }, { fleet: 146, mean: 500 }], 2, grid), null)
+})
+
+test('capacité maximale, petites flottes dispersées : closes hors plateau sans converger', () => {
+  // ±15 % de dispersion : 2 robots (200 lignes/h) se clôt au minimum de réplications face au plateau à 500.
+  const l = play(launch({ objective: undefined }), (j) => Math.min(100 * j.fleet, 500) * (1 + (j.seed % 7 - 3) * 0.05), 2)
+  const v = verdict(l).candidates[0]
+  assert.equal(v.retained, 6)
+  assert.equal(v.points[0].decision.state, 'continue')
+  // Sans la clôture, 2 robots demanderait autant de réplications que les points convergés (20).
+  assert.ok(l.results.filter((r) => r.fleet === 2).length < 10, 'flotte hors plateau répliquée jusqu’à convergence')
+})

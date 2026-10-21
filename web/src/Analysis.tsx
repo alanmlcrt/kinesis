@@ -3,7 +3,7 @@
 // comme check/launch.mjs (sonde, grand plan, nextJob, verdict).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FROZEN_STEPS, interval, replicationSeeds, type Replication } from './sim/campaign.ts'
-import { prepareCandidates, type Prepared } from './sim/candidates.ts'
+import { defaultMethod, prepareCandidates, VARY, variants, type Prepared, type VaryKey } from './sim/candidates.ts'
 import { binsPerHour, LAB_SECONDS, linesPerHour, MIN_REPLICATIONS, TOLERANCE } from './sim/convergence.ts'
 import { footprint, profileLabel, storageSlots, validateLayout, validateSeed } from './sim/layout.ts'
 import { largePlan, nextJob, validateLaunch, verdict, type Job, type Launch, type Verdict } from './sim/launch.ts'
@@ -14,7 +14,8 @@ import type { WorkerJob } from './replication.worker.ts'
 declare const __COMMIT__: string
 type Simulated = Extract<Prepared, { layout: unknown }>
 type Form = { name: string; profile: SavedBrief['profile']; hot: string; share: string; references: string; queue: string
-  mode: 'objective' | 'fleet'; target: string; stock: string; surface: string; plans: string[] }
+  mode: 'max' | 'objective' | 'fleet'; target: string; stock: string; surface: string; plans: string[]
+  vary: boolean; varyKey: VaryKey; values: string[] }
 type Expert = { seconds: string; budget: string; seed: string }
 // Ce que l'écran montre : un essai enregistré, ou le lancement en cours (verdict recalculé à chaque réplication).
 type View = Pick<Trial, 'brief' | 'candidates' | 'launch' | 'protocol'> & { verdict: Verdict; date?: string; code?: string }
@@ -26,12 +27,15 @@ const fmt = (v: number) => Math.round(v).toLocaleString('fr-FR')
 const simulated = (candidates: Prepared[]) => candidates.filter((c): c is Simulated => 'layout' in c)
 const horizon = (seconds: number) => seconds === LAB_SECONDS ? 'lignes/h sur la première demi-heure' : `lignes/h sur les ${fmt(seconds)} premières secondes`
 const toForm = (b: SavedBrief): Form => ({ name: b.name, profile: b.profile, hot: String(b.hot), share: String(b.share), references: String(b.references), queue: String(b.queue),
-  mode: b.fleet !== undefined ? 'fleet' : 'objective', target: String(b.fleet ?? b.objective), stock: b.stock === undefined ? '' : String(b.stock),
-  surface: b.surface === undefined ? '' : String(b.surface), plans: [...b.plans] })
+  mode: b.fleet !== undefined ? 'fleet' : b.objective !== undefined ? 'objective' : 'max', target: String(b.fleet ?? b.objective ?? ''), stock: b.stock === undefined ? '' : String(b.stock),
+  surface: b.surface === undefined ? '' : String(b.surface), plans: [...b.plans],
+  vary: !!b.vary, varyKey: b.vary?.key ?? 'levels', values: [0, 1, 2].map((i) => b.vary?.values[i] ?? '') })
 const toBrief = (f: Form): SavedBrief => ({ name: f.name.trim(), profile: f.profile, hot: Number(f.hot), share: Number(f.share), references: Number(f.references), queue: Number(f.queue),
   ...(f.stock.trim() ? { stock: Number(f.stock) } : {}), ...(f.surface.trim() ? { surface: Number(f.surface) } : {}),
-  ...(f.mode === 'objective' ? { objective: Number(f.target) } : { fleet: Number(f.target) }), plans: f.plans })
-const EMPTY: Form = { name: '', profile: 'concentrated', hot: '20', share: '80', references: '20', queue: '50', mode: 'objective', target: '', stock: '', surface: '', plans: [] }
+  ...(f.mode === 'objective' ? { objective: Number(f.target) } : f.mode === 'fleet' ? { fleet: Number(f.target) } : {}), plans: f.plans,
+  ...(f.vary && f.plans.length === 1 ? { vary: { key: f.varyKey, values: f.values.map((v) => v.trim()).filter(Boolean) } } : {}) })
+const EMPTY: Form = { name: '', profile: 'concentrated', hot: '20', share: '80', references: '20', queue: '50', mode: 'max', target: '', stock: '', surface: '', plans: [],
+  vary: false, varyKey: 'levels', values: ['', '', ''] }
 // Réplication conservée : seulement ce que demandent le verdict et les bacs/h de Détails.
 const reduce = (r: Replication) => ({ configuration: r.configuration, fleet: r.fleet, seed: r.seed, lines: r.lines, served: r.served,
   ...(r.frozenSince !== undefined ? { frozenSince: r.frozenSince } : {}) }) as Replication
@@ -41,6 +45,7 @@ function motive(view: View, c: number): string {
   if (v.reason === 'budget') return 'budget de temps épuisé'
   if (v.reason === 'capacity') return `capacité du plan atteinte (${view.launch.capacities[c]} robots)`
   if (v.reason === 'plateau') return `plateau à ${v.saturation} robots sous l’objectif`
+  if (v.reason === 'capacity' && view.launch.objective === undefined) return `sans plateau jusqu’à la capacité du plan (${view.launch.capacities[c]} robots)`
   return 'incertain'
 }
 
@@ -51,6 +56,16 @@ function sentence(view: View): string {
     const N = fmt(l.objective)
     if (v.order.length) parts.push(v.order.map((c, i) => i === 0 ? `${names[c]} tient ${N} lignes/h avec ${v.candidates[c].retained} robots` : `${names[c]} en demande ${v.candidates[c].retained}`).join(', '))
     names.forEach((n, c) => { if (!v.order.includes(c)) parts.push(`${n} n’atteint pas ${N} lignes/h : ${motive(view, c)}`) })
+  } else if (l.fleet === undefined) {
+    // Capacité maximale : pic mesuré (flotte convergée de plus forte moyenne) et plus petite flotte à 95 % de ce pic.
+    const peak = (c: number) => v.candidates[c].points.find((p) => p.fleet === v.candidates[c].peak)?.decision
+    const said = (c: number) => { const d = peak(c), r = v.candidates[c].retained
+      return d?.state === 'converged' ? `${fmt(d.mean)} ± ${fmt(d.half)} lignes/h (IC 95 %, R = ${d.n}, pic à ${v.candidates[c].peak} robots)${r !== null ? ` ; débit stable (au moins 95 % du plafond) à partir de ${r} robots` : ''}` : '' }
+    for (const c of v.order) parts.push(v.candidates[c].retained !== null ? `${names[c]} plafonne à ${said(c)}` : `${names[c]} : ${said(c)}, ${motive(view, c)}`)
+    for (const [a, b] of v.equivalent) parts.push(`${names[a]} et ${names[b]} équivalents à ±5 %`)
+    names.forEach((n, c) => { if (v.order.includes(c)) return
+      const d = peak(c)
+      parts.push(d?.state === 'converged' ? `${n} : plafond non trouvé, ${motive(view, c)} ; au moins ${fmt(d.mean - d.half)} lignes/h mesurés à ${v.candidates[c].peak} robots` : `${n} incertain : ${motive(view, c)}`) })
   } else {
     const point = (c: number) => v.candidates[c].points[0].decision
     if (v.order.length) parts.push(`À ${l.fleet} robots, ` + v.order.map((c) => { const d = point(c)
@@ -63,6 +78,8 @@ function sentence(view: View): string {
 }
 const short = (t: Trial) => simulated(t.candidates).map((c, i) => {
   const v = t.verdict.candidates[i], d = v.points[0]?.decision
+  const peak = v.points.find((p) => p.fleet === v.peak)?.decision
+  if (t.launch.objective === undefined && t.launch.fleet === undefined) return `${c.name} : ${peak?.state === 'converged' ? `${t.verdict.order.includes(i) ? '' : 'au moins '}${fmt(peak.mean)} lignes/h max${v.retained !== null ? `, ${v.retained} robots` : ''}` : 'incertain'}`
   return `${c.name} : ${t.launch.objective !== undefined ? v.retained !== null ? `${v.retained} robots` : 'non atteint' : d?.state === 'converged' ? `${fmt(d.mean)} ± ${fmt(d.half)}` : 'incertain'}`
 }).concat(t.candidates.filter((c) => 'reason' in c).map((c) => `${c.name} : éliminé`)).join(' · ')
 
@@ -79,6 +96,8 @@ function manifest(t: Trial) {
       confiance: 'intervalle à 95 %, loi de Student, R − 1 degrés de liberté (29 au-delà de R = 30)',
       convergence: `au moins ${MIN_REPLICATIONS} réplications non figées et demi-largeur ≤ ${TOLERANCE * 100} % de la moyenne ; budget épuisé sans convergence : incertain, aucun chiffre`,
       tenir: 'borne basse de l’IC 95 % au-dessus de l’objectif ; robots retenus = plus petite flotte simulée qui tient, jamais interpolée',
+      capaciteMaximale: 'sans objectif ni robots fixés : flottes au pas de 10 % de la capacité (au moins 1 robot), capacité comprise, ouvertes jusqu’au plateau (plus petite flotte de la grille à 95 % du maximum, suivie de 2 flottes de la grille toutes à 95 %) ; flotte close sans converger si la borne haute de son IC est sous 95 % de la borne basse d’une autre ; pic = flotte convergée de plus forte moyenne, repère descriptif ; robots retenus = flotte du plateau ; plafond non trouvé si budget épuisé',
+      variantes: 'cahier.vary : un plan enregistré décliné sur un paramètre, plan de chaque variante complet dans candidats',
       equivalence: '« équivalents à ±5 % » = IC 95 % chevauchants (l’écart peut dépasser 5 %) ; différents si disjoints',
       figee: `aucune ligne servie pendant les ${FROZEN_STEPS * DT} dernières secondes simulées ; exclue de la moyenne et de l’IC ; frozenSince = dernier service (s)`,
       sonde: 'une réplication par candidat à 10 % de la capacité (au moins 1 robot), graine du lancement, comprise dans le budget, non réutilisée',
@@ -118,7 +137,9 @@ function Curves({ view }: { view: View }) {
   const xMarks = xMax < 4 ? Array.from({ length: xMax + 1 }, (_, i) => i) : ticks(xMax), xTop = Math.max(xMax, xMarks.at(-1)!)
   const x = (f: number) => L + f / xTop * (W - L - R), y = (v: number) => H - B - v / yMax * (H - B - T)
   // Étiquettes dans la marge droite, à hauteur de la fin de courbe : noms tronqués, écartés d'au moins 26 unités, dans le cadre.
-  const labels = [...series.flatMap((pts, c) => pts.length ? [{ c, text: names[c].length > 10 ? `${names[c].slice(0, 9)}…` : names[c], y: y(pts.at(-1)!.mean) + 6 }] : []),
+  // Variante « plan · valeur » : la valeur seule, seule partie qui les distingue.
+  const labels = [...series.flatMap((pts, c) => { const n = names[c].split(' · ').at(-1)!
+    return pts.length ? [{ c, text: n.length > 10 ? `${n.slice(0, 9)}…` : n, y: y(pts.at(-1)!.mean) + 6 }] : [] }),
     ...(l.objective !== undefined ? [{ c: -1, text: 'objectif', y: y(l.objective) + 6 }] : [])].sort((a, b) => a.y - b.y)
   labels.forEach((t, i) => { t.y = Math.max(t.y, T, i ? labels[i - 1].y + 26 : 0) })
   for (let i = labels.length - 1; i >= 0; i--) labels[i].y = Math.min(labels[i].y, (i < labels.length - 1 ? labels[i + 1].y - 26 : H - B))
@@ -131,14 +152,15 @@ function Curves({ view }: { view: View }) {
     {series.map((pts, c) => {
       if (!pts.length) return null
       const band = `M${pts.map((p) => `${x(p.fleet)} ${y(p.mean + p.half)}`).join('L')}L${[...pts].reverse().map((p) => `${x(p.fleet)} ${y(Math.max(0, p.mean - p.half))}`).join('L')}Z`
-      const last = pts.at(-1)!, retained = view.verdict.candidates[c].retained
+      // Même flotte retenue qu'un candidat précédent : marque sans second nombre superposé.
+      const last = pts.at(-1)!, retained = view.verdict.candidates[c].retained, repeated = view.verdict.candidates.slice(0, c).some((o) => o.retained === retained)
       return <g key={c} className={`series s${c + 1}`}>
         <path className="band" d={band} />
         {pts.length === 1 && <line className="bar" x1={x(last.fleet)} x2={x(last.fleet)} y1={y(last.mean + last.half)} y2={y(Math.max(0, last.mean - last.half))} />}
         {pts.length > 1 && <path className="line" d={`M${pts.map((p) => `${x(p.fleet)} ${y(p.mean)}`).join('L')}`} />}
         {pts.map((p) => <g key={p.fleet} className="mark" data-candidate={c} data-fleet={p.fleet}><title>{`${names[c]}, ${p.fleet} robots : ${fmt(p.mean)} ± ${fmt(p.half)} lignes/h (IC 95 %)`}</title><Marker shape={c} x={x(p.fleet)} y={y(p.mean)} /></g>)}
         {retained !== null && (() => { const p = pts.find((q) => q.fleet === retained)!
-          return <g className="retained" data-candidate={c} data-fleet={retained}><Marker shape={c} x={x(p.fleet)} y={y(p.mean)} r={9} /><text x={x(p.fleet)} y={Math.min(H - B - 4, y(Math.max(0, p.mean - p.half)) + 24)} textAnchor="middle">{retained}</text></g> })()}
+          return <g className="retained" data-candidate={c} data-fleet={retained}><Marker shape={c} x={x(p.fleet)} y={y(p.mean)} r={9} />{!repeated && <text x={x(p.fleet)} y={Math.min(H - B - 4, y(Math.max(0, p.mean - p.half)) + 24)} textAnchor="middle">{retained}</text>}</g> })()}
       </g>
     })}
     {labels.map((t) => <text key={t.text + t.c} className={t.c < 0 ? 'objective-label' : `name s${t.c + 1}`} x={W - R + 8} y={t.y}>{t.text}</text>)}
@@ -149,20 +171,20 @@ function Details({ view, expert, setExpert, running, probing }: { view: View | n
   const cands = view ? simulated(view.candidates) : []
   const seeds = view ? replicationSeeds(view.launch.seed, Math.max(1, ...view.verdict.candidates.flatMap((cv) => cv.points.map((p) => p.decision.n + p.decision.frozen)))) : []
   return <div className="lab-details">
-    <p className="meta">Lignes/h en durée complète (lignes servies sur [0, T] / T), démarrage inclus, {horizon(view?.protocol.seconds ?? LAB_SECONDS)}. Un point converge quand au moins {MIN_REPLICATIONS} réplications non figées (R) donnent un IC 95 % (Student) de demi-largeur ≤ {TOLERANCE * 100} % de la moyenne ; budget épuisé sans convergence : « incertain », aucun chiffre. Tenir l’objectif : borne basse de l’IC au-dessus. « Équivalents à ±5 % » : IC 95 % chevauchants ; l’écart réel peut dépasser 5 %. Réplication figée : aucune ligne servie pendant ses {FROZEN_STEPS * DT} dernières secondes simulées, exclue de la moyenne et de l’IC. Bacs/h : secondaire, ici seulement.</p>
+    <p className="meta">Lignes/h en durée complète (lignes servies sur [0, T] / T), démarrage inclus, {horizon(view?.protocol.seconds ?? LAB_SECONDS)}. Un point converge quand au moins {MIN_REPLICATIONS} réplications non figées (R) donnent un IC 95 % (Student) de demi-largeur ≤ {TOLERANCE * 100} % de la moyenne ; budget épuisé sans convergence : « incertain », aucun chiffre. Tenir l’objectif : borne basse de l’IC au-dessus. Capacité maximale : flottes au pas de 10 % de la capacité, plateau = plus petite flotte à 95 % du pic suivie de deux flottes à 95 %, robots retenus à un pas près ; pic = point convergé de plus forte moyenne. « Équivalents à ±5 % » : IC 95 % chevauchants ; l’écart réel peut dépasser 5 %. Réplication figée : aucune ligne servie pendant ses {FROZEN_STEPS * DT} dernières secondes simulées, exclue de la moyenne et de l’IC. Bacs/h : secondaire, ici seulement.</p>
     {view && <>
       <p className="meta">Graine du lancement {view.launch.seed} ; graines des réplications, mêmes rangs pour tous : {seeds.join(', ')}.{probing ? ' Sonde en cours.' : <> Sonde : {cands.map((c, i) => `${c.name} ${view.launch.secondsPerRobot[i].toLocaleString('fr-FR', { maximumFractionDigits: 3 })} s par robot`).join(' · ')} (temps réel, cette machine, un seul run).</>} {view.protocol.workers} Worker{view.protocol.workers > 1 ? 's' : ''}, budget {view.protocol.budget} s.</p>
       <p className="meta">Version du code : {view.code ?? __COMMIT__}{view.code && view.code !== __COMMIT__ ? ` (écran : ${__COMMIT__})` : ''}.</p>
       {cands.map((c, i) => { const cv = view.verdict.candidates[i]
         return <section key={c.name} className="lab-candidate" aria-label={`Détails de ${c.name}`}>
-          <h3><span className={`key s${i + 1}`} aria-hidden="true" />{c.name} <span className="meta">{profileLabel(c.layout)} · {METHODS[c.control.method]} · capacité {view.launch.capacities[i]} robots · {storageSlots(c.layout)} emplacements · emprise {footprint(c.layout)} cases{view.launch.large[i] ? ' · grand plan : plage bornée par l’objectif' : ''}</span></h3>
+          <h3><span className={`key s${i + 1}`} aria-hidden="true" />{c.name} <span className="meta">{profileLabel(c.layout)} · {METHODS[c.control.method]} · capacité {view.launch.capacities[i]} robots · {storageSlots(c.layout)} emplacements · emprise {footprint(c.layout)} cases{view.launch.large[i] && view.launch.objective !== undefined ? ' · grand plan : plage bornée par l’objectif' : ''}</span></h3>
           <p className="meta">Règle de choix du bac : {binRule(c.layout)}.</p>
           <div className="table-scroll" tabIndex={0} role="region" aria-label={`Points de ${c.name}`}><table>
             <thead><tr><th scope="col">Robots</th><th scope="col">Lignes/h (IC 95 %)</th><th scope="col">R</th><th scope="col">Figées</th><th scope="col">Bacs/h (IC 95 %)</th></tr></thead>
             <tbody>{cv.points.map(({ fleet, decision: d }) => {
               const live = view.launch.results.filter((r) => r.configuration === i && r.fleet === fleet && r.frozenSince === undefined).sort((a, b) => a.seed - b.seed)
               const bins = d.state === 'converged' ? interval(live.map(binsPerHour)) : null
-              return <tr key={fleet} className={cv.retained === fleet ? 'is-retained' : undefined}><th scope="row">{fleet}{cv.retained === fleet ? ' (retenue)' : ''}</th>
+              return <tr key={fleet} className={cv.retained === fleet ? 'is-retained' : undefined}><th scope="row">{fleet}{cv.retained === fleet ? ' (retenue)' : ''}{cv.peak === fleet ? ' (pic)' : ''}</th>
                 <td>{d.state === 'converged' ? `${fmt(d.mean)} ± ${fmt(d.half)}` : d.state === 'uncertain' ? 'incertain' : 'en cours'}</td>
                 <td>{d.n}</td><td>{d.frozen}</td><td>{bins ? `${fmt(bins.mean)} ± ${fmt(bins.half)}` : '—'}</td></tr>
             })}</tbody></table></div>
@@ -205,6 +227,9 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
   const edit = (patch: Partial<Form>) => { setForm({ ...form, ...patch }); setError('') }
   // Plans du cahier supprimés ou renommés dans Concevoir : affichés cochés, à décocher.
   const lost = form.plans.filter((n) => !plans.plans.some((p) => p.name === n))
+  const base = form.plans.length === 1 ? plans.plans.find((p) => p.name === form.plans[0]) : undefined
+  // Pilotage non proposé en variante pour Classique et Lifts (trajet entier seul).
+  const keys = (Object.keys(VARY) as VaryKey[]).filter((k) => k !== 'method' || !base || defaultMethod(base.layout) !== 'whole')
   const togglePlan = (name: string) => edit({ plans: form.plans.includes(name) ? form.plans.filter((p) => p !== name) : [...form.plans, name] })
 
   // Cahier vérifié par sim/ (demande, candidats, objectif ou robots) ; lève le message à afficher.
@@ -213,7 +238,8 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
     const draft = toBrief(form)
     const missing = draft.plans.find((n) => !plans.plans.some((p) => p.name === n))
     if (missing) throw new RangeError(`Plan enregistré introuvable : ${missing}. Le décocher ou l’enregistrer dans Concevoir.`)
-    const prepared = prepareCandidates(draft, draft.plans.map((n) => plans.plans.find((p) => p.name === n)!))
+    const chosen = draft.plans.map((n) => plans.plans.find((p) => p.name === n)!)
+    const prepared = prepareCandidates(draft, draft.vary ? variants(chosen[0], draft.vary) : chosen)
     const capacities = simulated(prepared).map((p) => validateLayout(p.layout))
     if (capacities.length) validateLaunch({ capacities, large: capacities.map(() => false), secondsPerRobot: capacities.map(() => 1), objective: draft.objective, fleet: draft.fleet, seed: 1, results: [], pending: [], exhausted: false })
     return { brief: parseBrief(draft), prepared, capacities }
@@ -245,7 +271,7 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
     const size = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)), t0 = performance.now()
     const protocol = { seconds, budget, workers: size }
     const l: Launch = { capacities, large: capacities.map(() => false), secondsPerRobot: capacities.map(() => 1), seed, results: [], pending: [], exhausted: false,
-      ...(brief.objective !== undefined ? { objective: brief.objective } : { fleet: brief.fleet }) }
+      ...(brief.objective !== undefined ? { objective: brief.objective } : brief.fleet !== undefined ? { fleet: brief.fleet } : {}) }
     let failure = '', cancelled = false, probed = false, stop!: () => void, wake: (() => void)[] = []
     const stopped = new Promise<null>((r) => { stop = () => r(null) })
     const pool: Worker[] = []
@@ -341,7 +367,7 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
         {selected && !running && selected.code !== __COMMIT__ && <p className="error">Essai obtenu avec une autre version du code ({selected.code}) : à refaire.</p>}
         <figure className="lab-figure">
           <Curves view={view} />
-          <figcaption className="meta">Lignes/h selon le nombre de robots, {horizon(view.protocol.seconds)} ; points convergés seulement, bande = IC 95 % ; {view.launch.objective !== undefined ? 'tirets = objectif ; marque agrandie = robots retenus' : `${view.launch.fleet} robots fixés`}. {simulated(view.candidates).map((c, i) => `${c.name} : ${SHAPES[i]}`).join(' · ')}.</figcaption>
+          <figcaption className="meta">Lignes/h selon le nombre de robots, {horizon(view.protocol.seconds)} ; points convergés seulement, bande = IC 95 % ; {view.launch.objective !== undefined ? 'tirets = objectif ; marque agrandie = robots retenus' : view.launch.fleet !== undefined ? `${view.launch.fleet} robots fixés` : 'capacité maximale ; marque agrandie = début du débit stable (au moins 95 % du plafond)'}. {simulated(view.candidates).map((c, i) => `${c.name} : ${SHAPES[i]}`).join(' · ')}.</figcaption>
         </figure>
       </>}
       <details className="lab-more" open={details} onToggle={(e) => setDetails(e.currentTarget.open)}>
@@ -384,17 +410,30 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
             <label>File (lignes)<input name="brief-queue" inputMode="numeric" autoComplete="off" value={form.queue} onChange={(e) => edit({ queue: e.target.value })} /></label>
           </div>
           <fieldset className="pills"><legend>Question</legend>
-            {([['objective', 'Objectif en lignes/h'], ['fleet', 'Robots fixés']] as const).map(([v, text]) =>
+            {([['max', 'Capacité maximale'], ['objective', 'Objectif en lignes/h'], ['fleet', 'Robots fixés']] as const).map(([v, text]) =>
               <label key={v} className="pill"><input type="radio" name="brief-mode" checked={form.mode === v} onChange={() => edit({ mode: v })} />{text}</label>)}</fieldset>
           <div className="field-grid">
-            <label>{form.mode === 'objective' ? 'Objectif (lignes/h)' : 'Robots'}<input name="brief-target" inputMode="numeric" autoComplete="off" value={form.target} onChange={(e) => edit({ target: e.target.value })} /></label>
+            {form.mode !== 'max' && <label>{form.mode === 'objective' ? 'Objectif (lignes/h)' : 'Robots'}<input name="brief-target" inputMode="numeric" autoComplete="off" value={form.target} onChange={(e) => edit({ target: e.target.value })} /></label>}
             <label>Stock à loger<input name="brief-stock" inputMode="numeric" autoComplete="off" placeholder="facultatif" value={form.stock} onChange={(e) => edit({ stock: e.target.value })} /></label>
             <label>Surface max (cases)<input name="brief-surface" inputMode="numeric" autoComplete="off" placeholder="facultatif" value={form.surface} onChange={(e) => edit({ surface: e.target.value })} /></label>
           </div>
+          {form.mode === 'max' && <p className="meta">Sans objectif : le Lab essaie des flottes de 10 % en 10 % de la capacité du plan jusqu’au plateau du débit, et donne le plafond de chaque candidat avec le nombre de robots à partir duquel il est atteint (à un pas près). Pour un nombre exact, relancer avec un objectif proche du plafond.</p>}
           <p className="meta">Stock en emplacements, surface en cases de simulation (non calibrées) : un candidat hors contraintes est éliminé sans être simulé.</p>
-          {plans.plans.length || lost.length ? <fieldset className="pills"><legend>Candidats (1 à 3 plans enregistrés)</legend>
+          {plans.plans.length || lost.length ? <><fieldset className="pills"><legend>Candidats (1 à 3 plans enregistrés)</legend>
             {plans.plans.map((p) => <label key={p.name} className="pill"><input type="checkbox" name="brief-plan" checked={form.plans.includes(p.name)} onChange={() => togglePlan(p.name)} />{p.name}</label>)}
             {lost.map((n) => <label key={n} className="pill lost"><input type="checkbox" name="brief-plan" checked onChange={() => togglePlan(n)} />{n} (introuvable)</label>)}</fieldset>
+            {base && <fieldset className="pills vary"><legend>Variantes</legend>
+              <label className="pill"><input type="checkbox" name="brief-vary" checked={form.vary} onChange={() => edit({ vary: !form.vary })} />Faire varier un paramètre de {base.name}</label>
+              {form.vary && <div className="field-grid">
+                <label>Paramètre<select name="brief-vary-key" value={keys.includes(form.varyKey) ? form.varyKey : ''} onChange={(e) => edit({ varyKey: e.target.value as VaryKey, values: ['', '', ''] })}>
+                  {!keys.includes(form.varyKey) && <option value="">—</option>}{keys.map((k) => <option key={k} value={k}>{VARY[k].label}</option>)}</select></label>
+                {[0, 1, 2].map((i) => { const spec = VARY[form.varyKey], set = (v: string) => edit({ values: form.values.map((x, j) => j === i ? v : x) })
+                  return <label key={i}>Valeur {i + 1}{i === 2 ? ' (facultative)' : ''}{spec.options
+                    ? <select name={`brief-vary-${i}`} value={form.values[i]} onChange={(e) => set(e.target.value)}><option value="">—</option>{spec.options.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</select>
+                    : <input name={`brief-vary-${i}`} inputMode="numeric" autoComplete="off" value={form.values[i]} onChange={(e) => set(e.target.value)} />}</label> })}
+              </div>}
+              {form.vary && <p className="meta">Chaque valeur devient un candidat, copie de {base.name} ({VARY[form.varyKey].label.toLowerCase()} {form.varyKey === 'levels' ? base.layout.levels : form.varyKey === 'fill' ? `${base.layout.fill} %` : 'actuel'}), sans rien enregistrer dans Concevoir.</p>}
+            </fieldset>}</>
             : <p className="meta">Aucun plan enregistré : en enregistrer dans Concevoir. <button type="button" onClick={onEdit}>Concevoir</button></p>}
           {plans.warning && <p className="error">{plans.warning}</p>}
           <button type="button" onClick={saveBrief}>Enregistrer le cahier</button>
