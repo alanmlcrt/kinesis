@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { analyzeFleet, runReplication } from '../src/sim/campaign.ts'
+import { frameLimit } from './serve.mjs'
 
 export async function checkControl({ page, measure }) {
   const layout = await page.evaluate(() => JSON.stringify(window.kinesis.sim.layout))
@@ -41,7 +42,7 @@ export async function checkControl({ page, measure }) {
   await page.waitForFunction(() => Number(document.querySelector('[aria-labelledby="campaign-title"] progress')?.value) >= 4, null, { timeout: 60000 })
   assert.equal(live.size, 1)
   const during = await measure(.5)
-  assert.ok(during.p95 < 100, 'interface gelée pendant le calcul') // Analyser met la scène en pause
+  assert.ok(during.p95 < frameLimit(100), 'interface gelée pendant le calcul') // Analyser met la scène en pause
   await dialog.getByRole('button', { name: 'Annuler', exact: true }).click()
   await stopped()
   assert.equal(await dialog.getByRole('button', { name: /Exporter/ }).count(), 0)

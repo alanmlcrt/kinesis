@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
+import { fleetStats, hotspots } from '../src/sim/metrics.ts'
+import { resultsCsv } from '../src/sim/campaign.ts'
 
 export async function checkLab({ browser, PAGE }) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
@@ -75,8 +78,49 @@ export async function checkLab({ browser, PAGE }) {
     const fmt = (n) => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
     assert.equal(await page.locator('[data-metric=cycle]').textContent(), `${fmt(stats.mean)} s`)
     assert.equal(await page.locator('[data-metric=served]').textContent(), `${fmt(stats.served)} bacs`)
+    // Débit glissant : affiché dès que l'historique couvre 60 s simulées.
+    await page.locator('.instrument-picker summary').click()
+    await page.getByLabel('Débit sur 60 s', { exact: true }).check()
+    await page.locator('.instrument-picker summary').click()
+    await page.waitForTimeout(400)
+    const recent = await page.locator('[data-metric=recent]').textContent()
+    if (stats.time >= 60) assert.match(recent, /^[\d\s\u202f,]+ bacs\/h$/, `débit glissant absent après ${stats.time} s`)
     await page.locator('.robot-inspector summary').click()
     await capture('live')
+    await page.locator('.instrument-picker summary').click()
+    await page.getByLabel('Débit sur 60 s', { exact: true }).uncheck()
+    await page.locator('.instrument-picker summary').click()
+    // Lecture de la flotte : chiffres affichés = fleetStats/hotspots recalculés dans Node sur l'état copié du moteur.
+    await page.locator('.live-instruments > summary').click()
+    await page.locator('.fleet-reading > summary').click()
+    await page.waitForTimeout(400)
+    const state = await page.evaluate(() => JSON.parse(JSON.stringify(window.kinesis.sim)))
+    const fleet = fleetStats(state), hot = hotspots(state, 5)
+    const pct = (v) => `${fmt(v * 100)} %`
+    assert.equal(state.robots.reduce((n, r) => n + r.lostSteps, 0), state.lostSteps, 'temps perdu par robot ≠ total du moteur')
+    assert.equal(await page.locator('[data-fleet=cycles]').textContent(), `${fleet.cycles.min} · ${fmt(fleet.cycles.median)} · ${fleet.cycles.max}`)
+    for (const key of ['work', 'lost', 'idle']) assert.equal(await page.locator(`[data-fleet=${key}]`).textContent(), pct(fleet[`${key}Share`]), `part ${key}`)
+    assert.ok((await page.locator('[data-fleet=without-cycle]').textContent()).includes(String(fleet.withoutCycle || fleet.robots)))
+    assert.equal(await page.locator('[data-fleet=hotspots] li').count(), hot.length)
+    assert.ok((await page.locator('[data-fleet=hotspots] li').first().textContent()).startsWith(`(${hot[0].x}, ${hot[0].z}) · ${hot[0].level ? `N${hot[0].level}` : 'sol'}`))
+    await capture('fleet')
+    // Robot le plus gêné : un clic l'ouvre dans la fiche, temps perdu conforme au moteur.
+    const worst = fleet.mostLost[0]
+    await page.locator('.fleet-reading .rank button').first().click()
+    await page.waitForFunction((id) => document.querySelector('.robot-inspector summary').textContent === `Robot R${String(id + 1).padStart(3, '0')}`, worst.id)
+    assert.ok((await page.locator('[data-robot=lost]').textContent()).startsWith(`${fmt(worst.lostSeconds)} s`))
+    // Export du run : recalculable depuis l'état, un seul run déclaré.
+    const [runDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exporter ce run (JSON)' }).click()])
+    const run = JSON.parse(await readFile(await runDownload.path(), 'utf8'))
+    assert.equal(run.format, 'kinesis-run-1')
+    assert.match(run.statut, /un seul run/)
+    assert.deepEqual(run.flotte, fleet)
+    assert.deepEqual(run.pointsChauds, hot)
+    assert.equal(run.robots.length, state.robots.length)
+    assert.deepEqual(run.robots.map((r) => r.tempsPerduSecondes), state.robots.map((r) => r.lostSteps * .1))
+    await page.getByRole('button', { name: 'Désélectionner' }).click()
+    await page.locator('.fleet-reading > summary').click()
+    await page.locator('.live-instruments > summary').click()
     await page.getByRole('button', { name: '1×', exact: true }).click()
     await page.getByRole('button', { name: 'Lecture', exact: true }).click()
     const frames = await page.evaluate(() => new Promise((resolve) => {
@@ -123,6 +167,11 @@ export async function checkLab({ browser, PAGE }) {
     await page.getByRole('button', { name: 'Désélectionner' }).click()
     await page.locator('.live-instruments > summary').click()
     await capture('mobile-live')
+    await page.locator('.live-instruments > summary').click()
+    await page.locator('.fleet-reading > summary').click()
+    await capture('mobile-fleet')
+    assert.ok((await page.locator('.fleet-reading').boundingBox()).width <= 390)
+    await page.locator('.fleet-reading > summary').click()
     const box = await page.locator('.live-lab').boundingBox()
     assert.ok(box.x >= 0 && box.x + box.width <= 390)
     // Lecture puis Pause peut laisser passer une image : comparer au tick relevé, pas à 0.
@@ -132,9 +181,34 @@ export async function checkLab({ browser, PAGE }) {
     await page.waitForFunction(() => !!window.kinesis)
     await page.waitForTimeout(300)
     assert.equal(await page.evaluate(() => window.kinesis.sim.tick), before, 'Analyser a fait avancer le moteur')
+    // Analyser : seuil de saturation, productivité par robot, colonnes ajoutées et CSV identique au calcul du moteur.
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const dialog = page.locator('section[aria-labelledby="campaign-title"]')
+    for (const [name, value] of Object.entries({ fleets: '2, 4, 8, 16, 32', replications: '2', seconds: '400', seed: '3' })) await dialog.locator(`input[name="${name}"]`).fill(value)
+    await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
+    await dialog.getByRole('button', { name: /Exporter/ }).waitFor({ timeout: 120000 })
+    await page.waitForFunction(() => document.activeElement?.id === 'campaign-results')
+    assert.equal(await dialog.locator('svg.chart').count(), 2, 'graphiques débit et débit par robot')
+    const header = await dialog.locator('table').nth(1).locator('thead').innerText()
+    for (const label of ['Débit par robot', 'Gain marginal', 'Cycle moyen', 'Temps-robot perdu', 'Temps-robot sans tâche']) assert.ok(header.includes(label), `colonne absente : ${label}`)
+    const [jsonDownload] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
+    const exported = JSON.parse(await readFile(await jsonDownload.path(), 'utf8'))
+    const [csvDownload] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Télécharger le tableau (CSV)' }).click()])
+    assert.equal(await readFile(await csvDownload.path(), 'utf8'), resultsCsv(['Plan appliqué'], exported.resultats, 2), 'CSV non conforme aux résultats exportés')
+    const threshold = exported.manifeste.configurations[0].seuilSaturationObserve
+    const note = await dialog.locator('.saturation-note').innerText()
+    assert.ok(threshold === null ? note.includes('saturation non identifiée') : note.includes(`dès ${threshold} robots`), `seuil affiché ≠ export (${threshold})`)
+    assert.equal(await dialog.locator('svg.chart.total [data-saturation]').count(), threshold === null ? 0 : 1)
+    await dialog.locator('#campaign-results').evaluate((e) => e.scrollIntoView())
+    await capture('analyser')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await dialog.locator('#campaign-results').evaluate((e) => e.scrollIntoView())
+    await capture('mobile-analyser')
+    await page.setViewportSize({ width: 1280, height: 800 })
     assert.deepEqual(errors, [])
     console.log('Laboratoire : atelier en pause, lancement, clic 3D, fiche robot, quatre courbes conformes au moteur, navigation clavier, redémarrage et mobile vérifiés')
+    console.log(`Lecture de la flotte conforme au moteur (${fleet.robots} robots, t = ${fmt(fleet.seconds)} s : ${fleet.withoutCycle} sans cycle, travail ${pct(fleet.workShare)}, perdu ${pct(fleet.lostShare)}, sans tâche ${pct(fleet.idleShare)}) ; export du run, débit glissant, saturation (${threshold ?? 'non identifiée'}) et CSV d’Analyser vérifiés`)
     console.log(`Courbes actives, 20 robots, 1×, 2 s, un seul run : ${frames.fps.toFixed(1)} images/s, p95 ${frames.p95.toFixed(1)} ms, max ${frames.max.toFixed(1)} ms`)
-    return { stats, frames, errors }
+    return { stats, frames, errors, fleet, saturation: threshold }
   } finally { await page.close() }
 }

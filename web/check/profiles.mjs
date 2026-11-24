@@ -86,7 +86,9 @@ export async function checkProfiles({ page, measure }) {
     // Reprise depuis la sauvegarde, pas d'ancien profil conservé dans la scène.
     for (let i = 0; i < 3; i++) {
       await open(); await apply()
-      await page.waitForTimeout(100)
+      // Attendre que la scène remplacée soit dessinée (cadence lente possible) ; une fuite resterait au-dessus.
+      await page.waitForFunction(([g, t]) => { const m = window.kinesisView.gl.info.memory; return m.geometries === g && m.textures === t },
+        [snapshot.geometries, snapshot.textures], { timeout: 10000 }).catch(() => {})
       const memory = await page.evaluate(() => window.kinesisView.gl.info.memory)
       assert.deepEqual([memory.geometries, memory.textures], [snapshot.geometries, snapshot.textures], 'Ressources instables après remplacement du profil')
     }

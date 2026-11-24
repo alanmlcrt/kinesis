@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { runReplication } from '../src/sim/campaign.ts'
 import { analyzeExploration, explorationPlans } from '../src/sim/exploration.ts'
+import { frameLimit } from './serve.mjs'
 
 export async function checkExploration({ page, measure }) {
   const active = await page.evaluate(() => JSON.stringify(window.kinesis.sim.layout))
@@ -51,7 +52,7 @@ export async function checkExploration({ page, measure }) {
   assert.equal(live.size, 2, 'deux Workers réellement actifs')
   const during = await measure(.5)
   // Analyser met la scène en pause : on vérifie que l'interface ne gèle pas pendant le calcul.
-  assert.ok(during.p95 < 100, 'interface gelée pendant le calcul parallèle')
+  assert.ok(during.p95 < frameLimit(100), 'interface gelée pendant le calcul parallèle')
   await dialog.getByRole('button', { name: 'Annuler', exact: true }).click()
   await waitStopped()
   assert.equal(await dialog.getByRole('button', { name: /Exporter/ }).count(), 0)

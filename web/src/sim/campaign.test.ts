@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeFleet, interval, mser5, pareto, peak, replicationSeeds, runReplication, validateCampaign, WINDOW_STEPS, type FleetResult } from './campaign.ts'
+import { analyzeFleet, interval, marginalGains, mser5, pareto, peak, replicationSeeds, resultsCsv, runReplication, validateCampaign, WINDOW_STEPS, type FleetResult, type Replication } from './campaign.ts'
 import { createSim, step } from './sim.ts'
 import { DEFAULT_LAYOUT, PRESETS, regularLayout } from './layout.ts'
 
@@ -42,13 +42,18 @@ test('réplication : déterministe et identique au moteur pas à pas', () => {
   assert.equal(total(rep.served), s.robots.reduce((x, r) => x + r.visits, 0))
   assert.equal(total(rep.lost), s.lostSteps)
   assert.equal(total(rep.free), s.freeSteps)
+  assert.equal(total(rep.cycles), s.robots.reduce((x, r) => x + r.returns, 0))
+  assert.equal(total(rep.cycleSteps), s.robots.reduce((x, r) => x + r.cycleSteps, 0))
+  assert.equal(total(rep.idle), s.robots.reduce((x, r) => x + r.idleSteps, 0))
 })
 
 test('analyse d’une flotte : chauffe commune la plus longue, débit et ratio après chauffe', () => {
   const steady = Array.from({ length: 100 }, (_, i) => 1 + i % 2)
   const reps = [
-    { configuration: 0, fleet: 4, seed: 1, served: [...Array(10).fill(0), ...steady], lost: Array(110).fill(2), free: Array(110).fill(4) },
-    { configuration: 0, fleet: 4, seed: 2, served: [...Array(20).fill(0), ...steady.slice(10)], lost: Array(110).fill(1), free: Array(110).fill(4) },
+    { configuration: 0, fleet: 4, seed: 1, served: [...Array(10).fill(0), ...steady], lost: Array(110).fill(2), free: Array(110).fill(4),
+      cycles: Array(110).fill(1), cycleSteps: Array(110).fill(600), idle: Array(110).fill(40) },
+    { configuration: 0, fleet: 4, seed: 2, served: [...Array(20).fill(0), ...steady.slice(10)], lost: Array(110).fill(1), free: Array(110).fill(4),
+      cycles: [...Array(100).fill(1), ...Array(10).fill(3)], cycleSteps: [...Array(100).fill(600), ...Array(10).fill(900)], idle: Array(110).fill(0) },
   ]
   const r = analyzeFleet(reps)
   assert.deepEqual(r.replicationWarmupSeconds, [100, 200])
@@ -58,6 +63,56 @@ test('analyse d’une flotte : chauffe commune la plus longue, débit et ratio a
   assert.deepEqual(r.throughput, [540, 540])
   assert.deepEqual(r.lostRatio, [.5, .25])
   assert.equal(r.meanThroughput.half, 0)
+  // Mesures ajoutées, après les 20 fenêtres de chauffe communes.
+  assert.deepEqual(r.perRobot, { mean: 135, half: 0 })
+  // Réplication 1 : 90 cycles de 60 s ; réplication 2 : 80 de 60 s et 30 de 30 s (900 pas / 3) → 5 700 s / 110.
+  assert.ok(Math.abs(r.cycleSeconds.mean - (60 + 5700 / 110) / 2) < 1e-9)
+  // 4 robots × 100 pas par fenêtre : 2 / 400 et 1 / 400 de temps perdu ; 40 / 400 et 0 sans tâche.
+  assert.ok(Math.abs(r.lostShare.mean - .00375) < 1e-12)
+  assert.ok(Math.abs(r.idleShare.mean - .05) < 1e-12)
+  // Aucun cycle terminé après la chauffe : cycle indéfini, pas 0.
+  const none = analyzeFleet(reps.map((v) => ({ ...v, cycles: Array(110).fill(0), cycleSteps: Array(110).fill(0) })))
+  assert.ok(Number.isNaN(none.cycleSeconds.mean))
+})
+
+const fleetResult = (configuration: number, fleet: number, throughput: number[], detected = true) =>
+  ({ configuration, fleet, detected, warmupSeconds: 50, throughput, lostRatio: throughput.map(() => .1), meanThroughput: interval(throughput),
+    meanLostRatio: interval(throughput.map(() => .1)), perRobot: interval(throughput.map((t) => t / fleet)),
+    cycleSeconds: interval([30, 32]), lostShare: interval([.2, .3]), idleShare: interval([.1, .1]), replicationWarmupSeconds: [] }) as unknown as FleetResult
+
+test('gain marginal : différences appariées par graine, IC de Student, flottes non détectées ignorées', () => {
+  const results = [fleetResult(0, 20, [400, 420]), fleetResult(0, 10, [200, 240]), fleetResult(0, 40, [500, 500], false), fleetResult(1, 10, [100, 100]), fleetResult(1, 30, [140, 180])]
+  const gains = marginalGains(results)
+  assert.deepEqual(gains.map((g) => [g.configuration, g.from, g.to]), [[0, 10, 20], [1, 10, 30]])
+  // (400 − 200) / 10 = 20 et (420 − 240) / 10 = 18 : moyenne 19, demi-largeur t(1) × écart-type / √2.
+  assert.equal(gains[0].gain.mean, 19)
+  assert.ok(Math.abs(gains[0].gain.half - 12.706 * Math.SQRT2 / Math.SQRT2) < 1e-9)
+  assert.equal(gains[1].gain.mean, 3)
+  // Mêmes graines, gains identiques : IC nul, contrairement à l'écart des IC non appariés.
+  assert.equal(marginalGains([fleetResult(0, 10, [200, 300]), fleetResult(0, 20, [300, 400])])[0].gain.half, 0)
+})
+
+test('export CSV : une ligne par configuration et flotte, valeurs non détectées vides, noms protégés', () => {
+  const csv = resultsCsv(['Plan, A', 'B'], [fleetResult(0, 10, [200, 240]), fleetResult(0, 20, [400, 420]), fleetResult(1, 10, [1, 1], false)], 2)
+  const lines = csv.trimEnd().split('\n')
+  assert.equal(lines.length, 4)
+  const header = lines[0].split(',')
+  assert.equal(header.length, 19)
+  assert.equal(header[5], 'debit_bacs_h')
+  assert.ok(lines[1].startsWith('"Plan, A",10,2,true,50,220,'))
+  const second = lines[2].slice('"Plan, A",'.length).split(',')
+  assert.equal(second.length, 18)
+  assert.equal(second[8], '19') // gain marginal de 10 à 20 robots
+  assert.equal(lines[1].slice('"Plan, A",'.length).split(',')[8], '') // première flotte : pas de gain
+  assert.equal(lines[3], 'B,10,2,false,' + ','.repeat(14))
+})
+
+test('réplication réelle : nouvelles mesures finies et cohérentes après la chauffe', () => {
+  const reps: Replication[] = [11, 12].map((seed) => runReplication(DEFAULT_LAYOUT, 20, seed, 800))
+  const r = analyzeFleet(reps)
+  assert.ok(Math.abs(r.perRobot.mean - r.meanThroughput.mean / 20) < 1e-9)
+  for (const v of [r.cycleSeconds.mean, r.lostShare.mean, r.idleShare.mean]) assert.ok(Number.isFinite(v) && v >= 0, String(v))
+  assert.ok(r.lostShare.mean + r.idleShare.mean <= 1)
 })
 
 const demo = { name: 'Démo', layout: DEFAULT_LAYOUT }, dense = { name: 'Compact', layout: PRESETS.dense }

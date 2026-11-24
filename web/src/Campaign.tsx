@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { footprint, PRESETS, storageSlots, validateLayout, type Layout } from './sim/layout.ts'
-import { BATCH, pareto, peak, validateCampaign, WINDOW_STEPS, type Base, type CampaignParams, type FleetResult, type Replication } from './sim/campaign.ts'
+import { BATCH, marginalGains, pareto, peak, resultsCsv, validateCampaign, WINDOW_STEPS, type Base, type CampaignParams, type FleetResult, type Interval, type Replication } from './sim/campaign.ts'
+import { PLATEAU_FRACTION, saturation } from './sim/exploration.ts'
 import { DT } from './sim/sim.ts'
 import { loadPlans, savePlans, type NamedPlan } from './preferences.ts'
 import { Exploration } from './Exploration.tsx'
@@ -28,12 +29,13 @@ const baseText = (p: CampaignParams) => p.base ? BASES[p.base] : 'sans objet : u
 function summary(d: Done) {
   const peaks = d.params.configurations.map((_, i) => peak(d.results.filter((r) => r.configuration === i)))
   const front = pareto(d.params.configurations.map((c, i) => ({ slots: storageSlots(c.layout), area: footprint(c.layout), throughput: peaks[i]?.meanThroughput.mean ?? NaN })))
-  return d.params.configurations.map((c, i) => ({ name: c.name, slots: storageSlots(c.layout), area: footprint(c.layout), peak: peaks[i], front: front[i] }))
+  return d.params.configurations.map((c, i) => ({ name: c.name, slots: storageSlots(c.layout), area: footprint(c.layout), peak: peaks[i], front: front[i],
+    saturation: saturation(d.results.filter((r) => r.configuration === i)) }))
 }
 
 export function manifest(d: Done) {
   return {
-    format: 'kinesis-campagne-2', date: d.date, code: __COMMIT__, solveur: SOLVER,
+    format: 'kinesis-campagne-3', date: d.date, code: __COMMIT__, solveur: SOLVER,
     parametres: { ...d.params, dtSecondes: DT, fenetreObservationSecondes: WINDOW_STEPS * DT },
     grainesReplications: d.seeds,
     chauffe: {
@@ -49,25 +51,34 @@ export function manifest(d: Done) {
       dureesReplications: d.timings,
     } : null,
     configurations: summary(d).map((s) => ({ nom: s.name, emplacements: s.slots, empriseCases: s.area,
-      debitMaximalMesure: s.peak ? { flotte: s.peak.fleet, ...s.peak.meanThroughput } : null, ...(d.params.base === 'pareto' ? { surLeFront: s.front } : {}) })),
+      debitMaximalMesure: s.peak ? { flotte: s.peak.fleet, ...s.peak.meanThroughput } : null, seuilSaturationObserve: s.saturation,
+      ...(d.params.base === 'pareto' ? { surLeFront: s.front } : {}) })),
+    gainsMarginaux: marginalGains(d.results).map((g) => ({ configuration: d.params.configurations[g.configuration].name, de: g.from, a: g.to, ...g.gain })),
     definitions: {
       debit: 'bacs servis aux stations par heure simulée, après la chauffe',
       tempsPerdu: 'pas perdus / pas de trajet libre, après la chauffe (définition dans experiment-protocol)',
       debitMaximalMesure: 'plus haute moyenne parmi les flottes à chauffe détectée ; biaisée vers le haut, donnée avec l’intervalle de cette flotte',
+      seuilSaturationObserve: `plus petite flotte testée dont la moyenne atteint ${PLATEAU_FRACTION * 100} % du débit maximal mesuré, suivie d’au moins deux flottes testées toutes au-dessus ; null = non identifié`,
+      debitParRobot: 'débit / nombre de robots, par réplication, après la chauffe',
+      gainMarginal: '(débit(b) − débit(a)) / (b − a) entre deux flottes testées consécutives, différences appariées par graine, IC 95 % de Student',
+      cycleMoyen: 'durée moyenne des cycles terminés après la chauffe (attente, manutention, service et retour inclus), par réplication',
+      partTempsRobotPerdu: 'pas perdus (attentes après refus et détours) / (robots × pas mesurés), après la chauffe',
+      partTempsRobotSansTache: 'pas en phase idle hors attente après refus / (robots × pas mesurés), après la chauffe',
       emplacements: 'colonnes ou piles × niveaux ; puits temporaires AutoStore exclus', emprise: 'largeur × profondeur du sol, en cases, baies et puits inclus',
       profils: 'Modèles illustratifs non calibrés (docs/PROFILES.md) : ascenseurs exclusifs réservés pendant le trajet, accès direct aux bacs ; AutoStore avec puits temporaire privé par robot, restitution de la pile initiale et ports abstraits au sommet.',
     },
   }
 }
 
-function download(d: Done) {
-  const blob = new Blob([JSON.stringify({ manifeste: manifest(d), resultats: d.results, replications: d.replications }, null, 1)], { type: 'application/json' })
+function save(content: string, type: string, name: string) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = `kinesis-campagne-graine-${d.params.seed}.json`
+  a.href = URL.createObjectURL(new Blob([content], { type }))
+  a.download = name
   a.click()
   URL.revokeObjectURL(a.href)
 }
+const download = (d: Done) => save(JSON.stringify({ manifeste: manifest(d), resultats: d.results, replications: d.replications }, null, 1), 'application/json', `kinesis-campagne-graine-${d.params.seed}.json`)
+const downloadCsv = (d: Done) => save(resultsCsv(d.params.configurations.map((c) => c.name), d.results, d.params.replications), 'text/csv', `kinesis-campagne-graine-${d.params.seed}.csv`)
 
 function Marker({ kind, x, y }: { kind: typeof MARKERS[number]; x: number; y: number }) {
   if (kind === 'square') return <rect x={x - 4} y={y - 4} width={8} height={8} />
@@ -75,15 +86,17 @@ function Marker({ kind, x, y }: { kind: typeof MARKERS[number]; x: number; y: nu
   return <circle cx={x} cy={y} r={4} />
 }
 
-// Débit moyen par taille de flotte avec son intervalle à 95 %, une série par configuration.
-function Chart({ done }: { done: Done }) {
+// Mesure moyenne par taille de flotte avec son intervalle à 95 %, une série par configuration ;
+// trait pointillé au seuil de saturation observé de chaque configuration.
+function Chart({ done, value, unit, label, kind }: { done: Done; value: (r: FleetResult) => Interval; unit: string; label: string; kind: string }) {
   const names = done.params.configurations.map((c) => c.name)
   const series = names.map((_, i) => done.results.filter((r) => r.configuration === i && r.detected))
   const shown = series.flat()
   if (!shown.length) return null
   const many = names.length > 1
   const W = 380, H = 220, L = 46, B = 36, T = 24, R = 14 // petit repère : texte lisible une fois réduit sur téléphone
-  const maxX = Math.max(...shown.map((r) => r.fleet)), maxY = Math.max(...shown.map((r) => r.meanThroughput.mean + r.meanThroughput.half))
+  const maxX = Math.max(...shown.map((r) => r.fleet)), maxY = Math.max(...shown.map((r) => value(r).mean + value(r).half))
+  const marks = names.map((_, i) => saturation(done.results.filter((r) => r.configuration === i)))
   const raw = maxY / 4 || 1, magnitude = 10 ** Math.floor(Math.log10(raw))
   const stepY = [1, 2, 5, 10].find((m) => m * magnitude >= raw)! * magnitude // graduations rondes
   const topY = Math.ceil(maxY / stepY) * stepY || 1
@@ -93,20 +106,21 @@ function Chart({ done }: { done: Done }) {
   const ticks = Array.from({ length: Math.round(topY / stepY) + 1 }, (_, i) => i * stepY)
   const fleets = [...new Set(shown.map((r) => r.fleet))]
   return <>
-    {many && <ul className="legend-list" aria-label="Configurations">{names.map((n, i) => <li key={n}>
-      <svg width="14" height="14" viewBox="-7 -7 14 14" className={`s${i}`} aria-hidden="true"><Marker kind={MARKERS[i]} x={0} y={0} /></svg>{n}</li>)}</ul>}
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Débit moyen selon la taille de flotte, avec intervalle de confiance à 95 %">
+    <svg className={`chart ${kind}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label} selon la taille de flotte, avec intervalle de confiance à 95 %${marks.some((m) => m !== null) ? ' ; seuil de saturation observé en pointillé' : ''}`}>
       {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" />
-        <text x={L - 6} y={y(v) + 4} textAnchor="end">{number(v)}</text></g>)}
+        <text x={L - 6} y={y(v) + 4} textAnchor="end">{number(v, stepY < 1 ? 1 : 0)}</text></g>)}
       {fleets.map((f) => <text key={f} x={x(f)} y={H - B + 16} textAnchor="middle">{f}</text>)}
       <text x={(L + W - R) / 2} y={H - 4} textAnchor="middle">robots</text>
-      <text x={4} y={12}>bacs/h</text>
+      <text x={4} y={12}>{unit}</text>
+      {marks.map((m, i) => m !== null && <g key={`mark-${i}`} className={`saturation s${i}`} data-saturation={m}>
+        <line className="saturation-mark" x1={x(m, i)} x2={x(m, i)} y1={T} y2={H - B} />
+        <text x={x(m, i) + 4} y={T + 10 + i * 12}>saturation {m}</text></g>)}
       {series.map((points, i) => <g key={names[i]} className={`s${i}`}>
-        <polyline className="series" points={points.map((r) => `${x(r.fleet, i)},${y(r.meanThroughput.mean)}`).join(' ')} />
-        {points.map((r) => { const m = r.meanThroughput, cx = x(r.fleet, i)
+        <polyline className="series" points={points.map((r) => `${x(r.fleet, i)},${y(value(r).mean)}`).join(' ')} />
+        {points.map((r) => { const m = value(r), cx = x(r.fleet, i)
           const low = Math.max(0, m.mean - m.half) // un débit n'est pas négatif : tracé arrêté à 0, valeur exacte dans le tableau
           return <g key={r.fleet} className="point">
-            <title>{`${names[i]} · ${r.fleet} robots : ${number(m.mean)} ± ${number(m.half)} bacs/h`}</title>
+            <title>{`${names[i]} · ${r.fleet} robots : ${number(m.mean, 1)} ± ${number(m.half, 1)} ${unit}`}</title>
             <line x1={cx} x2={cx} y1={y(low)} y2={y(m.mean + m.half)} />
             <line x1={cx - 3} x2={cx + 3} y1={y(low)} y2={y(low)} />
             <line x1={cx - 3} x2={cx + 3} y1={y(m.mean + m.half)} y2={y(m.mean + m.half)} />
@@ -139,6 +153,8 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
   const worker = useRef<Worker | null>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   useEffect(() => () => worker.current?.terminate(), [])
+  // Résultats sous le formulaire : y amener le lecteur (et le lecteur d'écran) dès qu'ils sont prêts.
+  useEffect(() => { if (done) document.getElementById('campaign-results')?.focus() }, [done])
   const library: NamedPlan[] = [{ name: APPLIED, layout }, ...BUILT_IN, ...saved.plans]
   const stop = () => { worker.current?.terminate(); worker.current = null; setProgress(null) }
   const store = (plans: NamedPlan[], message: string) => {
@@ -190,6 +206,7 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
       onChange={(e) => { setFields({ ...fields, [key]: e.target.value }); setError('') }} />{help && <small>{help}</small>}</label>
   const R = done?.params.replications
   const rows = done ? summary(done) : []
+  const gains = done ? marginalGains(done.results) : []
   if (exploring) return <Exploration layout={layout} onClose={onClose} onBack={() => setExploring(false)} campaignManifest={manifest} />
   return <section className="editor" aria-labelledby="campaign-title" onKeyDown={(e) => { if (e.key === 'Escape') { stop(); onClose() } }}>
     <header><div><h1 id="campaign-title" tabIndex={-1}>Mesurer et comparer</h1>
@@ -234,14 +251,29 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
       <div className="tools">
         <button className={progress ? '' : 'primary'} onClick={progress ? stop : start}>{progress ? 'Annuler' : 'Lancer la campagne'}</button>
         {done && !progress && <button onClick={() => download(done)}>Exporter (JSON + manifeste)</button>}
+        {done && !progress && <button onClick={() => downloadCsv(done)}>Télécharger le tableau (CSV)</button>}
       </div>
       {progress && <p role="status"><progress value={progress.done} max={progress.total} /> {progress.done} / {progress.total} réplications · calcul hors affichage</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {done && <>
-        <h2>Débit selon la taille de flotte</h2>
+        <h2 id="campaign-results" tabIndex={-1}>Débit selon la taille de flotte</h2>
         <p className="meta">Moyenne de R = {R} réplications · IC 95 % (Student) · chauffe écartée (MSER-5) · solveur non validé ·
           base : {baseText(done.params)} · graine de campagne {done.params.seed}</p>
-        <Chart done={done} />
+        <ul className="saturation-note" aria-label="Seuil de saturation observé">{rows.map((s) => <li key={s.name} data-saturation-row={s.name}>
+          {rows.length > 1 && <strong>{s.name} : </strong>}
+          {s.saturation !== null ? <>débit ≥ {PLATEAU_FRACTION * 100} % du maximum dès <strong>{s.saturation} robots</strong> (maximum mesuré {number(s.peak!.meanThroughput.mean)} ± {number(s.peak!.meanThroughput.half)} bacs/h à {s.peak!.fleet} robots) : au-delà, ajouter des robots n’augmente plus le débit de façon notable.</>
+            : <>saturation non identifiée : il faut au moins deux flottes testées au-delà du seuil, toutes à chauffe détectée. Ajouter de plus grandes flottes ou allonger la durée.</>}
+        </li>)}</ul>
+        <p className="meta">Seuil observé : plus petite flotte testée à {PLATEAU_FRACTION * 100} % du débit maximal mesuré, suivie de deux flottes testées au moins, toutes au-dessus. Critère descriptif sur les flottes échantillonnées, pas une preuve de congestion.</p>
+        {rows.length > 1 && <ul className="legend-list" aria-label="Configurations">{rows.map((s, i) => <li key={s.name}>
+          <svg width="14" height="14" viewBox="-7 -7 14 14" className={`s${i}`} aria-hidden="true"><Marker kind={MARKERS[i]} x={0} y={0} /></svg>{s.name}</li>)}</ul>}
+        <div className="chart-pair">
+          <figure><figcaption>Débit total</figcaption>
+            <Chart done={done} kind="total" value={(r) => r.meanThroughput} unit="bacs/h" label="Débit moyen" /></figure>
+          <figure><figcaption>Productivité par robot</figcaption>
+            <Chart done={done} kind="per-robot" value={(r) => r.perRobot} unit="bacs/h/robot" label="Débit par robot" />
+            <p className="meta">Débit divisé par la flotte. Une baisse signale que chaque robot ajouté rapporte moins : congestion, files de station ou manque de tâches (voir les parts du temps-robot dans le tableau).</p></figure>
+        </div>
         <div className="table-scroll"><table>
           <caption className="sr-only">Comparaison des configurations</caption>
           <thead><tr><th scope="col">Configuration</th><th scope="col">Emplacements</th><th scope="col">Emprise (cases)</th>
@@ -252,14 +284,21 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
         </table></div>
         <div className="table-scroll"><table>
           <caption className="sr-only">Résultats par configuration et taille de flotte</caption>
-          <thead><tr><th scope="col">Configuration</th><th scope="col">Robots</th><th scope="col">Débit (bacs/h)</th><th scope="col">Temps perdu / trajet libre</th><th scope="col">Chauffe écartée</th></tr></thead>
-          <tbody>{done.results.map((r) => <tr key={`${r.configuration}-${r.fleet}`}><td>{done.params.configurations[r.configuration].name}</td><th scope="row">{r.fleet}</th>
+          <thead><tr><th scope="col">Configuration</th><th scope="col">Robots</th><th scope="col">Débit (bacs/h)</th><th scope="col">Temps perdu / trajet libre</th><th scope="col">Chauffe écartée</th>
+            <th scope="col">Débit par robot (bacs/h)</th><th scope="col">Gain marginal (bacs/h par robot ajouté)</th><th scope="col">Cycle moyen (s)</th><th scope="col">Temps-robot perdu</th><th scope="col">Temps-robot sans tâche</th></tr></thead>
+          <tbody>{done.results.map((r) => { const g = gains.find((m) => m.configuration === r.configuration && m.to === r.fleet)
+            return <tr key={`${r.configuration}-${r.fleet}`}><td>{done.params.configurations[r.configuration].name}</td><th scope="row">{r.fleet}</th>
             {r.detected ? <>
               <td>{number(r.meanThroughput.mean)} ± {number(r.meanThroughput.half)}</td>
               <td>{number(r.meanLostRatio.mean * 100)} ± {number(r.meanLostRatio.half * 100)} %</td>
               <td>{number(r.warmupSeconds)} s</td>
-            </> : <td colSpan={3} className="error">Chauffe non détectée : allonger la durée simulée.</td>}
-          </tr>)}</tbody>
+              <td>{number(r.perRobot.mean, 1)} ± {number(r.perRobot.half, 1)}</td>
+              <td>{g ? <span className={g.gain.mean + g.gain.half < 0 ? 'error' : ''}>{number(g.gain.mean, 1)} ± {number(g.gain.half, 1)}</span> : '—'}</td>
+              <td>{Number.isFinite(r.cycleSeconds.mean) ? `${number(r.cycleSeconds.mean)} ± ${number(r.cycleSeconds.half)}` : '—'}</td>
+              <td>{number(r.lostShare.mean * 100)} ± {number(r.lostShare.half * 100)} %</td>
+              <td>{number(r.idleShare.mean * 100)} ± {number(r.idleShare.half * 100)} %</td>
+            </> : <td colSpan={8} className="error">Chauffe non détectée : allonger la durée simulée.</td>}
+          </tr> })}</tbody>
         </table></div>
         {done.params.configurations.some((c) => c.control) && <>
           <h2>Coût de calcul du pilotage</h2>

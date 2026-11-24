@@ -158,6 +158,35 @@ précision.
 - Toutes ces courbes : « un seul run · solveur non validé · chauffe incluse » ;
   aucune réplication ni IC, aucune comparaison causale. Campagnes inchangées.
 
+## Lecture de la flotte et mesures de saturation (24 novembre 2026)
+
+- Compteurs moteur par robot, mesures seules (aucune décision du moteur ne les lit) :
+  `lostSteps` = part du temps perdu imputée au robot (mêmes incréments que `State.lostSteps`,
+  dont la somme est exactement le total) ; `idleSteps` = pas en phase `idle` hors attente
+  après refus (robot sans bac affecté : avance limitée sur la flotte, cadence d'essai).
+- **Parts du temps-robot** = compteur / (robots × pas écoulés). Travail = 1 − perdu − sans
+  tâche (trajet libre, manutention, service). Indéfinies avant le premier pas.
+- **Cycles par robot** : min, médiane (quantile type 7), max des cycles terminés ;
+  robots sans cycle terminé comptés. Révèle une flotte où une minorité travaille.
+- **Points chauds** : 5 cases (tous niveaux) au plus fort temps perdu cumulé, part du total.
+- **Débit sur 60 s** : bacs servis sur les 60 dernières secondes simulées couvertes par
+  les relevés ; absent tant que l'historique ne couvre pas 60 s. Révèle un blocage que le
+  débit cumulé masque.
+- Run en direct : « un seul run · solveur non validé · chauffe incluse », sans IC ; export
+  JSON du run (`kinesis-run-1`) avec robots, points chauds et relevés.
+- Campagne, après la chauffe et par réplication, puis moyenne et IC 95 % de Student :
+  **débit par robot** = débit / flotte ; **cycle moyen** = durée cumulée / nombre des cycles
+  terminés après la chauffe (un cycle commencé pendant la chauffe compte en entier ;
+  aucun cycle : indéfini) ; **parts du temps-robot perdu et sans tâche** sur les pas mesurés.
+- **Gain marginal** entre deux flottes testées consécutives a < b : (débit(b) − débit(a)) /
+  (b − a) par réplication, apparié par graine (nombres aléatoires communs), IC de Student
+  sur les R différences. Une borne haute négative est signalée. Flotte à chauffe non
+  détectée : pas de gain.
+- Seuil de saturation observé : même critère que 7d (`saturation`), affiché pour chaque
+  configuration d'une campagne et tracé en pointillé ; exporté (`seuilSaturationObserve`).
+- Export CSV (`resultsCsv`) : une ligne par configuration et flotte, virgule et point
+  décimal, mesures vides si la chauffe n'est pas détectée ; le JSON reste l'export complet.
+
 ## Export
 
 - Données brutes (par réplication, et par cellule quand c'est pertinent) + **manifeste**

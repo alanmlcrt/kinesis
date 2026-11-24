@@ -2,7 +2,7 @@
 
 Carte du code pour reprendre le projet vite et le faire évoluer sans tout relire.
 À tenir à jour à chaque changement de structure (nouveau module, nouvelle frontière,
-nouveau point d’extension). Dernière mise à jour : 12 octobre 2026.
+nouveau point d’extension). Dernière mise à jour : 24 novembre 2026.
 
 ## Vue d’ensemble
 
@@ -49,7 +49,8 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` ; `robotPosition` / `binPosition` pour le rendu |
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) | `route`, `search`, `Control` |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
-| `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `analyzeFleet`, `pareto` |
+| `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, Pareto, base de normalisation ; débit par robot, cycle, parts du temps-robot, gain marginal apparié, CSV | `validateCampaign`, `runReplication`, `analyzeFleet`, `pareto`, `marginalGains`, `resultsCsv` |
+| `metrics.ts` | Lecture descriptive d’un run en cours (un seul run) | `fleetStats`, `hotspots`, `recentRate`, `quantile` |
 | `exploration.ts` | Balayage densité/débit à emprise égale | `explorationPlans`, `analyzeExploration`, `saturation` |
 
 Modèle de cellules : sol `width × depth`, 4 voisins. Cases paires (x et z pairs) =
@@ -80,7 +81,9 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
   mémorisés (le survol ne les recrée pas) ; bornes de pose lues dans `rackBounds`, toute
   validation passe par `sim/layout.ts`.
   Ne connaît pas la scène ; rend la main par `onApply(layout, count)`.
-- `Lab.tsx`, `Congestion.tsx` : lecture à 4 Hz du `State` ; historique borné.
+- `Lab.tsx`, `Congestion.tsx` : lecture à 4 Hz du `State` ; historique borné (600 relevés pour
+  le débit glissant, 120 tracés). `Lab.tsx` : fiche robot, « Lecture de la flotte »
+  (`fleetStats`, `hotspots`, export JSON du run) et courbes en direct.
 - `Campaign.tsx`, `Exploration.tsx` : paramètres → Worker → résultats + export JSON
   recalculable (manifeste). Encore en fenêtres superposées.
 - Styles : jetons (`--accent`, `--radius`, `--shadow`…) sur `:root` dans `index.html`,
@@ -99,7 +102,9 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
 - **Nouveau modèle de plan** : entrée dans `TEMPLATES` et branche dans `templateLayout`
   (`layout.ts`), test de cycles dans `layout.test.ts` ; la carte apparaît seule.
 - **Contrôles navigateur** : valeurs attendues via `web/check/plans.mjs` (`expected`,
-  `usePlan`, `resetPlan`), calculées par le moteur.
+  `usePlan`, `resetPlan`), calculées par le moteur. `web/check/serve.mjs` : repli quand
+  l’environnement refuse toute connexion locale (build servi par interception Playwright)
+  et seuils de gel calibrés sur la cadence rAF d’une page vide (`frameLimit`).
 - **Nouveau profil d’architecture** : valeur de `Layout['profile']`, règles dans
   `validateLayout`/`layoutFloor`/`floorNeighbors`/`sim.ts`, pastille dans `ARCHITECTURES`
   (`Editor.tsx`), géométrie dans `scene/assets.ts`, test de cycles dans `profiles.test.ts`,

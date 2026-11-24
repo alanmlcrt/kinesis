@@ -35,6 +35,18 @@ pas le solveur.
   Fusion du pinceau cloud (67a9ced) ; file de station à 2 robots contre le blocage
   définitif de la flotte autour des stations ; traînée du robot sélectionné dans Simuler.
 
+- [x] **Laboratoire exploitable, premier lot (demande du 24 novembre 2026, branche
+  `feat/lab-exploitable`).** Simuler : « Lecture de la flotte » (robots sans cycle, cycles
+  par robot min/médiane/max, temps-robot travail/perdu/sans tâche, robots les plus gênés
+  ouvrant leur fiche, 5 points chauds), débit glissant sur 60 s, temps perdu et sans tâche
+  dans la fiche robot, export JSON du run. Analyser : seuil de saturation observé affiché
+  et tracé, graphique de productivité par robot, colonnes débit/robot, gain marginal
+  apparié, cycle moyen, parts du temps-robot (IC 95 %), export CSV, focus sur les résultats.
+  Compteurs moteur `lostSteps`/`idleSteps` par robot (mesures seules). Définitions dans
+  `experiment-protocol`. Vérifié : voir `docs/JOURNAL.md` du 24 novembre.
+  Reste ouvert : étape A (banc d’essai en un écran) ; cause des robots sans cycle (voir
+  journal du 12 octobre) à trancher par l’utilisateur.
+
 - [ ] **Parcours, comparaison et missions (proposition validée le 12 octobre).** Étapes,
   une à la fois :
   - [ ] **A. Banc d’essai** : Analyser en un écran ; plans enregistrés en cartes, 2–3 à
@@ -42,7 +54,8 @@ pas le solveur.
     avec IC et front capacité/débit.
   - [ ] **B. Missions chiffrées** : objectif atteint seulement si la borne basse de l’IC
     le dépasse ; record personnel et plan associé ; écarts affichés dans Concevoir.
-  - [ ] **C. Indicateurs resserrés** : densité, robots au coude, productivité par robot,
+  - [ ] **C. Indicateurs resserrés** : densité, robots au coude, productivité par robot
+    (faite le 24 novembre : débit par robot et gain marginal dans Analyser),
     occupation des stations (nouveau compteur moteur).
   - [ ] **D. Hypothèses** par architecture (vitesses, durées), marquées non calibrées.
 

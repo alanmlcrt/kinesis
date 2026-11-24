@@ -22,6 +22,8 @@ export type Robot = {
   id: number; x: number; z: number; level: number; home: number; station: number
   phase: Phase; progress: number; bin: number; column: number; returns: number; visits: number
   cycleStart: number; cycleSteps: number
+  // Mesures seules : temps perdu imputé à ce robot (sa part de lostSteps) et pas sans tâche (phase idle hors attente après refus).
+  lostSteps: number; idleSteps: number
   path: number[]; pathLength: number; pathIndex: number
   // Trajet en cours pour le temps perdu : départ, cases parcourues, trajet voulu refusé.
   legFrom: number; legMoved: number; legSteps: number; blocked: boolean; goal: number
@@ -109,7 +111,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   for (let id = 0; id < count; id++) {
     const home = starts[id], x = home % width
     s.robots.push({ id, x, z: (home - x) / width, home, station: s.stations[id % s.stations.length],
-      level: surfaceLevel(s), phase: 'idle', progress: 0, bin: -1, column: -1, returns: 0, visits: 0, cycleStart: 0, cycleSteps: 0,
+      level: surfaceLevel(s), phase: 'idle', progress: 0, bin: -1, column: -1, returns: 0, visits: 0, cycleStart: 0, cycleSteps: 0, lostSteps: 0, idleSteps: 0,
       path: Array(nodes).fill(0), pathLength: 0, pathIndex: 0, legFrom: home, legMoved: 0, legSteps: 0, blocked: false, goal: home,
       targetBin: -1, job: 'serve', displaced: [], dropBuffer: false })
     s.buffers.push([])
@@ -128,7 +130,7 @@ function arrive(s: State, r: Robot): void {
   // Un passage par la baie peut être plus court que le trajet libre sur allées : pas de temps perdu négatif.
   const detour = Math.max(0, r.legSteps - free)
   s.lost[lostNode(s, r.legFrom)] += detour
-  s.lostSteps += detour
+  s.lostSteps += detour; r.lostSteps += detour
   s.freeSteps += free
   r.legFrom = to
   r.legMoved = 0
@@ -186,12 +188,12 @@ export function step(s: State): void {
   for (const r of s.robots) {
     if (r.blocked && r.pathIndex === r.pathLength) {
       s.lost[r.level * s.width * s.depth + r.z * s.width + r.x]++
-      s.lostSteps++
-    }
+      s.lostSteps++; r.lostSteps++
+    } else if (r.phase === 'idle') r.idleSteps++
     if (r.pathIndex < r.pathLength) {
       const from = nodeOf(s, r), duration = moveSteps(s, from, r.path[r.pathIndex])
       if (r.path[r.pathIndex] === from) {
-        s.lost[lostNode(s, from)]++; s.lostSteps++
+        s.lost[lostNode(s, from)]++; s.lostSteps++; r.lostSteps++
       }
       if (++r.progress < duration) continue
       const to = r.path[r.pathIndex++]
@@ -231,7 +233,7 @@ export function step(s: State): void {
       // Redescendre au sol seulement si la cellule est libre et hors de tout trajet engagé.
       if (!up && r.level === 1 && (s.occupied[cell] !== -1 || s.reserved[cell] !== -1 ||
           s.robots.some((o) => o !== r && o.path.slice(o.pathIndex, o.pathLength).includes(cell)))) {
-        r.progress--; s.lost[r.level * cells + cell]++; s.lostSteps++
+        r.progress--; s.lost[r.level * cells + cell]++; s.lostSteps++; r.lostSteps++
         continue
       }
       r.level += up ? 1 : -1

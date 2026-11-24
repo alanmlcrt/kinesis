@@ -1,0 +1,49 @@
+// Mesures descriptives d'un run en cours (un seul run) : répartition de la flotte, points chauds,
+// débit glissant. Lecture seule du State ; définitions dans experiment-protocol (« Lecture de la flotte »).
+import { DT, type State } from './sim.ts'
+
+// Quantile par interpolation linéaire entre rangs (type 7 de Hyndman et Fan, celui de R et NumPy).
+export function quantile(values: number[], p: number): number {
+  if (!values.length) return NaN
+  const sorted = [...values].sort((a, b) => a - b), rank = (sorted.length - 1) * p, low = Math.floor(rank)
+  return sorted[low] + (sorted[Math.min(low + 1, sorted.length - 1)] - sorted[low]) * (rank - low)
+}
+
+export type FleetStats = {
+  robots: number; seconds: number; withoutCycle: number
+  cycles: { min: number; median: number; max: number }
+  // Parts du temps-robot (robots × durée) : perdu, sans tâche, le reste en travail (trajet libre, manutention, service).
+  lostShare: number; idleShare: number; workShare: number
+  // Robots les plus gênés : identifiant, secondes perdues, cycles terminés (trois au plus).
+  mostLost: { id: number; lostSeconds: number; cycles: number }[]
+}
+
+export function fleetStats(s: State): FleetStats {
+  const robots = s.robots.length, total = robots * s.tick, cycles = s.robots.map((r) => r.returns)
+  const lost = s.robots.reduce((n, r) => n + r.lostSteps, 0), idle = s.robots.reduce((n, r) => n + r.idleSteps, 0)
+  const lostShare = total ? lost / total : NaN, idleShare = total ? idle / total : NaN
+  return {
+    robots, seconds: s.tick * DT, withoutCycle: cycles.filter((c) => c === 0).length,
+    cycles: { min: Math.min(...cycles), median: quantile(cycles, .5), max: Math.max(...cycles) },
+    lostShare, idleShare, workShare: total ? 1 - lostShare - idleShare : NaN,
+    mostLost: [...s.robots].filter((r) => r.lostSteps > 0).sort((a, b) => b.lostSteps - a.lostSteps || a.id - b.id).slice(0, 3)
+      .map((r) => ({ id: r.id, lostSeconds: r.lostSteps * DT, cycles: r.returns })),
+  }
+}
+
+// Cases où le plus de temps a été perdu, tous niveaux confondus (niveau 0 = sol), part du total.
+export function hotspots(s: State, count = 5): { x: number; z: number; level: number; seconds: number; share: number }[] {
+  const cells = s.width * s.depth, total = s.lost.reduce((a, v) => a + v, 0)
+  return s.lost.map((v, i) => ({ v, i })).filter((c) => c.v > 0).sort((a, b) => b.v - a.v || a.i - b.i).slice(0, count)
+    .map(({ v, i }) => ({ x: i % cells % s.width, z: Math.floor(i % cells / s.width), level: Math.floor(i / cells), seconds: v * DT, share: v / total }))
+}
+
+// Débit sur les `horizon` dernières secondes simulées, à partir de relevés (temps, bacs servis cumulés) croissants.
+// Null tant que l'historique ne couvre pas tout l'horizon : pas de valeur sur une fenêtre tronquée.
+export function recentRate(samples: { time: number; served: number }[], horizon: number): number | null {
+  const last = samples.at(-1)
+  if (!last) return null
+  let first: { time: number; served: number } | undefined
+  for (let i = samples.length - 1; i >= 0; i--) if (last.time - samples[i].time >= horizon) { first = samples[i]; break }
+  return first ? (last.served - first.served) * 3600 / (last.time - first.time) : null
+}
