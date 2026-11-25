@@ -15,7 +15,7 @@ import { checkRhcr } from './rhcr.mjs'
 import { checkLab } from './lab.mjs'
 import { checkBrush } from './brush.mjs'
 import { expected, resetPlan, usePlan } from './plans.mjs'
-import { calibrate, frameLimit, mode, ORIGIN, serve } from './serve.mjs'
+import { calibrate, cadenceMeasurable, checkCadence, frames, mode, ORIGIN, REFERENCE_LIMIT, serve } from './serve.mjs'
 import { PRESETS, storageSlots } from '../src/sim/layout.ts'
 
 const SECONDS = 5
@@ -54,7 +54,7 @@ try {
   // GPU réel si possible ; le moteur de rendu effectivement utilisé est relevé plus bas.
   browser = serve(await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-gpu'] }))
   const blank = await calibrate(browser)
-  console.log(`rAF sur page vide : p95 ${blank.toFixed(1)} ms${blank > 34 ? ' — cadence limitée par l’environnement, seuils de gel relevés à 2,5 × cette référence, cadences rapportées non représentatives' : ''}`)
+  console.log(`rAF sur page vide : p95 ${blank.toFixed(1)} ms${cadenceMeasurable() ? '' : ` — ≥ ${REFERENCE_LIMIT} ms, cadence limitée par l’environnement : contrôles de cadence non vérifiés, images/s rapportées non représentatives`}`)
   const lab = await checkLab({ browser, PAGE })
   const brush = await checkBrush({ browser, PAGE })
   console.log(`Pinceau vérifié : trait rapide sans trou, travée centrée, clic droit = gomme, zone jusqu’au bord droit ; survol 80 × 64 : ${brush.hoverMs} ms par déplacement`)
@@ -417,8 +417,12 @@ try {
   await page.keyboard.press('Enter')
   assert.equal(await page.locator('.panel details').getAttribute('open'), null)
   await page.getByLabel('Robots', { exact: true }).focus()
-  // macOS : la liste native ne répond pas au clavier dans Chromium sans interface ; choix direct, focus conservé.
-  if (process.platform === 'darwin') await page.getByLabel('Robots', { exact: true }).selectOption('100')
+  // macOS : la liste native ne répond pas au clavier dans Chromium sans interface ; choix direct, focus conservé,
+  // mais le choix au clavier lui-même n'est PAS vérifié (listé dans le résumé final).
+  if (process.platform === 'darwin') {
+    await page.getByLabel('Robots', { exact: true }).selectOption('100')
+    frames.unverified.push('choix de flotte au clavier (liste native non pilotable dans Chromium sans interface sous macOS ; seul le focus est vérifié)')
+  }
   else { await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter') }
   await page.waitForFunction(() => window.kinesis?.mesh?.count === 100)
   // Régression : changer la flotte au clavier laisse le focus sur le choix de flotte, l'éditeur reste fermé.
@@ -428,8 +432,8 @@ try {
   const wasPaused = await page.getByRole('button', { name: 'Lecture', exact: true }).count() === 1
   if (wasPaused) await page.getByRole('button', { name: 'Lecture', exact: true }).click()
   await page.getByRole('button', { name: '10×', exact: true }).click()
-  // 90 s : à cadence rAF limitée par l'environnement (~10–15 images/s), 1 500 pas à 10× prennent ~30 s.
-  await page.waitForFunction(() => window.kinesis.sim.lostSteps > 0 && window.kinesis.sim.tick > 1500, null, { timeout: 90000 })
+  // 240 s : à cadence rAF limitée par l'environnement (5–15 images/s), 1 500 pas à 10× prennent 30 s à plus d'une minute.
+  await page.waitForFunction(() => window.kinesis.sim.lostSteps > 0 && window.kinesis.sim.tick > 1500, null, { timeout: 240000 })
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await page.getByRole('button', { name: '1×', exact: true }).click()
   await page.waitForTimeout(600) // deux rafraîchissements à 4 Hz
@@ -582,8 +586,10 @@ try {
   const during = await measure(2)
   // Le calcul doit réellement avancer pendant la mesure : sinon la fluidité ne prouve rien.
   assert.ok(await dialog.getByRole('status').count() === 1, 'campagne terminée avant la mesure de fluidité')
-  assert.ok(await progressed() > before, 'aucune réplication calculée pendant la mesure de fluidité')
-  assert.ok(during.p95 < frameLimit(34), `scène gelée pendant la campagne (p95 ${during.p95} ms)`)
+  if (cadenceMeasurable()) assert.ok(await progressed() > before, 'aucune réplication calculée pendant la mesure de fluidité')
+  // Cadence non mesurable : la fluidité reste « non vérifiée » ; on prouve au moins que le Worker avance.
+  else await page.waitForFunction((b) => document.querySelector('section[aria-labelledby="campaign-title"] progress')?.value > b, before, { timeout: 120000 })
+  checkCadence(during.p95 < 34, 'scène gelée pendant la campagne', `p95 ${during.p95} ms, seuil 34 ms`)
   await dialog.getByRole('button', { name: 'Annuler' }).click()
   await fill({ fleets: '20, 100, 300', replications: '3', seconds: '1200', seed: '5' })
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
@@ -716,9 +722,14 @@ try {
   await writeFile(fileURLToPath(new URL('./results.json', import.meta.url)), JSON.stringify({
     date: new Date().toISOString(), renderer, viewport: { width: 1280, height: 800 }, seed: 1,
     speed: 1, seconds: SECONDS, status: 'un seul run par flotte, solveur non validé',
-    results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, exploration, control, profiles, rhcr, scenario: { transfer, completed }, campaign: { during, resultats: exported.resultats.map(({ fleet, warmupSeconds, detected, meanThroughput, meanLostRatio }) => ({ fleet, warmupSeconds, detected, meanThroughput, meanLostRatio })) }, congestion: { ...congestion, text: undefined }, errors,
+    environment: { serving: mode.routed ? 'interception Playwright (connexion locale refusée)' : 'vite preview',
+      rafBlankP95: frames.blankP95, cadenceVerified: cadenceMeasurable(), unverified: frames.unverified }, results, layouts, geometry, resourceCounts, textureCounts, additional, classic, theme, lab, brush, exploration, control, profiles, rhcr, scenario: { transfer, completed }, campaign: { during, resultats: exported.resultats.map(({ fleet, warmupSeconds, detected, meanThroughput, meanLostRatio }) => ({ fleet, warmupSeconds, detected, meanThroughput, meanLostRatio })) }, congestion: { ...congestion, text: undefined }, errors,
   }, null, 2))
   console.log(`erreurs console : ${errors.length}`)
+  const browsersUnverified = additional.browsers.filter((b) => b.verified === false).map((b) => `régression ${b.name} (${b.reason})`)
+  const unverified = [...frames.unverified, ...browsersUnverified]
+  console.log(`service : ${mode.routed ? 'interception Playwright' : 'vite preview'} ; rAF page vide p95 ${frames.blankP95.toFixed(1)} ms`)
+  console.log(unverified.length ? `NON VÉRIFIÉ dans cet environnement (${unverified.length}) :\n- ${unverified.join('\n- ')}` : 'Tout vérifié : aucun contrôle marqué non vérifié.')
   console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, campaign*.png (dont campaign-compare), mobile.png; résultats : web/check/results.json')
 } finally {
   await browser?.close()

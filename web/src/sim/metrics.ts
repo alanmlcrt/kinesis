@@ -21,11 +21,13 @@ export type FleetStats = {
 export function fleetStats(s: State): FleetStats {
   const robots = s.robots.length, total = robots * s.tick, cycles = s.robots.map((r) => r.returns)
   const lost = s.robots.reduce((n, r) => n + r.lostSteps, 0), idle = s.robots.reduce((n, r) => n + r.idleSteps, 0)
-  const lostShare = total ? lost / total : NaN, idleShare = total ? idle / total : NaN
+  const undefinedShare = robots ? NaN : 0
+  const lostShare = total ? lost / total : undefinedShare, idleShare = total ? idle / total : undefinedShare
   return {
     robots, seconds: s.tick * DT, withoutCycle: cycles.filter((c) => c === 0).length,
-    cycles: { min: Math.min(...cycles), median: quantile(cycles, .5), max: Math.max(...cycles) },
-    lostShare, idleShare, workShare: total ? 1 - lostShare - idleShare : NaN,
+    // Aucun robot : zéro cycle plutôt que ±Infinity/NaN ; parts indéfinies seulement avant le premier pas d'une flotte.
+    cycles: robots ? { min: Math.min(...cycles), median: quantile(cycles, .5), max: Math.max(...cycles) } : { min: 0, median: 0, max: 0 },
+    lostShare, idleShare, workShare: total ? 1 - lostShare - idleShare : undefinedShare,
     mostLost: [...s.robots].filter((r) => r.lostSteps > 0).sort((a, b) => b.lostSteps - a.lostSteps || a.id - b.id).slice(0, 3)
       .map((r) => ({ id: r.id, lostSeconds: r.lostSteps * DT, cycles: r.returns })),
   }
@@ -40,9 +42,11 @@ export function hotspots(s: State, count = 5): { x: number; z: number; level: nu
 
 // Débit sur les `horizon` dernières secondes simulées, à partir de relevés (temps, bacs servis cumulés) croissants.
 // Null tant que l'historique ne couvre pas tout l'horizon : pas de valeur sur une fenêtre tronquée.
+// Null aussi si les temps ne sont pas strictement croissants (historique incohérent) : pas de débit inventé.
 export function recentRate(samples: { time: number; served: number }[], horizon: number): number | null {
   const last = samples.at(-1)
   if (!last) return null
+  for (let i = 1; i < samples.length; i++) if (!(samples[i].time > samples[i - 1].time)) return null
   let first: { time: number; served: number } | undefined
   for (let i = samples.length - 1; i >= 0; i--) if (last.time - samples[i].time >= horizon) { first = samples[i]; break }
   return first ? (last.served - first.served) * 3600 / (last.time - first.time) : null

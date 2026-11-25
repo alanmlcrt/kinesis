@@ -39,6 +39,15 @@ export function saturation(results: FleetResult[]): number | null {
   return index < 0 ? null : sorted[index].fleet
 }
 
+// Débit qui retombe sous 95 % du maximum mesuré pour une flotte testée plus grande que celle du pic :
+// la flotte la plus grande testée après le pic, sinon null. Descriptif, sur les flottes échantillonnées.
+export function declineAfterPeak(results: FleetResult[]): number | null {
+  const best = peak(results)
+  if (!best || best.meanThroughput.mean <= 0) return null
+  const below = results.filter((r) => r.detected && r.fleet > best.fleet && r.meanThroughput.mean < PLATEAU_FRACTION * best.meanThroughput.mean)
+  return below.length ? Math.max(...below.map((r) => r.fleet)) : null
+}
+
 export function explorationJobs(p: ExplorationParams) {
   const configurations = explorationPlans(p), seeds = replicationSeeds(p.seed, p.replications)
   return configurations.flatMap((c, configuration) => [...p.fleets].sort((a, b) => a - b).flatMap((fleet) =>

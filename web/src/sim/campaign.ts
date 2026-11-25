@@ -19,8 +19,10 @@ export type FleetResult = {
   configuration: number; fleet: number; warmupSeconds: number; detected: boolean
   replicationWarmupSeconds: number[]; throughput: number[]; lostRatio: number[]
   meanThroughput: Interval; meanLostRatio: Interval
-  // Après la chauffe : débit par robot, cycle moyen terminé (NaN sans cycle), parts du temps-robot perdu et sans tâche.
-  perRobot: Interval; cycleSeconds: Interval; lostShare: Interval; idleShare: Interval
+  // Après la chauffe : débit par robot, cycle moyen terminé, parts du temps-robot perdu et sans tâche.
+  // cycleReplications : réplications ayant terminé au moins un cycle après la chauffe (base du cycle moyen).
+  perRobot: Interval; cycleSeconds: Interval; cycleReplications: number; lostShare: Interval; idleShare: Interval
+  seeds: number[] // graine de chaque réplication, dans l'ordre des tableaux ci-dessus (appariement)
 }
 
 export function validateCampaign(p: CampaignParams): void {
@@ -126,17 +128,22 @@ const sum = (values: number[], from: number) => { let s = 0; for (let i = from; 
 export function analyzeFleet(reps: Replication[]): FleetResult {
   const cuts = reps.map((r) => mser5(r.served)), window = WINDOW_STEPS * DT
   const start = Math.max(...cuts.map((c) => c.windows))
-  const throughput = reps.map((r) => sum(r.served, start) / ((r.served.length - start) * window) * 3600)
+  // Chauffe couvrant toute une série (série trop courte) : aucune fenêtre mesurée, mesures indéfinies, chauffe non détectée.
+  const measured = Math.min(...reps.map((r) => r.served.length)) - start > 0
+  const throughput = reps.map((r) => measured ? sum(r.served, start) / ((r.served.length - start) * window) * 3600 : NaN)
   const lostRatio = reps.map((r) => { const free = sum(r.free, start); return free ? sum(r.lost, start) / free : NaN }) // aucun trajet terminé : indéfini, pas 0
   const fleet = reps[0].fleet, robotSteps = (r: Replication) => (r.served.length - start) * WINDOW_STEPS * fleet
-  return { configuration: reps[0].configuration, fleet, warmupSeconds: start * window, detected: cuts.every((c) => c.detected),
+  // Cycle moyen : réplications sans cycle terminé après la chauffe écartées (leur nombre est rendu), pas toute la moyenne.
+  const cycles = reps.flatMap((r) => { const n = sum(r.cycles, start); return n ? [sum(r.cycleSteps, start) * DT / n] : [] })
+  return { configuration: reps[0].configuration, fleet, warmupSeconds: start * window, detected: measured && cuts.every((c) => c.detected),
     replicationWarmupSeconds: cuts.map((c) => c.windows * window), throughput, lostRatio,
     meanThroughput: interval(throughput), meanLostRatio: interval(lostRatio),
     perRobot: interval(throughput.map((t) => t / fleet)),
     // Cycles terminés après la chauffe, durée entière comprise (un cycle commencé pendant la chauffe compte en entier).
-    cycleSeconds: interval(reps.map((r) => { const n = sum(r.cycles, start); return n ? sum(r.cycleSteps, start) * DT / n : NaN })),
-    lostShare: interval(reps.map((r) => sum(r.lost, start) / robotSteps(r))),
-    idleShare: interval(reps.map((r) => sum(r.idle, start) / robotSteps(r))) }
+    // Moins de deux réplications valides : demi-largeur indéfinie ; aucune : moyenne indéfinie.
+    cycleSeconds: cycles.length ? interval(cycles) : { mean: NaN, half: NaN }, cycleReplications: cycles.length,
+    lostShare: interval(reps.map((r) => measured ? sum(r.lost, start) / robotSteps(r) : NaN)),
+    idleShare: interval(reps.map((r) => measured ? sum(r.idle, start) / robotSteps(r) : NaN)), seeds: reps.map((r) => r.seed) }
 }
 
 // Débit maximal mesuré d'une configuration : la plus haute moyenne parmi ses flottes à chauffe détectée.
@@ -155,8 +162,9 @@ export function pareto(points: { slots: number; area: number; throughput: number
 }
 
 // Gain marginal entre deux flottes testées consécutives d'une configuration : (débit(b) − débit(a)) / (b − a),
-// en bacs/h par robot ajouté. Différences appariées par graine (mêmes graines pour toutes les flottes) :
-// IC 95 % de Student sur les R différences. Chauffe non détectée d'un côté : pas de gain calculé.
+// en bacs/h par robot ajouté. Différences appariées par graine (mêmes graines pour toutes les flottes, ordre
+// quelconque) : IC 95 % de Student sur les R différences. Chauffe non détectée d'un côté : pas de gain calculé.
+// Graines différentes entre les deux flottes : erreur, jamais d'appariement par position.
 export type Marginal = { configuration: number; from: number; to: number; gain: Interval }
 export function marginalGains(results: FleetResult[]): Marginal[] {
   const out: Marginal[] = []
@@ -164,29 +172,34 @@ export function marginalGains(results: FleetResult[]): Marginal[] {
     const sorted = results.filter((r) => r.configuration === c).sort((a, b) => a.fleet - b.fleet)
     for (let i = 1; i < sorted.length; i++) {
       const a = sorted[i - 1], b = sorted[i]
-      if (!a.detected || !b.detected || a.throughput.length !== b.throughput.length) continue
-      out.push({ configuration: c, from: a.fleet, to: b.fleet, gain: interval(b.throughput.map((t, k) => (t - a.throughput[k]) / (b.fleet - a.fleet))) })
+      if (!a.detected || !b.detected) continue
+      const index = new Map(a.seeds.map((seed, k) => [seed, k]))
+      if (a.seeds.length !== b.seeds.length || index.size !== a.seeds.length || b.seeds.some((seed) => !index.has(seed))) {
+        throw new RangeError(`Graines différentes entre ${a.fleet} et ${b.fleet} robots : gain marginal apparié impossible.`)
+      }
+      out.push({ configuration: c, from: a.fleet, to: b.fleet, gain: interval(b.seeds.map((seed, k) => (b.throughput[k] - a.throughput[index.get(seed)!]) / (b.fleet - a.fleet))) })
     }
   }
   return out
 }
 
-// Tableau à plat d'une campagne, une ligne par configuration et flotte ; virgule séparatrice, point décimal.
-// Flotte à chauffe non détectée : mesures laissées vides (jamais 0).
+// Tableau à plat d'une campagne pour un tableur français : point-virgule séparateur, virgule décimale.
+// Flotte à chauffe non détectée : mesures laissées vides (jamais 0). Texte entre guillemets s'il contient ; " \r ou \n,
+// et préfixé d'une apostrophe s'il commence par = + - @ (pas d'exécution de formule à l'ouverture).
 export function resultsCsv(names: string[], results: FleetResult[], replications: number): string {
   const gains = marginalGains(results)
   const cols = ['configuration', 'robots', 'replications', 'chauffe_detectee', 'chauffe_s', 'debit_bacs_h', 'debit_ic95',
     'debit_par_robot', 'debit_par_robot_ic95', 'gain_marginal_par_robot', 'gain_marginal_ic95', 'cycle_moyen_s', 'cycle_moyen_ic95',
     'temps_perdu_sur_trajet_libre', 'temps_perdu_ic95', 'part_temps_robot_perdu', 'part_temps_robot_perdu_ic95',
-    'part_temps_robot_sans_tache', 'part_temps_robot_sans_tache_ic95']
-  const cell = (v: number) => Number.isFinite(v) ? String(Math.round(v * 1e6) / 1e6) : ''
+    'part_temps_robot_sans_tache', 'part_temps_robot_sans_tache_ic95', 'cycle_replications']
+  const cell = (v: number) => Number.isFinite(v) ? String(Math.round(v * 1e6) / 1e6).replace('.', ',') : ''
   const pair = (i: Interval) => [cell(i.mean), cell(i.half)]
-  const text = (v: string) => /[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v
+  const text = (raw: string) => { const v = /^[=+\-@]/.test(raw) ? `'${raw}` : raw; return /[";\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v }
   const rows = results.map((r) => {
     const g = gains.find((m) => m.configuration === r.configuration && m.to === r.fleet)
     const measures = r.detected ? [...pair(r.meanThroughput), ...pair(r.perRobot), ...(g ? pair(g.gain) : ['', '']), ...pair(r.cycleSeconds),
-      ...pair(r.meanLostRatio), ...pair(r.lostShare), ...pair(r.idleShare)] : Array(14).fill('')
-    return [text(names[r.configuration]), r.fleet, replications, r.detected, r.detected ? cell(r.warmupSeconds) : '', ...measures].join(',')
+      ...pair(r.meanLostRatio), ...pair(r.lostShare), ...pair(r.idleShare), r.cycleReplications] : Array(15).fill('')
+    return [text(names[r.configuration]), r.fleet, replications, r.detected, r.detected ? cell(r.warmupSeconds) : '', ...measures].join(';')
   })
-  return [cols.join(','), ...rows].join('\n') + '\n'
+  return [cols.join(';'), ...rows].join('\n') + '\n'
 }

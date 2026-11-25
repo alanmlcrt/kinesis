@@ -3,7 +3,7 @@ import { chromium, firefox } from 'playwright'
 import { fileURLToPath } from 'node:url'
 import { regularLayout } from '../src/sim/layout.ts'
 import { expected, resetPlan } from './plans.mjs'
-import { frames, serve } from './serve.mjs'
+import { checkCadence, serve, skippedBrowsers } from './serve.mjs'
 
 export async function checkRemaining({ browser, page, PAGE, measure, assertRenderedPlan, errors }) {
   const report = { editor: [], speeds: [], stress: [], touch: [], browsers: [], camera: false }
@@ -73,9 +73,7 @@ export async function checkRemaining({ browser, page, PAGE, measure, assertRende
     })
     // Plafond de 20 ms de calcul par image : sous charge, la simulation ralentit un peu au lieu de geler.
     const wanted = speed * sample.seconds / .1
-    // Une image de la cadence de référence (serve.mjs) en plus : à 60 Hz ≤ 1,7 pas, sans effet ; à 10 Hz, 5 pas à 5×.
-    const frame = speed * frames.blankP95 / 1000 / .1
-    assert.ok(Math.abs(sample.ticks - wanted) <= Math.max(2, wanted * .05, frame), `vitesse ${speed}× : ${JSON.stringify(sample)}`)
+    checkCadence(Math.abs(sample.ticks - wanted) <= Math.max(2, wanted * .05), `vitesse ${speed}×`, JSON.stringify(sample))
     report.speeds.push({ speed, ...sample })
   }
   await open(); await editor.locator('[data-preset="skypod-dense"]').click()
@@ -156,13 +154,11 @@ export async function checkRemaining({ browser, page, PAGE, measure, assertRende
   for (const [name, launch] of [['Edge', () => chromium.launch({ channel: 'msedge' })], ['Firefox', () => firefox.launch()]]) {
     let engine
     try { engine = serve(await launch()) } catch (error) {
-      // Navigateur absent ou qui ne démarre pas sur cette machine (Edge hors Windows, Firefox bloqué par le bac à sable) :
-      // indépendant de l'application, non vérifié et signalé, jamais compté comme réussi.
-      const missing = /not found|doesn't exist|is not installed/i.test(error.message)
-      if (!missing && !/Failed to launch the browser process/.test(error.message)) throw error
-      const reason = missing ? 'non installé' : 'lancement impossible dans cet environnement'
-      console.log(`${name} : ${reason} ; régression ${name} non vérifiée`)
-      report.browsers.push({ name, skipped: reason }); continue
+      // Échec par défaut ; toléré seulement si KINESIS_SKIP_BROWSERS le nomme, alors listé « non vérifié ».
+      if (!skippedBrowsers.includes(name.toLowerCase())) throw error
+      const reason = error.message.split('\n').slice(0, 4).join(' | ')
+      console.log(`${name} non vérifié (KINESIS_SKIP_BROWSERS) : ${reason}`)
+      report.browsers.push({ name, verified: false, reason }); continue
     }
     try {
       const probe = await engine.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })

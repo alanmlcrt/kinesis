@@ -176,16 +176,26 @@ précision.
   JSON du run (`kinesis-run-1`) avec robots, points chauds et relevés.
 - Campagne, après la chauffe et par réplication, puis moyenne et IC 95 % de Student :
   **débit par robot** = débit / flotte ; **cycle moyen** = durée cumulée / nombre des cycles
-  terminés après la chauffe (un cycle commencé pendant la chauffe compte en entier ;
-  aucun cycle : indéfini) ; **parts du temps-robot perdu et sans tâche** sur les pas mesurés.
+  terminés après la chauffe (un cycle commencé pendant la chauffe compte en entier),
+  moyenne sur les réplications ayant terminé au moins un cycle, leur nombre affiché et
+  exporté (`cycleReplications`) ; aucune : indéfini ; une seule : IC indéfini ;
+  **parts du temps-robot perdu et sans tâche** sur les pas mesurés. Chauffe couvrant toute
+  une série : aucune fenêtre mesurée, mesures indéfinies, chauffe non détectée.
 - **Gain marginal** entre deux flottes testées consécutives a < b : (débit(b) − débit(a)) /
-  (b − a) par réplication, apparié par graine (nombres aléatoires communs), IC de Student
-  sur les R différences. Une borne haute négative est signalée. Flotte à chauffe non
+  (b − a) par réplication, apparié par **graine** (enregistrée dans chaque résultat de
+  flotte, ordre indifférent ; graines différentes = erreur), IC de Student sur les R
+  différences. Une borne haute négative est signalée. Flotte à chauffe non
   détectée : pas de gain.
 - Seuil de saturation observé : même critère que 7d (`saturation`), affiché pour chaque
   configuration d'une campagne et tracé en pointillé ; exporté (`seuilSaturationObserve`).
-- Export CSV (`resultsCsv`) : une ligne par configuration et flotte, virgule et point
-  décimal, mesures vides si la chauffe n'est pas détectée ; le JSON reste l'export complet.
+  Sans seuil, **chute après le pic** = plus grande flotte testée au-delà du pic dont la
+  moyenne retombe sous 95 % du maximum (`chuteApresPic`) : message « le débit chute
+  au-delà du pic », jamais le conseil d'ajouter des robots.
+- Export CSV (`resultsCsv`) pour tableur français : une ligne par configuration et flotte,
+  point-virgule séparateur, virgule décimale ; texte entre guillemets s'il contient `;`,
+  `"`, `\r` ou `\n` (guillemets doublés) et préfixé d'une apostrophe s'il commence par
+  `=`, `+`, `-` ou `@` ; mesures vides si la chauffe n'est pas détectée. Le JSON reste
+  l'export complet et recalculable.
 
 ## Export
 

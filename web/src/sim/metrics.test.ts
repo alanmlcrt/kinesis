@@ -86,4 +86,14 @@ test('débit glissant : fenêtre complète requise, calcul sur la fenêtre la pl
   assert.equal(recentRate(samples, 90), 11 * 3600 / 90)
   assert.equal(recentRate(samples, 120), null)
   assert.equal(recentRate([], 60), null)
+  // Relevés non croissants (temps répété ou en arrière) : aucune valeur plutôt qu'un débit faux ou infini.
+  assert.equal(recentRate([{ time: 0, served: 0 }, { time: 60, served: 3 }, { time: 60, served: 4 }], 60), null)
+  assert.equal(recentRate([{ time: 0, served: 0 }, { time: 90, served: 6 }, { time: 70, served: 7 }], 60), null)
+})
+
+test('lecture de la flotte sans robot : ni Infinity ni NaN', () => {
+  const f = fleetStats({ ...createSim(1, 1), robots: [], tick: 50 })
+  for (const v of [f.cycles.min, f.cycles.median, f.cycles.max, f.lostShare, f.idleShare, f.workShare]) assert.equal(v, 0)
+  assert.equal(f.withoutCycle, 0)
+  assert.deepEqual(f.mostLost, [])
 })

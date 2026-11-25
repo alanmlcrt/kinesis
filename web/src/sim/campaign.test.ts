@@ -70,15 +70,31 @@ test('analyse d’une flotte : chauffe commune la plus longue, débit et ratio a
   // 4 robots × 100 pas par fenêtre : 2 / 400 et 1 / 400 de temps perdu ; 40 / 400 et 0 sans tâche.
   assert.ok(Math.abs(r.lostShare.mean - .00375) < 1e-12)
   assert.ok(Math.abs(r.idleShare.mean - .05) < 1e-12)
+  assert.equal(r.cycleReplications, 2)
+  assert.deepEqual(r.seeds, [1, 2])
   // Aucun cycle terminé après la chauffe : cycle indéfini, pas 0.
   const none = analyzeFleet(reps.map((v) => ({ ...v, cycles: Array(110).fill(0), cycleSteps: Array(110).fill(0) })))
   assert.ok(Number.isNaN(none.cycleSeconds.mean))
+  assert.equal(none.cycleReplications, 0)
+  // Une seule réplication sans cycle : moyenne sur l'autre (60 s), nombre de réplications valides rendu, IC indéfini.
+  const one = analyzeFleet([reps[0], { ...reps[1], cycles: Array(110).fill(0), cycleSteps: Array(110).fill(0) }])
+  assert.equal(one.cycleSeconds.mean, 60)
+  assert.equal(one.cycleReplications, 1)
+  assert.ok(Number.isNaN(one.cycleSeconds.half))
 })
 
-const fleetResult = (configuration: number, fleet: number, throughput: number[], detected = true) =>
+test('analyse d’une flotte : chauffe couvrant toute une série → chauffe non détectée, aucune valeur infinie', () => {
+  const rep = (seed: number) => ({ configuration: 0, fleet: 2, seed, served: [0, 0, 0, 0, 5, 5, 5, 5, 5, 5], lost: Array(10).fill(1), free: Array(10).fill(2),
+    cycles: Array(10).fill(1), cycleSteps: Array(10).fill(100), idle: Array(10).fill(0) })
+  const short = analyzeFleet([rep(1), { ...rep(2), served: [0, 0, 0, 0, 0] }])
+  assert.equal(short.detected, false)
+  for (const v of [...short.throughput, short.meanThroughput.mean, short.lostShare.mean, short.idleShare.mean]) assert.ok(v !== Infinity && v !== -Infinity, String(v))
+})
+
+const fleetResult = (configuration: number, fleet: number, throughput: number[], detected = true, seeds = throughput.map((_, i) => i + 1)) =>
   ({ configuration, fleet, detected, warmupSeconds: 50, throughput, lostRatio: throughput.map(() => .1), meanThroughput: interval(throughput),
-    meanLostRatio: interval(throughput.map(() => .1)), perRobot: interval(throughput.map((t) => t / fleet)),
-    cycleSeconds: interval([30, 32]), lostShare: interval([.2, .3]), idleShare: interval([.1, .1]), replicationWarmupSeconds: [] }) as unknown as FleetResult
+    meanLostRatio: interval(throughput.map(() => .1)), perRobot: interval(throughput.map((t) => t / fleet)), seeds,
+    cycleSeconds: interval([30, 32]), cycleReplications: 2, lostShare: interval([.2, .3]), idleShare: interval([.1, .1]), replicationWarmupSeconds: [] }) as unknown as FleetResult
 
 test('gain marginal : différences appariées par graine, IC de Student, flottes non détectées ignorées', () => {
   const results = [fleetResult(0, 20, [400, 420]), fleetResult(0, 10, [200, 240]), fleetResult(0, 40, [500, 500], false), fleetResult(1, 10, [100, 100]), fleetResult(1, 30, [140, 180])]
@@ -92,19 +108,42 @@ test('gain marginal : différences appariées par graine, IC de Student, flottes
   assert.equal(marginalGains([fleetResult(0, 10, [200, 300]), fleetResult(0, 20, [300, 400])])[0].gain.half, 0)
 })
 
-test('export CSV : une ligne par configuration et flotte, valeurs non détectées vides, noms protégés', () => {
-  const csv = resultsCsv(['Plan, A', 'B'], [fleetResult(0, 10, [200, 240]), fleetResult(0, 20, [400, 420]), fleetResult(1, 10, [1, 1], false)], 2)
+test('gain marginal : appariement par graine et non par position, graines différentes refusées', () => {
+  // Graines 7 et 9 dans l'ordre inverse entre les deux flottes : graine 7 → (420 − 200) / 10, graine 9 → (400 − 240) / 10.
+  const gain = marginalGains([fleetResult(0, 10, [200, 240], true, [7, 9]), fleetResult(0, 20, [400, 420], true, [9, 7])])[0].gain
+  assert.equal(gain.mean, (22 + 16) / 2)
+  assert.ok(Math.abs(gain.half - 12.706 * Math.sqrt(18) / Math.SQRT2) < 1e-9)
+  assert.throws(() => marginalGains([fleetResult(0, 10, [200, 240], true, [7, 9]), fleetResult(0, 20, [400, 420], true, [7, 8])]), /Graines différentes entre 10 et 20 robots/)
+  assert.throws(() => marginalGains([fleetResult(0, 10, [200, 240], true, [7, 7]), fleetResult(0, 20, [400, 420], true, [7, 9])]), RangeError)
+})
+
+test('gain marginal : flotte intermédiaire non détectée, deux réplications identiques', () => {
+  // 20 robots non détectée : ni 10 → 20 ni 20 → 40 ; aucun saut 10 → 40 inventé.
+  assert.deepEqual(marginalGains([fleetResult(0, 10, [200, 240]), fleetResult(0, 20, [1, 1], false), fleetResult(0, 40, [500, 520])]), [])
+  // Réplications identiques : différences égales, IC nul (pas NaN).
+  assert.deepEqual(marginalGains([fleetResult(0, 10, [200, 200]), fleetResult(0, 20, [300, 300])])[0].gain, { mean: 10, half: 0 })
+})
+
+test('export CSV : tableur français, valeurs non détectées vides, texte échappé et formules neutralisées', () => {
+  const csv = resultsCsv(['Plan; "A"', '=SOMME(A1)'], [fleetResult(0, 10, [200, 240.5]), fleetResult(0, 20, [400, 420]), fleetResult(1, 10, [1, 1], false)], 2)
   const lines = csv.trimEnd().split('\n')
   assert.equal(lines.length, 4)
-  const header = lines[0].split(',')
-  assert.equal(header.length, 19)
+  const header = lines[0].split(';')
+  assert.equal(header.length, 20)
   assert.equal(header[5], 'debit_bacs_h')
-  assert.ok(lines[1].startsWith('"Plan, A",10,2,true,50,220,'))
-  const second = lines[2].slice('"Plan, A",'.length).split(',')
-  assert.equal(second.length, 18)
-  assert.equal(second[8], '19') // gain marginal de 10 à 20 robots
-  assert.equal(lines[1].slice('"Plan, A",'.length).split(',')[8], '') // première flotte : pas de gain
-  assert.equal(lines[3], 'B,10,2,false,' + ','.repeat(14))
+  // Point-virgule séparateur, virgule décimale, guillemets doublés.
+  const name = '"Plan; ""A"""'
+  assert.ok(lines[1].startsWith(`${name};10;2;true;50;220,25;`), lines[1])
+  const second = lines[2].slice(name.length + 1).split(';')
+  assert.equal(second.length, 19)
+  assert.equal(second[8], '18,975') // gain marginal de 10 à 20 robots : (20 + 17,95) / 2
+  assert.equal(lines[1].slice(name.length + 1).split(';')[8], '') // première flotte : pas de gain
+  assert.equal(second[18], '2') // réplications retenues pour le cycle
+  // Formule neutralisée par une apostrophe ; aucune mesure pour une flotte non détectée.
+  assert.equal(lines[3], "'=SOMME(A1);10;2;false;" + ';'.repeat(15))
+  for (const [raw, out] of [['+1', "'+1"], ['-x', "'-x"], ['@a', "'@a"], ['a\rb', '"a\rb"'], ['a"b', '"a""b"'], ['a\nb', '"a\nb"']]) {
+    assert.ok(resultsCsv([raw], [fleetResult(0, 10, [1, 1], false)], 2).split('\n').slice(1).join('\n').startsWith(`${out};`), raw)
+  }
 })
 
 test('réplication réelle : nouvelles mesures finies et cohérentes après la chauffe', () => {

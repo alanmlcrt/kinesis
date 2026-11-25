@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { footprint, PRESETS, storageSlots, validateLayout, type Layout } from './sim/layout.ts'
 import { BATCH, marginalGains, pareto, peak, resultsCsv, validateCampaign, WINDOW_STEPS, type Base, type CampaignParams, type FleetResult, type Interval, type Replication } from './sim/campaign.ts'
-import { PLATEAU_FRACTION, saturation } from './sim/exploration.ts'
+import { declineAfterPeak, PLATEAU_FRACTION, saturation } from './sim/exploration.ts'
 import { DT } from './sim/sim.ts'
 import { loadPlans, savePlans, type NamedPlan } from './preferences.ts'
 import { Exploration } from './Exploration.tsx'
@@ -30,7 +30,7 @@ function summary(d: Done) {
   const peaks = d.params.configurations.map((_, i) => peak(d.results.filter((r) => r.configuration === i)))
   const front = pareto(d.params.configurations.map((c, i) => ({ slots: storageSlots(c.layout), area: footprint(c.layout), throughput: peaks[i]?.meanThroughput.mean ?? NaN })))
   return d.params.configurations.map((c, i) => ({ name: c.name, slots: storageSlots(c.layout), area: footprint(c.layout), peak: peaks[i], front: front[i],
-    saturation: saturation(d.results.filter((r) => r.configuration === i)) }))
+    saturation: saturation(d.results.filter((r) => r.configuration === i)), decline: declineAfterPeak(d.results.filter((r) => r.configuration === i)) }))
 }
 
 export function manifest(d: Done) {
@@ -51,7 +51,7 @@ export function manifest(d: Done) {
       dureesReplications: d.timings,
     } : null,
     configurations: summary(d).map((s) => ({ nom: s.name, emplacements: s.slots, empriseCases: s.area,
-      debitMaximalMesure: s.peak ? { flotte: s.peak.fleet, ...s.peak.meanThroughput } : null, seuilSaturationObserve: s.saturation,
+      debitMaximalMesure: s.peak ? { flotte: s.peak.fleet, ...s.peak.meanThroughput } : null, seuilSaturationObserve: s.saturation, chuteApresPic: s.decline,
       ...(d.params.base === 'pareto' ? { surLeFront: s.front } : {}) })),
     gainsMarginaux: marginalGains(d.results).map((g) => ({ configuration: d.params.configurations[g.configuration].name, de: g.from, a: g.to, ...g.gain })),
     definitions: {
@@ -61,7 +61,9 @@ export function manifest(d: Done) {
       seuilSaturationObserve: `plus petite flotte testée dont la moyenne atteint ${PLATEAU_FRACTION * 100} % du débit maximal mesuré, suivie d’au moins deux flottes testées toutes au-dessus ; null = non identifié`,
       debitParRobot: 'débit / nombre de robots, par réplication, après la chauffe',
       gainMarginal: '(débit(b) − débit(a)) / (b − a) entre deux flottes testées consécutives, différences appariées par graine, IC 95 % de Student',
-      cycleMoyen: 'durée moyenne des cycles terminés après la chauffe (attente, manutention, service et retour inclus), par réplication',
+      cycleMoyen: 'durée moyenne des cycles terminés après la chauffe (attente, manutention, service et retour inclus), moyenne sur les réplications ayant terminé au moins un cycle (cycleReplications)',
+      chuteApresPic: `plus grande flotte testée au-delà du pic dont la moyenne retombe sous ${PLATEAU_FRACTION * 100} % du débit maximal mesuré ; null = aucune`,
+      csv: 'point-virgule séparateur, virgule décimale ; texte commençant par = + - @ préfixé d’une apostrophe',
       partTempsRobotPerdu: 'pas perdus (attentes après refus et détours) / (robots × pas mesurés), après la chauffe',
       partTempsRobotSansTache: 'pas en phase idle hors attente après refus / (robots × pas mesurés), après la chauffe',
       emplacements: 'colonnes ou piles × niveaux ; puits temporaires AutoStore exclus', emprise: 'largeur × profondeur du sol, en cases, baies et puits inclus',
@@ -262,6 +264,7 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
         <ul className="saturation-note" aria-label="Seuil de saturation observé">{rows.map((s) => <li key={s.name} data-saturation-row={s.name}>
           {rows.length > 1 && <strong>{s.name} : </strong>}
           {s.saturation !== null ? <>débit ≥ {PLATEAU_FRACTION * 100} % du maximum dès <strong>{s.saturation} robots</strong> (maximum mesuré {number(s.peak!.meanThroughput.mean)} ± {number(s.peak!.meanThroughput.half)} bacs/h à {s.peak!.fleet} robots) : au-delà, ajouter des robots n’augmente plus le débit de façon notable.</>
+            : s.decline !== null ? <>saturation non identifiée : <strong>le débit chute au-delà du pic</strong> ({number(s.peak!.meanThroughput.mean)} ± {number(s.peak!.meanThroughput.half)} bacs/h à {s.peak!.fleet} robots, sous {PLATEAU_FRACTION * 100} % de ce maximum à {s.decline} robots) : la congestion fait perdre du débit, ajouter des robots est contre-productif. Resserrer les flottes autour du pic pour situer le seuil.</>
             : <>saturation non identifiée : il faut au moins deux flottes testées au-delà du seuil, toutes à chauffe détectée. Ajouter de plus grandes flottes ou allonger la durée.</>}
         </li>)}</ul>
         <p className="meta">Seuil observé : plus petite flotte testée à {PLATEAU_FRACTION * 100} % du débit maximal mesuré, suivie de deux flottes testées au moins, toutes au-dessus. Critère descriptif sur les flottes échantillonnées, pas une preuve de congestion.</p>
@@ -294,7 +297,7 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
               <td>{number(r.warmupSeconds)} s</td>
               <td>{number(r.perRobot.mean, 1)} ± {number(r.perRobot.half, 1)}</td>
               <td>{g ? <span className={g.gain.mean + g.gain.half < 0 ? 'error' : ''}>{number(g.gain.mean, 1)} ± {number(g.gain.half, 1)}</span> : '—'}</td>
-              <td>{Number.isFinite(r.cycleSeconds.mean) ? `${number(r.cycleSeconds.mean)} ± ${number(r.cycleSeconds.half)}` : '—'}</td>
+              <td>{Number.isFinite(r.cycleSeconds.mean) ? `${number(r.cycleSeconds.mean)} ± ${number(r.cycleSeconds.half)}${r.cycleReplications < r.throughput.length ? ` (${r.cycleReplications}/${r.throughput.length} réplications)` : ''}` : '—'}</td>
               <td>{number(r.lostShare.mean * 100)} ± {number(r.lostShare.half * 100)} %</td>
               <td>{number(r.idleShare.mean * 100)} ± {number(r.idleShare.half * 100)} %</td>
             </> : <td colSpan={8} className="error">Chauffe non détectée : allonger la durée simulée.</td>}

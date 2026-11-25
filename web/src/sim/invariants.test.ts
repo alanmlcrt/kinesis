@@ -6,6 +6,7 @@ import { GEOMETRY } from './geometry.ts'
 
 // Vérifier les tableaux complets, pas seulement les cellules pointées par les robots.
 function assertState(s: State): void {
+  assert.equal(s.robots.reduce((n, r) => n + r.lostSteps, 0), s.lostSteps, 'temps perdu par robot ≠ total')
   const occupied = Array(s.floor.length).fill(-1), reserved = Array(s.floor.length).fill(-1)
   const carriers = new Set<number>(), slots = new Set<string>()
   for (const r of s.robots) {
@@ -18,6 +19,8 @@ function assertState(s: State): void {
     if (onGround(s, r)) { assert.equal(occupied[cell], -1, 'collision'); occupied[cell] = r.id }
     if (r.column !== -1) assert.equal(s.columns[r.column].owner, r.id)
     if (r.level > 0) assert.equal(s.columns[r.column].cell, cell, 'vertical hors colonne')
+    // Mesures par robot : un pas compte au plus une fois en perdu ou sans tâche.
+    assert.ok(r.lostSteps + r.idleSteps <= s.tick, `robot ${r.id} : perdu ${r.lostSteps} + sans tâche ${r.idleSteps} > ${s.tick} pas`)
     let previous = cell
     for (let i = r.pathIndex; i < r.pathLength; i++) {
       const next = r.path[i]

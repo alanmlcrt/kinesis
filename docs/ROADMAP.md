@@ -66,8 +66,10 @@ pas le solveur.
   *Fini quand* : valeurs conformes au moteur, pause et remise à zéro vérifiées,
   navigation clavier et captures ordinateur/mobile contrôlées, `npm run verify` réussi.
   Vérifié : 81 tests, zéro erreur console, captures inspectées, régressions
-  Chromium/Edge/Firefox réussies ; quatre courbes actives et 20 robots à 60,1 images/s
-  sur 2 s, p95 16,7 ms (un seul run, Iris Xe, 1280×800, 1×).
+  Chromium/Edge/Firefox réussies le 11 octobre (machine Windows, Iris Xe) ; quatre courbes actives
+  et 20 robots à 60,1 images/s sur 2 s, p95 16,7 ms (un seul run, Iris Xe, 1280×800, 1×).
+  Non revérifiées depuis : le 24 novembre (macOS, bac à sable), Edge absent, Firefox impossible
+  à lancer, cadence bridée — régressions Edge/Firefox et cadence « non vérifiées ».
 
 - [x] **0. La scène.** Projet Vite + React + TypeScript + React Three Fiber + drei dans `web/`.
   Un sol en grille, une lumière douce, une caméra orbitale. Script `npm run check`

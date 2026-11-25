@@ -32,10 +32,11 @@ export function serve(browser) {
 }
 
 // Cadence de référence : intervalle p95 de requestAnimationFrame sur une page vide. Certains environnements
-// (Chromium sans interface sur un Mac à écran éteint) limitent rAF à ~8–15 images/s quoi que fasse la page :
-// un seuil absolu de gel n'y prouve rien. Seuil retenu = max(seuil prévu, 2,5 × référence) ; un vrai gel
-// (fil d'affichage bloqué par un calcul) dépasse encore largement ce plafond.
-export const frames = { blankP95: 0 }
+// (Chromium sans interface sur un Mac à écran éteint) limitent rAF à ~5–15 images/s quoi que fasse la page.
+// Référence < 20 ms : seuils absolus appliqués tels quels. Au-delà : la mesure de cadence ne prouve rien,
+// elle est marquée « non vérifiée » (jamais comptée comme réussie) et listée dans le résumé final.
+export const REFERENCE_LIMIT = 20
+export const frames = { blankP95: 0, unverified: [] }
 export async function calibrate(browser) {
   const page = await browser.newPage()
   try {
@@ -49,4 +50,13 @@ export async function calibrate(browser) {
   } finally { await page.close() }
   return frames.blankP95
 }
-export const frameLimit = (limit) => Math.max(limit, 2.5 * frames.blankP95)
+export const cadenceMeasurable = () => frames.blankP95 < REFERENCE_LIMIT
+// Assertion de cadence : appliquée si la référence le permet, sinon enregistrée comme non vérifiée.
+export function checkCadence(ok, label, detail) {
+  if (cadenceMeasurable()) { if (!ok) throw new Error(`${label} : ${detail}`); return true }
+  frames.unverified.push(`${label} (${detail})`)
+  return false
+}
+
+// Navigateurs dont l'absence est tolérée, seulement sur demande explicite : KINESIS_SKIP_BROWSERS=edge,firefox.
+export const skippedBrowsers = (process.env.KINESIS_SKIP_BROWSERS ?? '').toLowerCase().split(/[\s,]+/).filter(Boolean)

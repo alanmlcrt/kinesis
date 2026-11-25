@@ -33,6 +33,12 @@ export async function checkLab({ browser, PAGE }) {
     assert.equal(await page.evaluate(() => window.kinesis.sim.tick), paused)
     assert.equal(await page.locator('.live-chart').count(), 4)
     assert.equal(await page.locator('[data-metric=cycle]').textContent(), '— s')
+    // Débit glissant avant 60 s simulées : absence de donnée affichée, jamais une valeur sur fenêtre tronquée.
+    assert.ok(paused * .1 < 60, `pause trop tardive pour ce contrôle (${paused} pas)`)
+    await page.getByLabel('Débit sur 60 s', { exact: true }).check()
+    assert.equal(await page.locator('[data-metric=recent]').textContent(), '— bacs/h')
+    await page.getByText('En attente de 60 s simulées d’historique.').waitFor()
+    await page.getByLabel('Débit sur 60 s', { exact: true }).uncheck()
     await page.locator('.instrument-picker summary').click()
     await page.locator('.robot-inspector summary').click()
     await page.locator('[name=inspect-robot]').selectOption('0')
@@ -100,9 +106,11 @@ export async function checkLab({ browser, PAGE }) {
     assert.equal(state.robots.reduce((n, r) => n + r.lostSteps, 0), state.lostSteps, 'temps perdu par robot ≠ total du moteur')
     assert.equal(await page.locator('[data-fleet=cycles]').textContent(), `${fleet.cycles.min} · ${fmt(fleet.cycles.median)} · ${fleet.cycles.max}`)
     for (const key of ['work', 'lost', 'idle']) assert.equal(await page.locator(`[data-fleet=${key}]`).textContent(), pct(fleet[`${key}Share`]), `part ${key}`)
-    assert.ok((await page.locator('[data-fleet=without-cycle]').textContent()).includes(String(fleet.withoutCycle || fleet.robots)))
-    assert.equal(await page.locator('[data-fleet=hotspots] li').count(), hot.length)
-    assert.ok((await page.locator('[data-fleet=hotspots] li').first().textContent()).startsWith(`(${hot[0].x}, ${hot[0].z}) · ${hot[0].level ? `N${hot[0].level}` : 'sol'}`))
+    assert.equal(await page.locator('[data-fleet=without-cycle]').textContent(), fleet.withoutCycle
+      ? `${fleet.withoutCycle} robot${fleet.withoutCycle > 1 ? 's' : ''} sur ${fleet.robots} sans cycle terminé` : `Les ${fleet.robots} robots ont terminé au moins un cycle`)
+    // Points chauds : liste absente s'il n'y en a aucun, sinon chaque ligne égale au moteur.
+    const hotRows = await page.locator('[data-fleet=hotspots] li').evaluateAll((rows) => rows.map((li) => [...li.querySelectorAll('span')].map((e) => e.textContent)))
+    assert.deepEqual(hotRows, hot.map((h) => [`(${h.x}, ${h.z}) · ${h.level ? `N${h.level}` : 'sol'}`, `${fmt(h.seconds)} s · ${pct(h.share)}`]))
     await capture('fleet')
     // Robot le plus gêné : un clic l'ouvre dans la fiche, temps perdu conforme au moteur.
     const worst = fleet.mostLost[0]

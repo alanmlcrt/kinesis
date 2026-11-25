@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { analyzeFleet, runReplication, type FleetResult } from './campaign.ts'
-import { analyzeExploration, explorationJobs, explorationPlans, saturation, type ExplorationParams } from './exploration.ts'
+import { analyzeExploration, declineAfterPeak, explorationJobs, explorationPlans, saturation, type ExplorationParams } from './exploration.ts'
 
 const p: ExplorationParams = { spec: { width: 24, depth: 20, levels: 2, fill: 100, storage: 'random', stations: 2, sides: 1, block: 1, aisle: 1, cross: 0, front: 2 },
   blocks: [1], aisles: [1, 5], base: 'footprint', fleets: [8, 2, 4], replications: 2, seconds: 400, seed: 3 }
@@ -38,6 +38,21 @@ test('Seuil descriptif : plateau, tri, deux points suivants et chauffe requise',
   assert.equal(saturation([fake(10, 100), fake(20, 100), fake(40, 100, false)]), null)
   assert.equal(saturation([fake(10, 0), fake(20, 0), fake(40, 0)]), null)
   assert.equal(saturation([]), null)
+})
+
+test('Seuil descriptif : effondrement après le pic, exactement deux flottes, plus petite flotte non détectée', () => {
+  // Pic à 20 robots puis chute : aucun plateau, chute signalée à la plus grande flotte sous 95 % du pic.
+  const collapse = [fake(10, 50), fake(20, 100), fake(40, 60), fake(80, 30)]
+  assert.equal(saturation(collapse), null)
+  assert.equal(declineAfterPeak(collapse), 80)
+  // Deux flottes : jamais deux flottes après le seuil, donc non identifié, et aucune chute.
+  assert.equal(saturation([fake(10, 96), fake(20, 100)]), null)
+  assert.equal(declineAfterPeak([fake(10, 96), fake(20, 100)]), null)
+  // Plus petite flotte non détectée : toute la série est refusée, même si le plateau suit.
+  assert.equal(saturation([fake(10, 96, false), fake(20, 100), fake(40, 99), fake(80, 98)]), null)
+  // Plateau franc : pas de chute ; maximum nul : rien.
+  assert.equal(declineAfterPeak([fake(10, 60), fake(20, 95), fake(40, 98), fake(60, 100)]), null)
+  assert.equal(declineAfterPeak([fake(10, 0), fake(20, 0)]), null)
 })
 
 test('Résultats indépendants de l’ordre de fin, export analysable et réplications complètes', () => {
