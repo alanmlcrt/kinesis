@@ -6,6 +6,7 @@ import { binPosition, robotPosition, step } from '../src/sim/sim.ts'
 import { GEOMETRY } from '../src/sim/geometry.ts'
 import { runReplication } from '../src/sim/campaign.ts'
 import { resetPlan } from './plans.mjs'
+import { cadenceMeasurable } from './serve.mjs'
 
 export async function checkProfiles({ page, measure }) {
   const paused = await page.getByRole('button', { name: 'Lecture', exact: true }).count() === 1
@@ -86,9 +87,10 @@ export async function checkProfiles({ page, measure }) {
     // Reprise depuis la sauvegarde, pas d'ancien profil conservé dans la scène.
     for (let i = 0; i < 3; i++) {
       await open(); await apply()
-      // Attendre que la scène remplacée soit dessinée (cadence lente possible) ; une fuite resterait au-dessus.
+      // Attendre que la scène remplacée soit dessinée : 2 s si la cadence est mesurable, 10 s si l'environnement la bride.
+      // Une fuite resterait au-dessus et échouerait à l'assertion suivante.
       await page.waitForFunction(([g, t]) => { const m = window.kinesisView.gl.info.memory; return m.geometries === g && m.textures === t },
-        [snapshot.geometries, snapshot.textures], { timeout: 10000 }).catch(() => {})
+        [snapshot.geometries, snapshot.textures], { timeout: cadenceMeasurable() ? 2000 : 10000 }).catch(() => {})
       const memory = await page.evaluate(() => window.kinesisView.gl.info.memory)
       assert.deepEqual([memory.geometries, memory.textures], [snapshot.geometries, snapshot.textures], 'Ressources instables après remplacement du profil')
     }

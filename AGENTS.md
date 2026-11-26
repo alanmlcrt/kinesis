@@ -100,10 +100,20 @@ rapport.
   `README.md` seulement, jamais de copie d'un document de `docs/`.
 - Skills : seule copie versionnée dans `.agents/skills/`. `.claude/skills` est une jonction
   locale, créée avec le hook de commit par `npm install` dans `web/`
-  (ou `node scripts/repo.mjs --setup`).
-- Le hook `pre-commit` lance `scripts/repo.mjs`, `npm test` et `npm run build`. Ne jamais
-  le contourner (`--no-verify`). Avant de commiter un changement de comportement :
-  `npm run verify` complet.
+  (ou `node scripts/repo.mjs --setup`). Seule exception : un worktree où un outil externe
+  (Harness) gère `.claude/skills` comme un dossier à lui ; ne pas y toucher et définir
+  `KINESIS_EXTERNAL_SKILLS=1` pour `scripts/repo.mjs` (donc pour le hook :
+  `KINESIS_EXTERNAL_SKILLS=1 git commit …`). Sans cette variable, le contrôle reste strict.
+- Le hook `pre-commit` (mode 100755, `core.hooksPath=.githooks`) lance `scripts/repo.mjs`,
+  `npm test` et `npm run build`. Ne jamais le contourner (`--no-verify`). Avant de commiter
+  un changement de comportement : `npm run verify` complet.
+- `npm run check` sort en échec si un contrôle est « non vérifié » (cadence bridée par
+  l'environnement, navigateur absent…). `KINESIS_ALLOW_UNVERIFIED=1` le tolère
+  explicitement (jamais par défaut) ; la liste reste affichée et se reporte au journal.
+  `KINESIS_SKIP_BROWSERS=edge,firefox` : navigateurs absents tolérés, listés non vérifiés.
+- Servir le build : `node web/serve-static.mjs` (port en argument ou `PORT`, hôtes dans
+  `HOSTS`, 127.0.0.1 par défaut). Sur la machine du Harness, `web/webapp.json` (non
+  versionné : chemins et IP propres à la machine) le déclare comme webapp.
 - En cochant une étape, relire toute `docs/ROADMAP.md` et mettre à jour chaque mention
   devenue fausse (« reste à réaliser », ordre des étapes).
 

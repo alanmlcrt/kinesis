@@ -55,6 +55,17 @@ test('Seuil descriptif : effondrement après le pic, exactement deux flottes, pl
   assert.equal(declineAfterPeak([fake(10, 0), fake(20, 0)]), null)
 })
 
+test('Chute après le pic : flotte non détectée ignorée, seuil et chute qui coexistent', () => {
+  // Seule la flotte non détectée après le pic est sous 95 % : pas de chute signalée (rien n'est mesuré pour elle).
+  assert.equal(declineAfterPeak([fake(10, 50), fake(20, 100), fake(40, 30, false)]), null)
+  // Une flotte détectée sous 95 % et une non détectée plus grande : la chute porte sur la flotte détectée.
+  assert.equal(declineAfterPeak([fake(10, 50), fake(20, 100), fake(40, 60), fake(80, 10, false)]), 40)
+  // Pic dès 10 robots, creux à 20, plateau à partir de 40 : seuil (40) et chute (20) coexistent.
+  const dip = [fake(10, 100), fake(20, 90), fake(40, 96), fake(80, 97), fake(160, 98)]
+  assert.equal(saturation(dip), 40)
+  assert.equal(declineAfterPeak(dip), 20)
+})
+
 test('Résultats indépendants de l’ordre de fin, export analysable et réplications complètes', () => {
   const jobs = explorationJobs(p)
   assert.equal(jobs.length, 12)

@@ -207,6 +207,11 @@ export async function checkLab({ browser, PAGE }) {
     const note = await dialog.locator('.saturation-note').innerText()
     assert.ok(threshold === null ? note.includes('saturation non identifiée') : note.includes(`dès ${threshold} robots`), `seuil affiché ≠ export (${threshold})`)
     assert.equal(await dialog.locator('svg.chart.total [data-saturation]').count(), threshold === null ? 0 : 1)
+    // Message de saturation : chauffe non détectée en priorité, puis seuil, puis baisse décrite sans cause affirmée.
+    const undetected = exported.resultats.filter((r) => !r.detected).map((r) => r.fleet), decline = exported.manifeste.configurations[0].chuteApresPic
+    if (undetected.length) assert.ok(note.includes(`chauffe non détectée à ${undetected.join(', ')} robots`) && note.includes('Allonger la durée'), note)
+    else if (threshold === null && decline !== null) assert.ok(note.includes('le débit moyen baisse au-delà du pic') && note.includes(`à ${decline} robots`), note)
+    assert.ok(!/congestion fait perdre|contre-productif/.test(note), 'causalité affirmée dans le message de saturation')
     await dialog.locator('#campaign-results').evaluate((e) => e.scrollIntoView())
     await capture('analyser')
     await page.setViewportSize({ width: 390, height: 844 })

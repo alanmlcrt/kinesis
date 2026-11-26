@@ -37,17 +37,26 @@ export function serve(browser) {
 // elle est marquée « non vérifiée » (jamais comptée comme réussie) et listée dans le résumé final.
 export const REFERENCE_LIMIT = 20
 export const frames = { blankP95: 0, unverified: [] }
-export async function calibrate(browser) {
+async function blankP95(browser) {
   const page = await browser.newPage()
   try {
     await page.setContent('<p>calibrage</p>')
-    frames.blankP95 = await page.evaluate(() => new Promise((resolve) => {
+    return await page.evaluate(() => new Promise((resolve) => {
       const t = []; let last; const end = performance.now() + 2000
       const frame = (now) => { if (last !== undefined) t.push(now - last); last = now
         if (now < end) requestAnimationFrame(frame); else { t.sort((a, b) => a - b); resolve(t[Math.floor(t.length * .95)]) } }
       requestAnimationFrame(frame)
     }))
   } finally { await page.close() }
+}
+// Un second étalonnage si le premier dépasse la limite (démarrage du navigateur, à-coup ponctuel) ; le second fait foi.
+export async function calibrate(browser, measure = blankP95) {
+  frames.blankP95 = await measure(browser)
+  if (frames.blankP95 >= REFERENCE_LIMIT) {
+    const first = frames.blankP95
+    frames.blankP95 = await measure(browser)
+    console.log(`Étalonnage refait : rAF page vide p95 ${first.toFixed(1)} ms puis ${frames.blankP95.toFixed(1)} ms`)
+  }
   return frames.blankP95
 }
 export const cadenceMeasurable = () => frames.blankP95 < REFERENCE_LIMIT
@@ -59,4 +68,14 @@ export function checkCadence(ok, label, detail) {
 }
 
 // Navigateurs dont l'absence est tolérée, seulement sur demande explicite : KINESIS_SKIP_BROWSERS=edge,firefox.
-export const skippedBrowsers = (process.env.KINESIS_SKIP_BROWSERS ?? '').toLowerCase().split(/[\s,]+/).filter(Boolean)
+export const parseSkippedBrowsers = (value = '') => value.toLowerCase().split(/[\s,]+/).filter(Boolean)
+export const skippedBrowsers = parseSkippedBrowsers(process.env.KINESIS_SKIP_BROWSERS)
+
+// Issue de `npm run check` : tout contrôle « non vérifié » le fait échouer (code 1), sauf KINESIS_ALLOW_UNVERIFIED=1
+// donné explicitement (jamais par défaut) ; la liste est alors affichée et le code reste 0.
+export function unverifiedVerdict(unverified, env = process.env) {
+  if (!unverified.length) return { exitCode: 0, message: 'Tout vérifié : aucun contrôle marqué non vérifié.' }
+  const list = `NON VÉRIFIÉ dans cet environnement (${unverified.length}) :\n- ${unverified.join('\n- ')}`
+  if (env.KINESIS_ALLOW_UNVERIFIED === '1') return { exitCode: 0, message: `${list}\nKINESIS_ALLOW_UNVERIFIED=1 : contrôles non vérifiés tolérés, check NON concluant pour ces points.` }
+  return { exitCode: 1, message: `${list}\nÉchec : contrôles non vérifiés. Les tolérer explicitement : KINESIS_ALLOW_UNVERIFIED=1 npm run check.` }
+}

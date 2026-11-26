@@ -152,16 +152,21 @@ export async function checkRemaining({ browser, page, PAGE, measure, assertRende
   } finally { await touch.close() }
 
   for (const [name, launch] of [['Edge', () => chromium.launch({ channel: 'msedge' })], ['Firefox', () => firefox.launch()]]) {
-    let engine
-    try { engine = serve(await launch()) } catch (error) {
-      // Échec par défaut ; toléré seulement si KINESIS_SKIP_BROWSERS le nomme, alors listé « non vérifié ».
+    let engine, probe
+    // Lancement et ouverture d'une première page (vide) : un navigateur qui ne démarre pas ou dont la page plante
+    // avant tout chargement de l'application (Firefox sous bac à sable macOS : « Target crashed ») n'est pas testable.
+    // Échec par défaut ; toléré seulement si KINESIS_SKIP_BROWSERS le nomme, alors listé « non vérifié ».
+    try {
+      engine = serve(await launch())
+      probe = await engine.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
+    } catch (error) {
+      await engine?.close().catch(() => {})
       if (!skippedBrowsers.includes(name.toLowerCase())) throw error
       const reason = error.message.split('\n').slice(0, 4).join(' | ')
       console.log(`${name} non vérifié (KINESIS_SKIP_BROWSERS) : ${reason}`)
       report.browsers.push({ name, verified: false, reason }); continue
     }
     try {
-      const probe = await engine.newPage({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
       probe.on('pageerror', (error) => errors.push(`${name}: ${error.message}`))
       probe.on('console', (message) => { if (message.type() === 'error') errors.push(`${name}: ${message.text()}`) })
       const configuration = { version: 1, seed: 0xffffffff, count: 1, layout: regularLayout(16, 16, 1, 1, 1, 1) }

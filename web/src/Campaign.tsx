@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { footprint, PRESETS, storageSlots, validateLayout, type Layout } from './sim/layout.ts'
-import { BATCH, marginalGains, pareto, peak, resultsCsv, validateCampaign, WINDOW_STEPS, type Base, type CampaignParams, type FleetResult, type Interval, type Replication } from './sim/campaign.ts'
+import { BATCH, marginalGains, pareto, type Marginal, peak, resultsCsv, validateCampaign, WINDOW_STEPS, type Base, type CampaignParams, type FleetResult, type Interval, type Replication } from './sim/campaign.ts'
 import { declineAfterPeak, PLATEAU_FRACTION, saturation } from './sim/exploration.ts'
 import { DT } from './sim/sim.ts'
 import { loadPlans, savePlans, type NamedPlan } from './preferences.ts'
@@ -30,7 +30,13 @@ function summary(d: Done) {
   const peaks = d.params.configurations.map((_, i) => peak(d.results.filter((r) => r.configuration === i)))
   const front = pareto(d.params.configurations.map((c, i) => ({ slots: storageSlots(c.layout), area: footprint(c.layout), throughput: peaks[i]?.meanThroughput.mean ?? NaN })))
   return d.params.configurations.map((c, i) => ({ name: c.name, slots: storageSlots(c.layout), area: footprint(c.layout), peak: peaks[i], front: front[i],
-    saturation: saturation(d.results.filter((r) => r.configuration === i)), decline: declineAfterPeak(d.results.filter((r) => r.configuration === i)) }))
+    saturation: saturation(d.results.filter((r) => r.configuration === i)), decline: declineAfterPeak(d.results.filter((r) => r.configuration === i)),
+    undetected: d.results.filter((r) => r.configuration === i && !r.detected).map((r) => r.fleet).sort((a, b) => a - b) }))
+}
+
+// Gain marginal sans écran blanc : des graines non appariables (export modifié, campagne incohérente) donnent un message.
+function gainsOf(results: FleetResult[]): { gains: Marginal[]; error: string } {
+  try { return { gains: marginalGains(results), error: '' } } catch (e) { return { gains: [], error: (e as Error).message } }
 }
 
 export function manifest(d: Done) {
@@ -53,7 +59,7 @@ export function manifest(d: Done) {
     configurations: summary(d).map((s) => ({ nom: s.name, emplacements: s.slots, empriseCases: s.area,
       debitMaximalMesure: s.peak ? { flotte: s.peak.fleet, ...s.peak.meanThroughput } : null, seuilSaturationObserve: s.saturation, chuteApresPic: s.decline,
       ...(d.params.base === 'pareto' ? { surLeFront: s.front } : {}) })),
-    gainsMarginaux: marginalGains(d.results).map((g) => ({ configuration: d.params.configurations[g.configuration].name, de: g.from, a: g.to, ...g.gain })),
+    gainsMarginaux: (({ gains, error }) => error ? { erreur: error } : gains.map((g) => ({ configuration: d.params.configurations[g.configuration].name, de: g.from, a: g.to, ...g.gain })))(gainsOf(d.results)),
     definitions: {
       debit: 'bacs servis aux stations par heure simulée, après la chauffe',
       tempsPerdu: 'pas perdus / pas de trajet libre, après la chauffe (définition dans experiment-protocol)',
@@ -63,7 +69,7 @@ export function manifest(d: Done) {
       gainMarginal: '(débit(b) − débit(a)) / (b − a) entre deux flottes testées consécutives, différences appariées par graine, IC 95 % de Student',
       cycleMoyen: 'durée moyenne des cycles terminés après la chauffe (attente, manutention, service et retour inclus), moyenne sur les réplications ayant terminé au moins un cycle (cycleReplications)',
       chuteApresPic: `plus grande flotte testée au-delà du pic dont la moyenne retombe sous ${PLATEAU_FRACTION * 100} % du débit maximal mesuré ; null = aucune`,
-      csv: 'point-virgule séparateur, virgule décimale ; texte commençant par = + - @ préfixé d’une apostrophe',
+      csv: 'point-virgule séparateur, virgule décimale ; texte commençant par = + - @, tabulation ou retour chariot préfixé d’une apostrophe',
       partTempsRobotPerdu: 'pas perdus (attentes après refus et détours) / (robots × pas mesurés), après la chauffe',
       partTempsRobotSansTache: 'pas en phase idle hors attente après refus / (robots × pas mesurés), après la chauffe',
       emplacements: 'colonnes ou piles × niveaux ; puits temporaires AutoStore exclus', emprise: 'largeur × profondeur du sol, en cases, baies et puits inclus',
@@ -208,7 +214,8 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
       onChange={(e) => { setFields({ ...fields, [key]: e.target.value }); setError('') }} />{help && <small>{help}</small>}</label>
   const R = done?.params.replications
   const rows = done ? summary(done) : []
-  const gains = done ? marginalGains(done.results) : []
+  const { gains, error: gainsError } = done ? gainsOf(done.results) : { gains: [], error: '' }
+  const exporting = (f: (d: Done) => void) => () => { try { f(done!) } catch (e) { setError(`Export impossible : ${(e as Error).message}`) } }
   if (exploring) return <Exploration layout={layout} onClose={onClose} onBack={() => setExploring(false)} campaignManifest={manifest} />
   return <section className="editor" aria-labelledby="campaign-title" onKeyDown={(e) => { if (e.key === 'Escape') { stop(); onClose() } }}>
     <header><div><h1 id="campaign-title" tabIndex={-1}>Mesurer et comparer</h1>
@@ -252,20 +259,22 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
       </div>
       <div className="tools">
         <button className={progress ? '' : 'primary'} onClick={progress ? stop : start}>{progress ? 'Annuler' : 'Lancer la campagne'}</button>
-        {done && !progress && <button onClick={() => download(done)}>Exporter (JSON + manifeste)</button>}
-        {done && !progress && <button onClick={() => downloadCsv(done)}>Télécharger le tableau (CSV)</button>}
+        {done && !progress && <button onClick={exporting(download)}>Exporter (JSON + manifeste)</button>}
+        {done && !progress && <button onClick={exporting(downloadCsv)}>Télécharger le tableau (CSV)</button>}
       </div>
       {progress && <p role="status"><progress value={progress.done} max={progress.total} /> {progress.done} / {progress.total} réplications · calcul hors affichage</p>}
       {error && <p role="alert" className="error">{error}</p>}
+      {gainsError && <p role="alert" className="error">Gain marginal non calculé : {gainsError}</p>}
       {done && <>
         <h2 id="campaign-results" tabIndex={-1}>Débit selon la taille de flotte</h2>
         <p className="meta">Moyenne de R = {R} réplications · IC 95 % (Student) · chauffe écartée (MSER-5) · solveur non validé ·
           base : {baseText(done.params)} · graine de campagne {done.params.seed}</p>
         <ul className="saturation-note" aria-label="Seuil de saturation observé">{rows.map((s) => <li key={s.name} data-saturation-row={s.name}>
           {rows.length > 1 && <strong>{s.name} : </strong>}
-          {s.saturation !== null ? <>débit ≥ {PLATEAU_FRACTION * 100} % du maximum dès <strong>{s.saturation} robots</strong> (maximum mesuré {number(s.peak!.meanThroughput.mean)} ± {number(s.peak!.meanThroughput.half)} bacs/h à {s.peak!.fleet} robots) : au-delà, ajouter des robots n’augmente plus le débit de façon notable.</>
-            : s.decline !== null ? <>saturation non identifiée : <strong>le débit chute au-delà du pic</strong> ({number(s.peak!.meanThroughput.mean)} ± {number(s.peak!.meanThroughput.half)} bacs/h à {s.peak!.fleet} robots, sous {PLATEAU_FRACTION * 100} % de ce maximum à {s.decline} robots) : la congestion fait perdre du débit, ajouter des robots est contre-productif. Resserrer les flottes autour du pic pour situer le seuil.</>
-            : <>saturation non identifiée : il faut au moins deux flottes testées au-delà du seuil, toutes à chauffe détectée. Ajouter de plus grandes flottes ou allonger la durée.</>}
+          {s.undetected.length ? <>saturation non identifiée : <strong>chauffe non détectée à {s.undetected.join(', ')} robots</strong>, flotte{s.undetected.length > 1 ? 's' : ''} sans mesure. Allonger la durée simulée.</>
+            : s.saturation !== null ? <>débit ≥ {PLATEAU_FRACTION * 100} % du maximum dès <strong>{s.saturation} robots</strong> (maximum mesuré {number(s.peak!.meanThroughput.mean)} ± {number(s.peak!.meanThroughput.half)} bacs/h à {s.peak!.fleet} robots) : au-delà, le débit moyen des flottes testées n’augmente plus de façon notable.{s.decline !== null && <> Creux sous {PLATEAU_FRACTION * 100} % du maximum à {s.decline} robots, avant le seuil.</>}</>
+            : s.decline !== null ? <>saturation non identifiée : <strong>le débit moyen baisse au-delà du pic</strong> ({number(s.peak!.meanThroughput.mean)} ± {number(s.peak!.meanThroughput.half)} bacs/h à {s.peak!.fleet} robots, sous {PLATEAU_FRACTION * 100} % de ce maximum à {s.decline} robots). Constat sur les flottes testées, sans cause établie : voir les parts du temps-robot perdu et sans tâche. Resserrer les flottes autour du pic pour situer le seuil.</>
+            : <>saturation non identifiée : il faut au moins deux flottes testées au-delà du seuil. Ajouter de plus grandes flottes.</>}
         </li>)}</ul>
         <p className="meta">Seuil observé : plus petite flotte testée à {PLATEAU_FRACTION * 100} % du débit maximal mesuré, suivie de deux flottes testées au moins, toutes au-dessus. Critère descriptif sur les flottes échantillonnées, pas une preuve de congestion.</p>
         {rows.length > 1 && <ul className="legend-list" aria-label="Configurations">{rows.map((s, i) => <li key={s.name}>

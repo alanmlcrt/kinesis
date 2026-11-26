@@ -164,7 +164,7 @@ export function pareto(points: { slots: number; area: number; throughput: number
 // Gain marginal entre deux flottes testées consécutives d'une configuration : (débit(b) − débit(a)) / (b − a),
 // en bacs/h par robot ajouté. Différences appariées par graine (mêmes graines pour toutes les flottes, ordre
 // quelconque) : IC 95 % de Student sur les R différences. Chauffe non détectée d'un côté : pas de gain calculé.
-// Graines différentes entre les deux flottes : erreur, jamais d'appariement par position.
+// Graines différentes ou répétées (d'un côté comme de l'autre) : erreur, jamais d'appariement par position.
 export type Marginal = { configuration: number; from: number; to: number; gain: Interval }
 export function marginalGains(results: FleetResult[]): Marginal[] {
   const out: Marginal[] = []
@@ -174,7 +174,7 @@ export function marginalGains(results: FleetResult[]): Marginal[] {
       const a = sorted[i - 1], b = sorted[i]
       if (!a.detected || !b.detected) continue
       const index = new Map(a.seeds.map((seed, k) => [seed, k]))
-      if (a.seeds.length !== b.seeds.length || index.size !== a.seeds.length || b.seeds.some((seed) => !index.has(seed))) {
+      if (a.seeds.length !== b.seeds.length || index.size !== a.seeds.length || new Set(b.seeds).size !== b.seeds.length || b.seeds.some((seed) => !index.has(seed))) {
         throw new RangeError(`Graines différentes entre ${a.fleet} et ${b.fleet} robots : gain marginal apparié impossible.`)
       }
       out.push({ configuration: c, from: a.fleet, to: b.fleet, gain: interval(b.seeds.map((seed, k) => (b.throughput[k] - a.throughput[index.get(seed)!]) / (b.fleet - a.fleet))) })
@@ -185,7 +185,7 @@ export function marginalGains(results: FleetResult[]): Marginal[] {
 
 // Tableau à plat d'une campagne pour un tableur français : point-virgule séparateur, virgule décimale.
 // Flotte à chauffe non détectée : mesures laissées vides (jamais 0). Texte entre guillemets s'il contient ; " \r ou \n,
-// et préfixé d'une apostrophe s'il commence par = + - @ (pas d'exécution de formule à l'ouverture).
+// et préfixé d'une apostrophe s'il commence par = + - @ tabulation ou retour chariot (pas d'exécution de formule à l'ouverture).
 export function resultsCsv(names: string[], results: FleetResult[], replications: number): string {
   const gains = marginalGains(results)
   const cols = ['configuration', 'robots', 'replications', 'chauffe_detectee', 'chauffe_s', 'debit_bacs_h', 'debit_ic95',
@@ -194,7 +194,7 @@ export function resultsCsv(names: string[], results: FleetResult[], replications
     'part_temps_robot_sans_tache', 'part_temps_robot_sans_tache_ic95', 'cycle_replications']
   const cell = (v: number) => Number.isFinite(v) ? String(Math.round(v * 1e6) / 1e6).replace('.', ',') : ''
   const pair = (i: Interval) => [cell(i.mean), cell(i.half)]
-  const text = (raw: string) => { const v = /^[=+\-@]/.test(raw) ? `'${raw}` : raw; return /[";\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v }
+  const text = (raw: string) => { const v = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw; return /[";\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v }
   const rows = results.map((r) => {
     const g = gains.find((m) => m.configuration === r.configuration && m.to === r.fleet)
     const measures = r.detected ? [...pair(r.meanThroughput), ...pair(r.perRobot), ...(g ? pair(g.gain) : ['', '']), ...pair(r.cycleSeconds),

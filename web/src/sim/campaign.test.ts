@@ -115,6 +115,8 @@ test('gain marginal : appariement par graine et non par position, graines diffé
   assert.ok(Math.abs(gain.half - 12.706 * Math.sqrt(18) / Math.SQRT2) < 1e-9)
   assert.throws(() => marginalGains([fleetResult(0, 10, [200, 240], true, [7, 9]), fleetResult(0, 20, [400, 420], true, [7, 8])]), /Graines différentes entre 10 et 20 robots/)
   assert.throws(() => marginalGains([fleetResult(0, 10, [200, 240], true, [7, 7]), fleetResult(0, 20, [400, 420], true, [7, 9])]), RangeError)
+  // Doublon côté b : même ensemble de graines que a en apparence (chaque graine de b existe dans a), refusé quand même.
+  assert.throws(() => marginalGains([fleetResult(0, 10, [200, 240], true, [7, 9]), fleetResult(0, 20, [400, 420], true, [7, 7])]), /Graines différentes entre 10 et 20 robots/)
 })
 
 test('gain marginal : flotte intermédiaire non détectée, deux réplications identiques', () => {
@@ -141,7 +143,9 @@ test('export CSV : tableur français, valeurs non détectées vides, texte écha
   assert.equal(second[18], '2') // réplications retenues pour le cycle
   // Formule neutralisée par une apostrophe ; aucune mesure pour une flotte non détectée.
   assert.equal(lines[3], "'=SOMME(A1);10;2;false;" + ';'.repeat(15))
-  for (const [raw, out] of [['+1', "'+1"], ['-x', "'-x"], ['@a', "'@a"], ['a\rb', '"a\rb"'], ['a"b', '"a""b"'], ['a\nb', '"a\nb"']]) {
+  for (const [raw, out] of [['+1', "'+1"], ['-x', "'-x"], ['@a', "'@a"], ['a\rb', '"a\rb"'], ['a"b', '"a""b"'], ['a\nb', '"a\nb"'],
+    // Tabulation ou retour chariot en tête : neutralisés comme une formule (le retour chariot impose aussi les guillemets).
+    ['\t=1+1', "'\t=1+1"], ['\r=1+1', `"'\r=1+1"`]]) {
     assert.ok(resultsCsv([raw], [fleetResult(0, 10, [1, 1], false)], 2).split('\n').slice(1).join('\n').startsWith(`${out};`), raw)
   }
 })

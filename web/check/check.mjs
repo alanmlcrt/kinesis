@@ -15,7 +15,7 @@ import { checkRhcr } from './rhcr.mjs'
 import { checkLab } from './lab.mjs'
 import { checkBrush } from './brush.mjs'
 import { expected, resetPlan, usePlan } from './plans.mjs'
-import { calibrate, cadenceMeasurable, checkCadence, frames, mode, ORIGIN, REFERENCE_LIMIT, serve } from './serve.mjs'
+import { calibrate, cadenceMeasurable, checkCadence, frames, mode, ORIGIN, REFERENCE_LIMIT, serve, unverifiedVerdict } from './serve.mjs'
 import { PRESETS, storageSlots } from '../src/sim/layout.ts'
 
 const SECONDS = 5
@@ -432,8 +432,11 @@ try {
   const wasPaused = await page.getByRole('button', { name: 'Lecture', exact: true }).count() === 1
   if (wasPaused) await page.getByRole('button', { name: 'Lecture', exact: true }).click()
   await page.getByRole('button', { name: '10×', exact: true }).click()
-  // 240 s : à cadence rAF limitée par l'environnement (5–15 images/s), 1 500 pas à 10× prennent 30 s à plus d'une minute.
-  await page.waitForFunction(() => window.kinesis.sim.lostSteps > 0 && window.kinesis.sim.tick > 1500, null, { timeout: 240000 })
+  // 30 s : plancher de vitesse quand la cadence est mesurable. Sinon (rAF limité à 5–15 images/s par l'environnement),
+  // 1 500 pas à 10× prennent 30 s à plus d'une minute : 240 s, et le plancher de vitesse est déclaré non vérifié.
+  const fast = cadenceMeasurable()
+  await page.waitForFunction(() => window.kinesis.sim.lostSteps > 0 && window.kinesis.sim.tick > 1500, null, { timeout: fast ? 30000 : 240000 })
+  if (!fast) frames.unverified.push('vitesse 10× : 1 500 pas en moins de 30 s (attente portée à 240 s, cadence limitée par l’environnement)')
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await page.getByRole('button', { name: '1×', exact: true }).click()
   await page.waitForTimeout(600) // deux rafraîchissements à 4 Hz
@@ -729,7 +732,9 @@ try {
   const browsersUnverified = additional.browsers.filter((b) => b.verified === false).map((b) => `régression ${b.name} (${b.reason})`)
   const unverified = [...frames.unverified, ...browsersUnverified]
   console.log(`service : ${mode.routed ? 'interception Playwright' : 'vite preview'} ; rAF page vide p95 ${frames.blankP95.toFixed(1)} ms`)
-  console.log(unverified.length ? `NON VÉRIFIÉ dans cet environnement (${unverified.length}) :\n- ${unverified.join('\n- ')}` : 'Tout vérifié : aucun contrôle marqué non vérifié.')
+  const verdict = unverifiedVerdict(unverified)
+  console.log(verdict.message)
+  process.exitCode = verdict.exitCode
   console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, campaign*.png (dont campaign-compare), mobile.png; résultats : web/check/results.json')
 } finally {
   await browser?.close()

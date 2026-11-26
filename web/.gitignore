@@ -2,3 +2,5 @@ node_modules
 dist
 check/*.png
 check/mapf3d/*.zip
+# Déclaration de webapp du Harness : chemins et IP propres à la machine (voir AGENTS.md).
+webapp.json
