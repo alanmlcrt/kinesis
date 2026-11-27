@@ -39,6 +39,9 @@ export type State = {
   lost: number[]; lostSteps: number; freeSteps: number
   control: Control; controlStats: ControlStats
   lifts: { cell: number; owner: number }[]; stacks: number[][]; buffers: number[][]
+  // Ordre des bacs candidats, alterné entre colonnes (un bac de chaque colonne, puis un autre…) : des robots
+  // voisins visent des colonnes différentes, alors que les bacs d'une colonne ont des numéros consécutifs.
+  pick: number[]
 }
 
 // Skypod : un robot en hauteur libère sa cellule au sol ; un autre robot peut passer dessous.
@@ -71,7 +74,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   const s: State = { width, depth, levels, layout: plan, seed, rng: seed, tick: 0, robots: [], columns: [], bins: [], stations: [],
     floor, occupied: Array(nodes).fill(-1), reserved: Array(nodes).fill(-1), parent: Array(nodes).fill(-1), queue: Array(nodes).fill(0),
     lost: Array((levels + (plan.profile === 'autostore' ? 2 : 1)) * cells).fill(0), lostSteps: 0, freeSteps: 0, control: { ...control }, controlStats: { operations: 0, searches: 0, exhausted: 0 },
-    lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1 })), stacks: [], buffers: [] }
+    lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1 })), stacks: [], buffers: [], pick: [] }
   for (const { x, z } of plan.racks) {
       const cell = z * width + x
       const column = s.columns.length
@@ -98,6 +101,8 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
     s.bins = s.bins.filter((b) => keep.has(b.id)).map((b, id) => ({ ...b, id }))
   }
   s.stacks = s.columns.map((_, column) => s.bins.filter((b) => b.column === column).map((b) => b.id))
+  // Dans chaque colonne, du bac le plus accessible au moins accessible (AutoStore : sommet de la pile d'abord).
+  for (let rank = 0; s.pick.length < s.bins.length; rank++) for (const stack of s.stacks) if (rank < stack.length) s.pick.push(stack[plan.profile === 'autostore' ? stack.length - 1 - rank : rank])
   if (plan.profile === 'autostore') for (const stack of s.stacks) stack.forEach((id, i) => { s.bins[id].level = i + 1 })
   for (const { x, z } of plan.stations) {
     const station = z * width + x
@@ -262,8 +267,8 @@ export function step(s: State): void {
         // Anti-famine : au plus LEAD cycles d'avance sur le robot le plus lent (avant : 0, la flotte attendait le dernier).
         if (r.returns > round + (s.control.lead ?? LEAD)) continue
         // Premier bac libre parmi 8 candidats déterministes.
-        let bin = s.bins[(r.id + r.returns * 31) % s.bins.length]
-        for (let k = 1; k < 8 && (bin.reservedBy !== -1 || bin.carrier !== -1 || !lift && s.columns[bin.column].owner !== -1); k++) bin = s.bins[(r.id + r.returns * 31 + k * 17) % s.bins.length]
+        let bin = s.bins[s.pick[(r.id + r.returns * 31) % s.bins.length]]
+        for (let k = 1; k < 8 && (bin.reservedBy !== -1 || bin.carrier !== -1 || !lift && s.columns[bin.column].owner !== -1); k++) bin = s.bins[s.pick[(r.id + r.returns * 31 + k * 17) % s.bins.length]]
         const col = s.columns[bin.column]
         if (want(s, r, bin.reservedBy === -1 && bin.carrier === -1 && (lift || col.owner === -1) && route(s, r, stockNode(s, bin), 'toRack'))) {
           r.targetBin = bin.id

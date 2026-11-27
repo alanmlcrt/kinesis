@@ -95,8 +95,14 @@ for (const profile of ['lifts', 'autostore'] as const) for (const method of ['wh
   })
 }
 
+// Scénario imposé : les premiers bacs candidats (robot 0, puis robot 1) sont ceux donnés.
+const first = (s: ReturnType<typeof createSim>, ...bins: number[]) => bins.forEach((bin, i) => {
+  const j = s.pick.indexOf(bin); [s.pick[i], s.pick[j]] = [s.pick[j], s.pick[i]]
+})
+
 test('AutoStore : extraction profonde avant service, un seul bac animé, remplissage sans trous', () => {
   const s = createSim(1, 1, withProfile({ ...base, levels: 8 }, 'autostore'))
+  first(s, s.stacks[0][0]) // bac du fond : 7 bacs à déplacer avant de le servir
   let depth = 0, takeSeen = false
   for (let n = 0; n < 30000 && !s.robots[0].returns; n++) {
     const r = s.robots[0]
@@ -121,6 +127,7 @@ test('AutoStore : extraction profonde avant service, un seul bac animé, remplis
 
 test('ascenseurs : accès indépendants aux bacs de la même colonne sur deux étages', () => {
   const s = createSim(3, 2, withProfile(base, 'lifts'))
+  first(s, s.stacks[0][0], s.stacks[0][1]) // niveaux 1 et 2 d'une même colonne
   step(s); step(s)
   assert.ok(s.robots.every((r) => r.phase === 'toRack'))
   assert.equal(s.bins[s.robots[0].bin].column, s.bins[s.robots[1].bin].column)
