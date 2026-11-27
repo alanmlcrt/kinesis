@@ -23,7 +23,15 @@ export function saveConfiguration(configuration: Configuration): string {
 
 // Plans nommés pour les comparaisons. Une entrée illisible est écartée sans effacer la sauvegarde.
 export const PLANS_KEY = 'kinesis.plans.v1'
-export type NamedPlan = { name: string; layout: Layout }
+// method / count : pilotage et flotte du run d'origine (facultatifs, absents des sauvegardes antérieures).
+export type NamedPlan = { name: string; layout: Layout; method?: Configuration['method']; count?: number }
+const METHODS = ['whole', 'window', 'rhcr']
+function parsePlan(item: NamedPlan): NamedPlan {
+  const name = String(item.name).trim(), layout = parseLayout(item.layout)
+  if (item.method !== undefined && !METHODS.includes(item.method as string)) throw new RangeError('Méthode de pilotage inconnue.')
+  if (item.count !== undefined && !(Number.isInteger(item.count) && item.count >= 1)) throw new RangeError('Flotte invalide.')
+  return { name, layout, ...(item.method ? { method: item.method } : {}), ...(item.count !== undefined ? { count: item.count } : {}) }
+}
 
 export function loadPlans(): { plans: NamedPlan[]; warning: string } {
   try {
@@ -33,8 +41,8 @@ export function loadPlans(): { plans: NamedPlan[]; warning: string } {
     const plans: NamedPlan[] = []
     for (const item of list) {
       try {
-        const name = String((item as NamedPlan).name).trim()
-        if (name && name.length <= 40 && !plans.some((p) => p.name === name)) plans.push({ name, layout: parseLayout((item as NamedPlan).layout) })
+        const plan = parsePlan(item as NamedPlan)
+        if (plan.name && plan.name.length <= 40 && !plans.some((p) => p.name === plan.name)) plans.push(plan)
       } catch { /* entrée invalide ignorée, signalée ci-dessous */ }
     }
     return { plans, warning: plans.length === list.length ? '' : 'Des plans enregistrés sont illisibles et ont été ignorés.' }
@@ -45,7 +53,7 @@ export function loadPlans(): { plans: NamedPlan[]; warning: string } {
 
 export function savePlans(plans: NamedPlan[]): string {
   try {
-    localStorage.setItem(PLANS_KEY, JSON.stringify(plans.map((p) => ({ name: p.name, layout: parseLayout(p.layout) }))))
+    localStorage.setItem(PLANS_KEY, JSON.stringify(plans.map(parsePlan)))
     return ''
   } catch {
     return 'L’enregistrement local des plans a échoué : ils restent disponibles tant que la page est ouverte.'

@@ -90,7 +90,7 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   const configurations = exported.manifeste.parametres.configurations
   assert.deepEqual(configurations.map((c) => c.layout.generation), ['classic', '2025+'])
   for (const r of exported.replications) {
-    assert.deepEqual(r, runReplication(configurations[r.configuration].layout, r.fleet, r.seed, 800, r.configuration), 'Worker différent du moteur Node')
+    assert.deepEqual(r, runReplication(configurations[r.configuration].layout, r.fleet, r.seed, 800, r.configuration, configurations[r.configuration].control), 'Worker différent du moteur Node')
   }
   assert.deepEqual(exported.resultats, [0, 1].map((c) => analyzeFleet(exported.replications.filter((r) => r.configuration === c))))
   await dialog.locator('.legend-list').scrollIntoViewIfNeeded()

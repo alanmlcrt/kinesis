@@ -443,7 +443,7 @@ function App() {
       <Editor key={revision} layout={sim.layout} count={count} method={sim.control.method} onApply={(layout, n, method) => { apply(layout, n, method); navigate('simulation'); document.getElementById('tab-simulation')?.focus() }} />
       {error && <p className="workshop-error error" role="alert">{error}</p>}</div>}
     {tab === 'analyser' && <div id="space-analyser" role="tabpanel" aria-labelledby="tab-analyser" />}
-    {measuring && <Campaign layout={sim.layout} onClose={closeCampaign} />}
+    {measuring && <Campaign layout={sim.layout} method={sim.control.method} count={count} onClose={closeCampaign} />}
   </>
   )
 }

@@ -119,7 +119,7 @@ export async function checkProfiles({ page, measure }) {
   const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
   const data = JSON.parse(await readFile(await download.path(), 'utf8')), params = data.manifeste.parametres
   assert.equal(params.configurations.length, 3); assert.equal(data.replications.length, 6)
-  for (const r of data.replications) assert.deepEqual(r, runReplication(params.configurations[r.configuration].layout, r.fleet, r.seed, params.seconds, r.configuration))
+  for (const r of data.replications) assert.deepEqual(r, runReplication(params.configurations[r.configuration].layout, r.fleet, r.seed, params.seconds, r.configuration, params.configurations[r.configuration].control))
   await shot('profiles-compare')
   await page.setViewportSize({ width: 390, height: 844 }); await shot('profiles-compare-mobile')
   await page.setViewportSize({ width: 1280, height: 800 })

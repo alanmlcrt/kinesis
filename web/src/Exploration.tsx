@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { manifest } from './Campaign.tsx'
-import { replicationSeeds, type Replication } from './sim/campaign.ts'
+import { replicationSeeds, type FleetResult, type Replication } from './sim/campaign.ts'
 import { analyzeExploration, explorationCampaign, explorationJobs, explorationPlans, PLATEAU_FRACTION, type ExplorationParams } from './sim/exploration.ts'
 import { storageSlots, type Layout } from './sim/layout.ts'
 
@@ -25,10 +25,11 @@ function exportExploration(d: Done, campaignManifest: typeof manifest) {
   a.href = url; a.download = `kinesis-exploration-graine-${d.params.seed}.json`; a.click(); URL.revokeObjectURL(url)
 }
 
-function Front({ rows }: { rows: Analysis['rows'] }) {
+// Partagé avec le banc d'essai (Campaign.tsx) : numéros = ordre des lignes données.
+export function Front({ rows }: { rows: { name: string; slots: number; peak?: FleetResult; front: boolean }[] }) {
   const measured = rows.filter((r) => r.peak)
   if (!measured.length) return <p>Chauffe non détectée : allonger la durée pour obtenir le front.</p>
-  const W = 380, H = 240, L = 52, B = 36, T = 24, R = 18
+  const W = 380, H = 240, L = 52, B = 36, T = 24, R = 26 // marge droite : dernière graduation lisible
   const maxX = Math.max(...measured.map((r) => r.slots)) * 1.08
   const maxY = Math.max(...measured.map((r) => r.peak!.meanThroughput.mean + r.peak!.meanThroughput.half)) * 1.12 || 1
   const x = (v: number) => L + v / maxX * (W - L - R)

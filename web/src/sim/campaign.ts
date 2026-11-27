@@ -87,6 +87,21 @@ export function runReplication(layout: Layout, fleet: number, seed: number, seco
   return out
 }
 
+// Campagne complète : mêmes graines, flottes et durée pour chaque configuration (nombres aléatoires communs).
+// Seule boucle de campagne, partagée par le Worker et les tests ; `onReplication` reçoit chaque réplication terminée.
+export function runCampaign(p: CampaignParams, onReplication?: (r: Replication, done: number, total: number) => void) {
+  validateCampaign(p)
+  const seeds = replicationSeeds(p.seed, p.replications), replications: Replication[] = []
+  const total = p.configurations.length * p.fleets.length * seeds.length
+  p.configurations.forEach((c, i) => { for (const fleet of p.fleets) for (const seed of seeds) {
+    const r = runReplication(c.layout, fleet, seed, p.seconds, i, c.control)
+    replications.push(r); onReplication?.(r, replications.length, total)
+  } })
+  const results = p.configurations.flatMap((_, i) => p.fleets.map((fleet) =>
+    analyzeFleet(replications.filter((r) => r.configuration === i && r.fleet === fleet))))
+  return { seeds, replications, results }
+}
+
 // MSER-5 (White 1997 ; Franklin et White 2008) sur les bacs servis par fenêtre : troncature d (en lots)
 // qui minimise la variance de la moyenne restante. Recherche limitée à la première moitié : en fin de série,
 // deux lots égaux donnent une variance nulle (artefact connu). Minimum à la limite : chauffe non détectée.

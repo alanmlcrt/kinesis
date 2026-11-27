@@ -2,7 +2,7 @@
 
 Carte du code pour reprendre le projet vite et le faire évoluer sans tout relire.
 À tenir à jour à chaque changement de structure (nouveau module, nouvelle frontière,
-nouveau point d’extension). Dernière mise à jour : 24 novembre 2026.
+nouveau point d’extension). Dernière mise à jour : 27 novembre 2026.
 
 ## Vue d’ensemble
 
@@ -14,7 +14,7 @@ web/src/
   Editor.tsx      écran Concevoir (matrice + cartes)
   Lab.tsx         instruments de Simuler (fiche robot, courbes en direct)
   Congestion.tsx  « Où ça bloque » : carte de temps perdu 3D + coupe 2D
-  Campaign.tsx    Analyser : campagnes de saturation et comparaisons (fenêtre)
+  Campaign.tsx    Analyser : banc d’essai en un écran (cartes, ce qui varie, campagnes, front)
   Exploration.tsx Analyser : balayage densité/débit (fenêtre)
   *.worker.ts     calculs de campagne/exploration hors du fil d’affichage
   preferences.ts  sauvegarde locale (configuration appliquée, plans nommés)
@@ -50,7 +50,9 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) ; ascenseurs : pied de gaine, file, traversée (`shaftLeg`) | `route`, `search`, `Control` |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
 | `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, Pareto, base de normalisation ; débit par robot, cycle, parts du temps-robot, gain marginal apparié, CSV | `validateCampaign`, `runReplication`, `analyzeFleet`, `pareto`, `marginalGains`, `resultsCsv` |
-| `metrics.ts` | Lecture descriptive d’un run en cours (un seul run) | `fleetStats`, `hotspots`, `recentRate`, `quantile` |
+| `campaign.ts` (suite) | Boucle de campagne unique (Worker et tests) | `runCampaign` |
+| `bench.ts` | Banc d’essai : pilotage d’une carte, ce qui varie, paramètres d’une comparaison, front capacité/débit | `cardControl`, `variations`, `benchParams`, `capacityFront` |
+| `metrics.ts` | Lecture descriptive d’un run en cours (un seul run) ; seuil de l’alerte « sans cycle » | `fleetStats`, `hotspots`, `recentRate`, `quantile`, `soloCycleSeconds`, `cycleAlert` |
 | `exploration.ts` | Balayage densité/débit à emprise égale | `explorationPlans`, `analyzeExploration`, `saturation` |
 
 Modèle de cellules : sol `width × depth`, 4 voisins. Cases paires (x et z pairs) =
@@ -84,8 +86,11 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
 - `Lab.tsx`, `Congestion.tsx` : lecture à 4 Hz du `State` ; historique borné (600 relevés pour
   le débit glissant, 120 tracés). `Lab.tsx` : fiche robot, « Lecture de la flotte »
   (`fleetStats`, `hotspots`, export JSON du run) et courbes en direct.
-- `Campaign.tsx`, `Exploration.tsx` : paramètres → Worker → résultats + export JSON
-  recalculable (manifeste). Encore en fenêtres superposées.
+- `Campaign.tsx` : Analyser en un écran (« Banc d’essai ») : cartes de plans (pilotage
+  par carte), « Ce qui varie », protocole commun → Worker (`runCampaign`) → courbes débit/flotte
+  avec IC, front capacité/débit (`Front`, partagé avec `Exploration.tsx`), tableaux, exports.
+  `Exploration.tsx` reste une vue d’Analyser ouverte par un bouton. Plans nommés
+  (`preferences.ts`) : plan + pilotage + flotte du run.
 - Styles : jetons (`--accent`, `--radius`, `--shadow`…) sur `:root` dans `index.html`,
   écrans dans `lab.css`. Couleurs de la scène : `PALETTE` dans `scene/assets.ts`.
 
@@ -119,8 +124,6 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
 - `main.tsx` mélange coquille d’app, scène 3D et commandes (≈ 390 lignes) : à découper
   en `Scene.tsx` / `Controls.tsx` quand un deuxième écran 3D ou une nouvelle commande
   l’exigera.
-- Analyser repose sur deux fenêtres superposées (`Campaign`, `Exploration`) plutôt qu’un
-  écran ; c’est le prochain chantier d’interface si l’utilisateur le valide.
 - La plupart des styles de base sont dans `index.html`.
 - Les contrôles navigateur s’appuient sur les libellés accessibles et quelques attributs
   (`data-cell`, `data-preset`, `name`) : changer un libellé impose de mettre à jour

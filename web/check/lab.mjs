@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { readFile } from 'node:fs/promises'
-import { fleetStats, hotspots } from '../src/sim/metrics.ts'
+import { cycleAlert, fleetStats, hotspots, soloCycleSeconds } from '../src/sim/metrics.ts'
 import { resultsCsv } from '../src/sim/campaign.ts'
 
 export async function checkLab({ browser, PAGE }) {
@@ -106,8 +106,11 @@ export async function checkLab({ browser, PAGE }) {
     assert.equal(state.robots.reduce((n, r) => n + r.lostSteps, 0), state.lostSteps, 'temps perdu par robot ≠ total du moteur')
     assert.equal(await page.locator('[data-fleet=cycles]').textContent(), `${fleet.cycles.min} · ${fmt(fleet.cycles.median)} · ${fleet.cycles.max}`)
     for (const key of ['work', 'lost', 'idle']) assert.equal(await page.locator(`[data-fleet=${key}]`).textContent(), pct(fleet[`${key}Share`]), `part ${key}`)
+    // Alerte « sans cycle » : seuil recalculé dans Node (robot seul, même plan/pilotage/graine), rouge seulement au-delà.
+    const alert = cycleAlert(fleet, soloCycleSeconds(state.seed, state.layout, state.control))
     assert.equal(await page.locator('[data-fleet=without-cycle]').textContent(), fleet.withoutCycle
-      ? `${fleet.withoutCycle} robot${fleet.withoutCycle > 1 ? 's' : ''} sur ${fleet.robots} sans cycle terminé` : `Les ${fleet.robots} robots ont terminé au moins un cycle`)
+      ? `${fleet.withoutCycle} robot${fleet.withoutCycle > 1 ? 's' : ''} sur ${fleet.robots} sans cycle terminé${alert ? '' : ' pour l’instant'}` : `Les ${fleet.robots} robots ont terminé au moins un cycle`)
+    assert.equal(await page.locator('[data-fleet=without-cycle]').getAttribute('data-alert'), String(alert))
     // Points chauds : liste absente s'il n'y en a aucun, sinon chaque ligne égale au moteur.
     const hotRows = await page.locator('[data-fleet=hotspots] li').evaluateAll((rows) => rows.map((li) => [...li.querySelectorAll('span')].map((e) => e.textContent)))
     assert.deepEqual(hotRows, hot.map((h) => [`(${h.x}, ${h.z}) · ${h.level ? `N${h.level}` : 'sol'}`, `${fmt(h.seconds)} s · ${pct(h.share)}`]))

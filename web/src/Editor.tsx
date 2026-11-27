@@ -267,7 +267,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
       const name = planName.trim(), { plans } = loadPlans()
       if (!name || name.length > 40 || plans.some((p) => p.name === name)) throw new RangeError('Choisir un nom de 1 à 40 caractères, différent des plans enregistrés.')
       const plan = finished(); validateLayout(plan)
-      const warning = savePlans([...plans, { name, layout: plan }])
+      const warning = savePlans([...plans, { name, layout: plan, method: pilot, count: Number(robots) }])
       if (warning) throw new RangeError(warning)
       setError(''); setPlanName(''); setNotice(`Plan « ${name} » enregistré pour les comparaisons.`)
     } catch (e) { fail(e) }

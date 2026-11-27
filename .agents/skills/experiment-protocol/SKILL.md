@@ -197,6 +197,29 @@ précision.
   `=`, `+`, `-` ou `@` ; mesures vides si la chauffe n'est pas détectée. Le JSON reste
   l'export complet et recalculable.
 
+## Banc d'essai (étape A, 27 novembre 2026)
+
+- Analyser = un écran : plans enregistrés en cartes (plan appliqué, modèles, plans nommés),
+  2 ou 3 comparés (1 reste possible : campagne seule). Chaque carte porte un **pilotage**
+  (enregistré avec le plan, modifiable sur la carte ; classique : trajet entier seul) et la
+  flotte de son run d'origine, indicative. Trajet entier = pilotage par défaut des campagnes,
+  sans objet `control` (résultats identiques aux campagnes antérieures).
+- **Ce qui varie** (`variations`) : plan (plans différents) et pilotage (méthode, horizon,
+  budget) ; la flotte est l'axe commun de la courbe. Même protocole pour toutes : mêmes
+  flottes, R, durée, graines (`runCampaign`, seule boucle de campagne). Cartes où rien ne
+  varie : refusées. Base de normalisation toujours choisie par l'utilisateur.
+- **Front capacité/débit** (`capacityFront`) : configurations qu'aucune autre ne bat ou
+  n'égale à la fois en emplacements (plus) et débit maximal mesuré (plus), avec au moins un
+  critère strictement meilleur ; emprise ignorée et donnée à côté. Classement descriptif des
+  moyennes, sans test de significativité ; IC 95 % de la flotte du maximum affiché.
+
+## Alerte « robots sans cycle » (27 novembre 2026)
+
+- Référence : premier cycle d'un robot seul sur le même plan, même pilotage, même graine
+  (`soloCycleSeconds`, limite 2 000 s simulées). Alerte rouge seulement si des robots n'ont
+  aucun cycle terminé après **3 ×** cette durée (`CYCLE_ALERT_FACTOR`, repère non calibré :
+  files de station et départs échelonnés) ; avant, le nombre s'affiche sans alerte.
+
 ## Export
 
 - Données brutes (par réplication, et par cellule quand c'est pertinent) + **manifeste**

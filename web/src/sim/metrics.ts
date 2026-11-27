@@ -1,6 +1,8 @@
 // Mesures descriptives d'un run en cours (un seul run) : répartition de la flotte, points chauds,
 // débit glissant. Lecture seule du State ; définitions dans experiment-protocol (« Lecture de la flotte »).
-import { DT, type State } from './sim.ts'
+import { createSim, DT, step, type State } from './sim.ts'
+import type { Control } from './control.ts'
+import type { Layout } from './layout.ts'
 
 // Quantile par interpolation linéaire entre rangs (type 7 de Hyndman et Fan, celui de R et NumPy).
 export function quantile(values: number[], p: number): number {
@@ -51,3 +53,17 @@ export function recentRate(samples: { time: number; served: number }[], horizon:
   for (let i = samples.length - 1; i >= 0; i--) if (last.time - samples[i].time >= horizon) { first = samples[i]; break }
   return first ? (last.served - first.served) * 3600 / (last.time - first.time) : null
 }
+
+// Alerte « robots sans cycle » : pas avant qu'un cycle ait pu se terminer. Référence = premier cycle d'un robot
+// seul sur le même plan, même pilotage et même graine (cycle à vide, sans aucune gêne) ; alerte au-delà de
+// CYCLE_ALERT_FACTOR fois cette durée (files de station et attentes au départ). Repère non calibré.
+export const CYCLE_ALERT_FACTOR = 3
+export const SOLO_LIMIT_STEPS = 20000 // 2 000 s simulées : au-delà, le robot seul ne boucle pas de cycle
+export function soloCycleSeconds(seed: number, layout: Layout, control?: Control): number | null {
+  const s = createSim(seed, 1, layout, control)
+  while (s.robots[0].returns === 0 && s.tick < SOLO_LIMIT_STEPS) step(s)
+  return s.robots[0].returns ? s.tick * DT : null
+}
+// Secondes simulées à partir desquelles l'alerte peut se déclencher (robot seul sans cycle : après la limite).
+export const cycleAlertAfter = (solo: number | null) => CYCLE_ALERT_FACTOR * (solo ?? SOLO_LIMIT_STEPS * DT)
+export const cycleAlert = (stats: FleetStats, solo: number | null) => stats.withoutCycle > 0 && stats.seconds >= cycleAlertAfter(solo)

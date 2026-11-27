@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DT, type Phase, type State } from './sim/sim.ts'
-import { fleetStats, hotspots, recentRate } from './sim/metrics.ts'
+import { cycleAlert, cycleAlertAfter, fleetStats, hotspots, recentRate, soloCycleSeconds } from './sim/metrics.ts'
 
 declare const __COMMIT__: string
 
@@ -54,6 +54,9 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
   const inspect = (id: number) => { onSelect(id); if (inspector.current) inspector.current.open = true }
   const latest = samples.at(-1), shown = samples.slice(-120)
   const fleet = fleetStats(sim), hot = hotspots(sim, 5)
+  // Cycle à vide d'un robot seul (même plan, pilotage, graine) : l'alerte « sans cycle » attend qu'un cycle ait pu finir.
+  const solo = useMemo(() => soloCycleSeconds(sim.seed, sim.layout, sim.control), [sim])
+  const alert = cycleAlert(fleet, solo)
   const exportRun = () => {
     const data = { format: 'kinesis-run-1', date: new Date().toISOString(), code: __COMMIT__,
       statut: 'un seul run · solveur non validé · chauffe incluse ; descriptif, sans intervalle de confiance',
@@ -88,7 +91,8 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
     <details className="fleet-reading">
       <summary>Lecture de la flotte</summary>
       <p className="meta">Un seul run · solveur non validé · chauffe incluse · t = {number(fleet.seconds)} s</p>
-      <p className="fleet-headline" data-fleet="without-cycle">{fleet.withoutCycle ? <><strong>{fleet.withoutCycle}</strong> robot{fleet.withoutCycle > 1 ? 's' : ''} sur {fleet.robots} sans cycle terminé</> : `Les ${fleet.robots} robots ont terminé au moins un cycle`}</p>
+      <p className="fleet-headline" data-fleet="without-cycle" data-alert={alert}>{fleet.withoutCycle ? <><strong className={alert ? 'error' : ''}>{fleet.withoutCycle}</strong> robot{fleet.withoutCycle > 1 ? 's' : ''} sur {fleet.robots} sans cycle terminé{!alert && ' pour l’instant'}</> : `Les ${fleet.robots} robots ont terminé au moins un cycle`}</p>
+      {fleet.withoutCycle > 0 && <p className="meta" data-fleet="cycle-alert">{solo === null ? 'Un robot seul ne termine aucun cycle sur ce plan en 2 000 s simulées.' : `Cycle à vide d’un robot seul : ${number(solo)} s.`} {alert ? 'Alerte : robots toujours sans cycle' : 'Alerte'} au-delà de {number(cycleAlertAfter(solo))} s simulées (3 × ce cycle, repère non calibré).</p>}
       <dl className="robot-stats">
         <div><dt>Cycles par robot (min · médiane · max)</dt><dd data-fleet="cycles">{fleet.cycles.min} · {number(fleet.cycles.median)} · {fleet.cycles.max}</dd></div>
       </dl>

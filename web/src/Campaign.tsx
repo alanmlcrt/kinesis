@@ -4,7 +4,9 @@ import { BATCH, marginalGains, pareto, type Marginal, peak, resultsCsv, validate
 import { declineAfterPeak, PLATEAU_FRACTION, saturation } from './sim/exploration.ts'
 import { DT } from './sim/sim.ts'
 import { loadPlans, savePlans, type NamedPlan } from './preferences.ts'
-import { Exploration } from './Exploration.tsx'
+import { Exploration, Front } from './Exploration.tsx'
+import { benchParams, capacityFront, cardControl, cardFacts, METHODS, variations, type BenchCard } from './sim/bench.ts'
+import type { Control } from './sim/control.ts'
 import { DEFAULT_CONTROL } from './sim/control.ts'
 
 declare const __COMMIT__: string
@@ -26,10 +28,14 @@ const MARKERS = ['circle', 'square', 'triangle'] as const // forme en plus de la
 const number = (v: number, digits = 0) => Number.isFinite(v) ? v.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits }) : '—'
 const baseText = (p: CampaignParams) => p.base ? BASES[p.base] : 'sans objet : une seule configuration, aucune comparaison'
 
+const methodText = (c: { control?: Control }) => METHODS[c.control?.method ?? 'whole']
+const PROFILES: Record<string, string> = { skypod: 'Skypod', lifts: 'Ascenseurs', autostore: 'AutoStore' }
+
 function summary(d: Done) {
   const peaks = d.params.configurations.map((_, i) => peak(d.results.filter((r) => r.configuration === i)))
   const front = pareto(d.params.configurations.map((c, i) => ({ slots: storageSlots(c.layout), area: footprint(c.layout), throughput: peaks[i]?.meanThroughput.mean ?? NaN })))
-  return d.params.configurations.map((c, i) => ({ name: c.name, slots: storageSlots(c.layout), area: footprint(c.layout), peak: peaks[i], front: front[i],
+  const capacity = capacityFront(d.params.configurations.map((c, i) => ({ slots: storageSlots(c.layout), throughput: peaks[i]?.meanThroughput.mean ?? NaN })))
+  return d.params.configurations.map((c, i) => ({ name: c.name, slots: storageSlots(c.layout), area: footprint(c.layout), peak: peaks[i], front: front[i], capacityFront: capacity[i], method: methodText(c),
     saturation: saturation(d.results.filter((r) => r.configuration === i)), decline: declineAfterPeak(d.results.filter((r) => r.configuration === i)),
     undetected: d.results.filter((r) => r.configuration === i && !r.detected).map((r) => r.fleet).sort((a, b) => a - b) }))
 }
@@ -51,14 +57,15 @@ export function manifest(d: Done) {
     confiance: 'intervalle à 95 %, loi de Student, R − 1 degrés de liberté',
     baseNormalisation: baseText(d.params),
     pilotage: d.params.configurations.some((c) => c.control) ? {
-      comparaison: 'Même plan, capacité et emprise identiques ; seules les réservations des trajets changent.',
+      comparaison: (({ plan, control }) => plan ? control ? 'Plans et pilotages différents selon les configurations.' : 'Plans différents, même pilotage.' : 'Même plan, capacité et emprise identiques ; seules les réservations des trajets changent.')(variations(d.params.configurations)),
       operations: 'Totaux bruts, chauffe incluse : candidats voisins, insertions robot/pas et tests temporels de collision ; budget par recherche.',
       tempsReel: 'Durée totale simulation + pilotage + collecte dans le Worker, chauffe incluse ; observation de ce lot sur cette machine, sans IC.',
       dureesReplications: d.timings,
     } : null,
-    configurations: summary(d).map((s) => ({ nom: s.name, emplacements: s.slots, empriseCases: s.area,
+    ceQuiVarie: d.params.configurations.length > 1 ? { ...variations(d.params.configurations), flotte: 'axe commun : mêmes tailles de flotte, graines, R et durée pour chaque configuration' } : null,
+    configurations: summary(d).map((s) => ({ nom: s.name, pilotage: s.method, emplacements: s.slots, empriseCases: s.area,
       debitMaximalMesure: s.peak ? { flotte: s.peak.fleet, ...s.peak.meanThroughput } : null, seuilSaturationObserve: s.saturation, chuteApresPic: s.decline,
-      ...(d.params.base === 'pareto' ? { surLeFront: s.front } : {}) })),
+      ...(d.params.base === 'pareto' ? { surLeFront: s.front } : {}), ...(d.params.configurations.length > 1 ? { surLeFrontCapaciteDebit: s.capacityFront } : {}) })),
     gainsMarginaux: (({ gains, error }) => error ? { erreur: error } : gains.map((g) => ({ configuration: d.params.configurations[g.configuration].name, de: g.from, a: g.to, ...g.gain })))(gainsOf(d.results)),
     definitions: {
       debit: 'bacs servis aux stations par heure simulée, après la chauffe',
@@ -72,6 +79,7 @@ export function manifest(d: Done) {
       csv: 'point-virgule séparateur, virgule décimale ; texte commençant par = + - @, tabulation ou retour chariot préfixé d’une apostrophe',
       partTempsRobotPerdu: 'pas perdus (attentes après refus et détours) / (robots × pas mesurés), après la chauffe',
       partTempsRobotSansTache: 'pas en phase idle hors attente après refus / (robots × pas mesurés), après la chauffe',
+      frontCapaciteDebit: 'configurations qu’aucune autre ne bat ou n’égale à la fois en emplacements (plus) et débit maximal mesuré (plus) ; emprise ignorée (donnée à côté) ; classement descriptif des moyennes, sans test de significativité',
       emplacements: 'colonnes ou piles × niveaux ; puits temporaires AutoStore exclus', emprise: 'largeur × profondeur du sol, en cases, baies et puits inclus',
       profils: 'Modèles illustratifs non calibrés (docs/PROFILES.md) : ascenseurs exclusifs réservés pendant le trajet, accès direct aux bacs ; AutoStore avec puits temporaire privé par robot, restitution de la pile initiale et ports abstraits au sommet.',
     },
@@ -140,7 +148,8 @@ function Chart({ done, value, unit, label, kind }: { done: Done; value: (r: Flee
   </>
 }
 
-export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => void }) {
+type Method = Control['method']
+export function Campaign({ layout, method, count, onClose }: { layout: Layout; method: Method; count: number; onClose: () => void }) {
   const [exploring, setExploring] = useState(false)
   useLayoutEffect(() => { if (!exploring) document.getElementById('campaign-title')?.focus() }, [exploring])
   const capacity = validateLayout(layout)
@@ -148,6 +157,8 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
   const [notice, setNotice] = useState(saved.warning)
   const [name, setName] = useState('')
   const [selected, setSelected] = useState<string[]>([APPLIED])
+  // Pilotage choisi sur chaque carte pour ce banc (non enregistré) ; par défaut celui de la carte.
+  const [methods, setMethods] = useState<Record<string, Method>>({})
   const [base, setBase] = useState<Base | null>(null)
   const [compareControl, setCompareControl] = useState(false)
   const [controlFields, setControlFields] = useState({ horizon: '8', budget: '100000' })
@@ -163,7 +174,11 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
   useEffect(() => () => worker.current?.terminate(), [])
   // Résultats sous le formulaire : y amener le lecteur (et le lecteur d'écran) dès qu'ils sont prêts.
   useEffect(() => { if (done) document.getElementById('campaign-results')?.focus() }, [done])
-  const library: NamedPlan[] = [{ name: APPLIED, layout }, ...BUILT_IN, ...saved.plans]
+  const library: NamedPlan[] = [{ name: APPLIED, layout, method, count }, ...BUILT_IN, ...saved.plans]
+  // Classique : trajet entier seul (comme dans Concevoir).
+  const cardOf = (p: NamedPlan): BenchCard => ({ ...p, method: p.layout.generation === 'classic' ? 'whole' : methods[p.name] ?? p.method ?? 'whole' })
+  const picked = library.filter((p) => selected.includes(p.name)).map(cardOf)
+  const varying = picked.length > 1 && !compareControl ? variations(picked.map((c) => ({ name: c.name, layout: c.layout, control: cardControl(c) }))) : null
   const stop = () => { worker.current?.terminate(); worker.current = null; setProgress(null) }
   const store = (plans: NamedPlan[], message: string) => {
     const warning = savePlans(plans)
@@ -172,7 +187,7 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
   const saveApplied = () => {
     const n = name.trim()
     if (!n || n.length > 40 || library.some((p) => p.name === n)) { setNotice('Choisir un nom de 1 à 40 caractères, différent des plans existants.'); return }
-    store([...saved.plans, { name: n, layout: structuredClone(layout) }], `Plan « ${n} » enregistré.`)
+    store([...saved.plans, { name: n, layout: structuredClone(layout), method: cardOf(library[0]).method, count }], `Plan « ${n} » enregistré.`)
     setName('')
   }
   const remove = (n: string) => {
@@ -184,17 +199,18 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
     if (Object.values(fields).some((v) => !v.trim()) || compareControl && Object.values(controlFields).some((v) => !v.trim())) {
       setError('Remplir tous les paramètres de la campagne et du pilotage.'); return
     }
-    let configurations = library.filter((p) => selected.includes(p.name)) as CampaignParams['configurations']
+    const protocol = { fleets: fields.fleets.split(/[\s,;]+/).filter(Boolean).map(Number),
+      replications: Number(fields.replications), seconds: Number(fields.seconds), seed: Number(fields.seed) }
+    let configurations: CampaignParams['configurations'] = picked.map((c) => { const control = cardControl(c); return control ? { name: c.name, layout: c.layout, control } : { name: c.name, layout: c.layout } })
     if (compareControl) {
       if (configurations.length !== 1) { setError('Choisir un seul plan pour comparer les deux méthodes de pilotage.'); return }
       if (base !== 'capacity' && base !== 'footprint') { setError('Choisir capacité ou emprise égale pour ce même plan.'); return }
       const plan = configurations[0].layout, control = { ...DEFAULT_CONTROL, horizon: Number(controlFields.horizon), budget: Number(controlFields.budget) }
       configurations = [{ name: 'Trajet entier', layout: plan, control }, { name: rolling ? 'RHCR priorisé' : 'Fenêtre glissante', layout: plan, control: { ...control, method: rolling ? 'rhcr' : 'window' } }]
     }
-    const params: CampaignParams = { configurations, base: configurations.length > 1 ? base : null,
-      fleets: fields.fleets.split(/[\s,;]+/).filter(Boolean).map(Number),
-      replications: Number(fields.replications), seconds: Number(fields.seconds), seed: Number(fields.seed) }
-    try { validateCampaign(params) } catch (e) { setError((e as Error).message); return }
+    let params: CampaignParams = { configurations, base: configurations.length > 1 ? base : null, ...protocol }
+    // Banc d'essai (2 ou 3 cartes) : mêmes règles que le moteur, refus si rien ne varie.
+    try { if (!compareControl && picked.length > 1) params = benchParams(picked, protocol, base); else validateCampaign(params) } catch (e) { setError((e as Error).message); return }
     stop(); setError(''); setDone(null); setProgress({ done: 0, total: configurations.length * params.fleets.length * params.replications })
     const w = new Worker(new URL('./campaign.worker.ts', import.meta.url), { type: 'module' })
     worker.current = w
@@ -217,26 +233,45 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
   const { gains, error: gainsError } = done ? gainsOf(done.results) : { gains: [], error: '' }
   const exporting = (f: (d: Done) => void) => () => { try { f(done!) } catch (e) { setError(`Export impossible : ${(e as Error).message}`) } }
   if (exploring) return <Exploration layout={layout} onClose={onClose} onBack={() => setExploring(false)} campaignManifest={manifest} />
-  return <section className="editor" aria-labelledby="campaign-title" onKeyDown={(e) => { if (e.key === 'Escape') { stop(); onClose() } }}>
-    <header><div><h1 id="campaign-title" tabIndex={-1}>Mesurer et comparer</h1>
-      <p>Même campagne pour chaque configuration : mêmes flottes, R, durée et graines.</p></div>
-      <button onClick={() => { stop(); onClose() }}>Fermer</button></header>
+  const protocolText = `${fields.fleets || '—'} robots · R = ${fields.replications || '—'} · ${fields.seconds || '—'} s simulées · graine ${fields.seed || '—'}`
+  return <section className="editor bench" aria-labelledby="campaign-title" onKeyDown={(e) => { if (e.key === 'Escape') { stop(); onClose() } }}>
+    <header><div><h1 id="campaign-title" tabIndex={-1}>Banc d’essai</h1>
+      <p>Choisir 2 ou 3 plans, les mesurer selon le même protocole : mêmes flottes, R, durée et graines.</p></div>
+      <div className="tools"><button onClick={() => { stop(); setExploring(true) }}>Explorer densité / débit</button>
+      <button onClick={() => { stop(); onClose() }}>Fermer</button></div></header>
     <div className="campaign-body">
-      <button onClick={() => { stop(); setExploring(true) }}>Explorer densité / débit</button>
-      <fieldset disabled={!!progress}>
-        <legend>Configurations (1 à 3)</legend>
-        <ul className="plans">{library.map((p) => <li key={p.name}>
-          <label><input type="checkbox" checked={selected.includes(p.name)} onChange={() => toggle(p.name)}
-            disabled={!selected.includes(p.name) && selected.length >= 3} />{p.name}</label>
+      <fieldset disabled={!!progress} className="bench-cards">
+        <legend>Plans enregistrés · {selected.length} choisi{selected.length > 1 ? 's' : ''} sur 3 au plus</legend>
+        <ul className="plans cards">{library.map((p) => { const on = selected.includes(p.name), f = cardFacts(cardOf(p)), classic = p.layout.generation === 'classic'
+          return <li key={p.name} className={`plan-card${on ? ' selected' : ''}`} data-card={p.name}>
+          <label className="card-pick"><input type="checkbox" checked={on} onChange={() => toggle(p.name)}
+            disabled={!on && selected.length >= 3} /><strong>{p.name}</strong></label>
           <span className="meta">{storageSlots(p.layout)} empl. · {p.layout.width} × {p.layout.depth} · {p.layout.levels} niv.</span>
+          <span className="meta">{PROFILES[f.profile]}{f.profile === 'skypod' ? ` ${classic ? 'classique' : '2025+'}` : ''} · emprise {f.area} cases{f.count ? ` · run à ${f.count} robots` : ''}</span>
+          <label className="card-method">Pilotage
+            <select aria-label={`Pilotage · ${p.name}`} value={f.method} disabled={classic || compareControl}
+              onChange={(e) => { setMethods({ ...methods, [p.name]: e.target.value as Method }); setError('') }}>
+              {(Object.keys(METHODS) as Method[]).map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</select></label>
           {saved.plans.includes(p) && <button onClick={() => remove(p.name)} aria-label={`Supprimer ${p.name}`}>Supprimer</button>}
-        </li>)}</ul>
+        </li> })}</ul>
         <div className="coordinates save-plan">
           <label>Nom<input ref={nameInput} name="plan-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
           <button onClick={saveApplied}>Enregistrer le plan appliqué</button>
         </div>
         {notice && <p role="status" className="meta">{notice}</p>}
       </fieldset>
+      <div className="bench-grid">
+      <div className="bench-setup">
+      {varying && <div className="varies" aria-label="Ce qui varie entre les plans choisis" role="group" data-varies={`${varying.plan ? 'plan' : ''}${varying.control ? ' pilotage' : ''}`.trim()}>
+        <h2>Ce qui varie</h2>
+        <dl>
+          <div><dt>Plan</dt><dd className={varying.plan ? 'differs' : ''}>{varying.plan ? 'varie' : 'identique'}</dd></div>
+          <div><dt>Pilotage</dt><dd className={varying.control ? 'differs' : ''}>{varying.control ? picked.map((c) => METHODS[c.method ?? 'whole']).join(' / ') : `identique (${METHODS[picked[0].method ?? 'whole']})`}</dd></div>
+          <div><dt>Flotte</dt><dd>axe commun de la courbe</dd></div>
+        </dl>
+        {!varying.plan && !varying.control && <p className="error">Plans et pilotages identiques : rien ne varie entre ces cartes.</p>}
+        <p className="meta">Même protocole pour tous : {protocolText}.</p>
+      </div>}
       <fieldset disabled={!!progress}>
         <legend>Pilotage des trajets</legend>
         <label className="choice"><input type="checkbox" name="compare-control" checked={compareControl} onChange={(e) => setCompareControl(e.target.checked)} />Comparer trajet entier / fenêtre glissante</label>
@@ -245,18 +280,20 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
           <div className="field-grid">{(['horizon', 'budget'] as const).map((key) => <label key={key}>{key === 'horizon' ? 'Horizon (créneaux de 0,5 s)' : 'Budget (opérations / recherche)'}
             <input name={`control-${key}`} inputMode="numeric" autoComplete="off" value={controlFields[key]} onChange={(e) => { setControlFields({ ...controlFields, [key]: e.target.value }); setError('') }} />
             <small>{key === 'horizon' ? '2 à 32 ; préfixe renouvelé à son terme' : '100 à 1 000 000 ; aucune limite en temps réel'}</small></label>)}</div></>}
+        {!compareControl && <p className="meta">Sinon, chaque carte garde le pilotage choisi sur elle.</p>}
       </fieldset>
       {(selected.length > 1 || compareControl) && <fieldset disabled={!!progress}>
         <legend>Base de normalisation (obligatoire)</legend>
         {(Object.keys(BASES) as Base[]).filter((b) => !compareControl || b !== 'pareto').map((b) => <label key={b} className="choice">
           <input type="radio" name="base" checked={base === b} onChange={() => setBase(b)} />{BASES[b]}</label>)}
       </fieldset>}
+      <fieldset disabled={!!progress}><legend>Protocole commun</legend>
       <div className="field-grid campaign-fields">
         {field('fleets', 'Tailles de flotte', 'séparées par des virgules')}
         {field('replications', 'Réplications R', '2 à 30')}
         {field('seconds', 'Durée simulée (s)', 'par réplication')}
         {field('seed', 'Graine de campagne')}
-      </div>
+      </div></fieldset>
       <div className="tools">
         <button className={progress ? '' : 'primary'} onClick={progress ? stop : start}>{progress ? 'Annuler' : 'Lancer la campagne'}</button>
         {done && !progress && <button onClick={exporting(download)}>Exporter (JSON + manifeste)</button>}
@@ -265,6 +302,9 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
       {progress && <p role="status"><progress value={progress.done} max={progress.total} /> {progress.done} / {progress.total} réplications · calcul hors affichage</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {gainsError && <p role="alert" className="error">Gain marginal non calculé : {gainsError}</p>}
+      </div>
+      <div className="bench-results">
+      {!done && <p className="meta bench-empty">Résultats ici après le lancement : débit selon la flotte avec IC 95 %, productivité par robot et, dès deux plans, front capacité/débit.</p>}
       {done && <>
         <h2 id="campaign-results" tabIndex={-1}>Débit selon la taille de flotte</h2>
         <p className="meta">Moyenne de R = {R} réplications · IC 95 % (Student) · chauffe écartée (MSER-5) · solveur non validé ·
@@ -278,7 +318,7 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
         </li>)}</ul>
         <p className="meta">Seuil observé : plus petite flotte testée à {PLATEAU_FRACTION * 100} % du débit maximal mesuré, suivie de deux flottes testées au moins, toutes au-dessus. Critère descriptif sur les flottes échantillonnées, pas une preuve de congestion.</p>
         {rows.length > 1 && <ul className="legend-list" aria-label="Configurations">{rows.map((s, i) => <li key={s.name}>
-          <svg width="14" height="14" viewBox="-7 -7 14 14" className={`s${i}`} aria-hidden="true"><Marker kind={MARKERS[i]} x={0} y={0} /></svg>{s.name}</li>)}</ul>}
+          <svg width="14" height="14" viewBox="-7 -7 14 14" className={`s${i}`} aria-hidden="true"><Marker kind={MARKERS[i]} x={0} y={0} /></svg>{i + 1}. {s.name} · {s.method}</li>)}</ul>}
         <div className="chart-pair">
           <figure><figcaption>Débit total</figcaption>
             <Chart done={done} kind="total" value={(r) => r.meanThroughput} unit="bacs/h" label="Débit moyen" /></figure>
@@ -286,13 +326,17 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
             <Chart done={done} kind="per-robot" value={(r) => r.perRobot} unit="bacs/h/robot" label="Débit par robot" />
             <p className="meta">Débit divisé par la flotte. Une baisse signale que chaque robot ajouté rapporte moins : congestion, files de station ou manque de tâches (voir les parts du temps-robot dans le tableau).</p></figure>
         </div>
+        {rows.length > 1 && <figure className="bench-front"><figcaption>Front capacité/débit</figcaption>
+          <Front rows={rows.map((s) => ({ name: s.name, slots: s.slots, peak: s.peak, front: s.capacityFront }))} />
+          <p className="meta">Débit maximal mesuré (IC 95 % de sa flotte) selon les emplacements ; carré = sur le front (aucun autre plan n’a à la fois plus d’emplacements et plus de débit), rond = dominé. Emprise ignorée, donnée dans le tableau. Classement descriptif, sans test de significativité.</p></figure>}
         <div className="table-scroll"><table>
           <caption className="sr-only">Comparaison des configurations</caption>
-          <thead><tr><th scope="col">Configuration</th><th scope="col">Emplacements</th><th scope="col">Emprise (cases)</th>
-            <th scope="col">Débit maximal mesuré (bacs/h)</th>{done.params.base === 'pareto' && <th scope="col">Pareto</th>}</tr></thead>
-          <tbody>{rows.map((s) => <tr key={s.name}><th scope="row">{s.name}</th><td>{s.slots}</td><td>{s.area}</td>
+          <thead><tr><th scope="col">Configuration</th><th scope="col">Pilotage</th><th scope="col">Emplacements</th><th scope="col">Emprise (cases)</th>
+            <th scope="col">Débit maximal mesuré (bacs/h)</th>{done.params.base === 'pareto' && <th scope="col">Pareto</th>}{rows.length > 1 && <th scope="col">Front capacité/débit</th>}</tr></thead>
+          <tbody>{rows.map((s, i) => <tr key={s.name}><th scope="row">{rows.length > 1 ? `${i + 1}. ` : ''}{s.name}</th><td>{s.method}</td><td>{s.slots}</td><td>{s.area}</td>
             <td>{s.peak ? `${number(s.peak.meanThroughput.mean)} ± ${number(s.peak.meanThroughput.half)} (${s.peak.fleet} robots)` : '—'}</td>
-            {done.params.base === 'pareto' && <td>{s.peak ? s.front ? 'sur le front' : 'dominée' : '—'}</td>}</tr>)}</tbody>
+            {done.params.base === 'pareto' && <td>{s.peak ? s.front ? 'sur le front' : 'dominée' : '—'}</td>}
+            {rows.length > 1 && <td>{s.peak ? s.capacityFront ? 'sur le front' : 'dominé' : '—'}</td>}</tr>)}</tbody>
         </table></div>
         <div className="table-scroll"><table>
           <caption className="sr-only">Résultats par configuration et taille de flotte</caption>
@@ -314,7 +358,7 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
         </table></div>
         {done.params.configurations.some((c) => c.control) && <>
           <h2>Coût de calcul du pilotage</h2>
-          <p className="meta">Horizon : {done.params.configurations[1].control?.horizon} créneaux de 0,5 s · budget : {number(done.params.configurations[1].control?.budget ?? 0)} opérations par recherche, pour chaque méthode.</p>
+          {(({ control }) => <p className="meta">Horizon : {control?.horizon} créneaux de 0,5 s · budget : {number(control?.budget ?? 0)} opérations par recherche, pour chaque méthode à recherche.</p>)(done.params.configurations.find((c) => c.control)!)}
           <p className="meta">Totaux des R réplications, chauffe incluse. Temps réel : simulation + pilotage + collecte, observation de ce lot sur cette machine, sans IC. Un budget épuisé conserve un préfixe sûr ou attend ; aucun progrès garanti.</p>
           <div className="table-scroll"><table><caption className="sr-only">Opérations reproductibles et durée réelle du calcul</caption>
             <thead><tr><th scope="col">Méthode</th><th scope="col">Robots</th><th scope="col">Opérations</th><th scope="col">Recherches</th><th scope="col">Budgets épuisés</th><th scope="col">Temps réel (s)</th></tr></thead>
@@ -326,6 +370,8 @@ export function Campaign({ layout, onClose }: { layout: Layout; onClose: () => v
             })}</tbody></table></div>
         </>}
       </>}
+      </div>
+      </div>
     </div>
   </section>
 }

@@ -13,9 +13,10 @@ implantation régulière conservées. La validation scientifique de l’étape 9
 
 Demande suivante du 11 octobre : priorité à un laboratoire ludique, avec parcours
 Concevoir → Simuler → Analyser, lancement explicite, inspection des robots et courbes
-du run activables : laboratoire interactif réalisé et vérifié. La prochaine étape
-reste la poursuite de la validation scientifique ouverte ; le laboratoire ne valide
-pas le solveur.
+du run activables : laboratoire interactif réalisé et vérifié. Étape A (banc
+d’essai) faite le 27 novembre ; prochaine étape du parcours : B (missions chiffrées), à
+lancer sur accord de l’utilisateur. La validation scientifique (étape 9) reste ouverte ;
+le laboratoire ne valide pas le solveur.
 
 - [x] **Concevoir en écran, matrice interactive, travée à 2 cellules (demande du 11 octobre).**
   Concevoir n’est plus une modale : matrice au centre (peinture à la souris, fantôme de
@@ -50,14 +51,19 @@ pas le solveur.
   pied servie dans l’ordre d’arrivée (décision d’Alan, non calibrée, `docs/PROFILES.md`) ;
   ascenseurs RHCR à 20 robots en 300 s : 0 → 16–19 cycles (test de régression ; mesures
   ascenseurs antérieures non comparables).
-  Reste ouvert : étape A (banc d’essai en un écran) ; congestion du trajet entier (Skypod,
-  AutoStore et surtout ascenseurs : 0–1 cycle en 300 s à 20 robots).
+  Le 27 novembre (lot 3) : alerte rouge « robots sans cycle » retardée à 3 × le cycle à vide
+  d’un robot seul (test de régression) ; étape A livrée (ci-dessous).
+  Reste ouvert : congestion du trajet entier (Skypod, AutoStore et surtout ascenseurs :
+  0–1 cycle en 300 s à 20 robots).
 
 - [ ] **Parcours, comparaison et missions (proposition validée le 12 octobre).** Étapes,
   une à la fois :
-  - [ ] **A. Banc d’essai** : Analyser en un écran ; plans enregistrés en cartes, 2–3 à
+  - [x] **A. Banc d’essai** : Analyser en un écran ; plans enregistrés en cartes, 2–3 à
     comparer, ce qui varie (plan / pilotage / flotte), même protocole, courbe débit/flotte
-    avec IC et front capacité/débit.
+    avec IC et front capacité/débit. Fait le 27 novembre (branche `feat/lab-exploitable`) :
+    cartes avec pilotage par carte, « Ce qui varie » (plan, pilotage ; flotte = axe commun),
+    refus si rien ne varie, `runCampaign` seule boucle de campagne, front capacité/débit.
+    Exploration densité/débit encore ouverte par un bouton (vue séparée).
   - [ ] **B. Missions chiffrées** : objectif atteint seulement si la borne basse de l’IC
     le dépasse ; record personnel et plan associé ; écarts affichés dans Concevoir.
   - [ ] **C. Indicateurs resserrés** : densité, robots au coude, productivité par robot

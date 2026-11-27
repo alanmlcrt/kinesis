@@ -77,3 +77,14 @@ test('plans nommés : aller-retour, entrées invalides ignorées, stockage refus
   assert.equal(values.get(PLANS_KEY), '{oops', 'sauvegarde existante écrasée')
   assert.throws(() => JSON.parse(values.get(PLANS_KEY)!))
 })
+
+test('plans nommés : pilotage et flotte du run conservés pour le banc d’essai, valeurs inconnues écartées', (t) => {
+  const { values } = storage(t)
+  const plans = [{ name: 'RHCR', layout: structuredClone(DEFAULT_LAYOUT), method: 'rhcr' as const, count: 40 }, { name: 'Ancien', layout: structuredClone(PRESETS.dense) }]
+  assert.equal(savePlans(plans), '')
+  assert.deepEqual(loadPlans(), { plans, warning: '' })
+  values.set(PLANS_KEY, JSON.stringify([...plans, { name: 'X', layout: DEFAULT_LAYOUT, method: 'magique' }, { name: 'Y', layout: DEFAULT_LAYOUT, count: 0 }]))
+  const partial = loadPlans()
+  assert.deepEqual(partial.plans, plans)
+  assert.match(partial.warning, /illisibles/)
+})
