@@ -44,8 +44,10 @@ pas le solveur.
   apparié, cycle moyen, parts du temps-robot (IC 95 %), export CSV, focus sur les résultats.
   Compteurs moteur `lostSteps`/`idleSteps` par robot (mesures seules). Définitions dans
   `experiment-protocol`. Vérifié : voir `docs/JOURNAL.md` du 24 novembre.
-  Reste ouvert : étape A (banc d’essai en un écran) ; cause des robots sans cycle (voir
-  journal du 12 octobre) à trancher par l’utilisateur.
+  Le 27 novembre : cause des robots sans cycle corrigée (bacs candidats alternés entre
+  colonnes, test de régression ; mesures antérieures non comparables).
+  Reste ouvert : étape A (banc d’essai en un écran) ; ascenseurs à 2 gaines sans cycle en
+  300 s à 20 robots (hypothèse de gaine réservée pendant le trajet, à trancher).
 
 - [ ] **Parcours, comparaison et missions (proposition validée le 12 octobre).** Étapes,
   une à la fois :
