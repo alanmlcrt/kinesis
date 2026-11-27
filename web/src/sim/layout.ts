@@ -7,26 +7,22 @@ export type Layout = {
   racks: Point[]; stations: Point[]
 }
 
-export const DEFAULT_LAYOUT: Layout = {
-  width: 48, depth: 32, levels: 4, fill: 100, storage: 'random',
-  racks: [8, 18, 28, 38].flatMap((x) => Array.from({ length: 16 }, (_, i) => ({ x: x - 2, z: 8 + i }))),
-  stations: [8, 18, 28, 38].map((x) => ({ x, z: 28 })),
-}
-
 export function regularLayout(width: number, depth: number, rows: number, bays: number,
   levels: number, stationCount: number, fill = 100, storage: Layout['storage'] = 'random', generation?: Layout['generation']): Layout {
-  if (![rows, bays, stationCount].every(Number.isInteger) || rows < 1 || rows > 12 || bays < 1 || bays > 60 ||
-      stationCount < 1 || stationCount > 12) throw new RangeError('Choisir 1–12 rangées et stations, et 1–60 travées.')
-  // Première allée en x = 4 : le bord gauche reste joignable même si les rayonnages bloquent le sol.
-  // Rangées et stations réparties sur toute la largeur (écarts pairs arrondis), dernière rangée en x = largeur − 4.
-  const spread = (count: number, from: number, to: number) => Array.from({ length: count }, (_, i) => from + Math.round(i * (to - from) / Math.max(1, count - 1) / 2) * 2)
-  if (rows > 1 && (width - 8) / (rows - 1) < 4 || bays + 5 > depth) {
+  if (![rows, bays, stationCount].every(Number.isInteger) || rows < 1 || rows > 25 || bays < 1 || bays > 60 ||
+      stationCount < 1 || stationCount > 12) throw new RangeError('Choisir 1–25 rangées, 1–60 travées et 1–12 stations.')
+  const classic = generation === 'classic', pitch = classic ? 4 : 3
+  // Première allée en x = 4 (bord gauche joignable en classique) ; en 2025+, x = 2 dès que le nombre de rangées l'exige.
+  const startX = !classic && rows > 1 && (width - 8) / (rows - 1) < pitch ? 2 : 4
+  if (rows > 1 && (width - 4 - startX) / (rows - 1) < pitch || bays + 5 > depth) {
     throw new RangeError('Le sol est trop petit pour ces rangées ou travées. Agrandir le sol ou réduire le stockage.')
   }
-  const racks = spread(rows, 4, width - 4).flatMap((x) => Array.from({ length: bays }, (_, j) => ({ x, z: 2 + j })))
+  const spread = (count: number, from: number, to: number, step: number) =>
+    Array.from({ length: count }, (_, i) => from + Math.round(i * (to - from) / Math.max(1, count - 1) / step) * step)
+  const racks = spread(rows, startX, width - 4, classic ? 2 : 1).flatMap((x) => Array.from({ length: bays }, (_, j) => ({ x, z: 2 + j })))
   if (stationCount > 1 && (width - 2) / (stationCount - 1) < 2) throw new RangeError('Pas assez de place pour les stations.')
   const layout = { width, depth, levels, fill, storage, racks, ...(generation ? { generation } : {}),
-    stations: spread(stationCount, 0, width - 2).map((x) => ({ x, z: depth - 2 })) }
+    stations: spread(stationCount, 0, width - 2, 2).map((x) => ({ x, z: depth - 2 })) }
   validateLayout(layout)
   return layout
 }
@@ -55,9 +51,9 @@ export function aisleLayout(a: AisleSpec): Layout {
     throw new RangeError('Le sol doit avoir des dimensions paires : largeur 16–80, profondeur 16–64 cellules.')
   }
   const xs: number[] = []
-  // Dans un bloc : rayonnages dos à dos, jointifs (pas de 3) ; en classique, une cellule pleine entre eux (pas de 4).
-  const pitch = a.generation === 'classic' ? 4 : 3
-  for (let x = 4, i = 0; x <= a.width - 4; x += ++i % a.block ? pitch : 3 + a.aisle) xs.push(x)
+  // Dans un bloc : rayonnages dos à dos, jointifs (pas de 3, dès x = 2) ; en classique, une cellule pleine entre eux (pas de 4, dès x = 4).
+  const startX = a.generation === 'classic' ? 4 : 2, pitch = a.generation === 'classic' ? 4 : 3
+  for (let x = startX, i = 0; x <= a.width - 4; x += ++i % a.block ? pitch : 3 + a.aisle) xs.push(x)
   const zs: number[] = []
   const first = a.sides === 2 ? 2 + a.front : 2, last = a.depth - 4 - a.front
   // Une allée transversale = une ligne laissée libre après au moins `cross` travées, sur une ligne
@@ -85,30 +81,56 @@ export function aisleLayout(a: AisleSpec): Layout {
 // Modèles par technologie, générés à la taille du sol choisie par l'utilisateur.
 export type Architecture = 'skypod' | 'classic' | 'lifts' | 'autostore'
 export const TEMPLATES: { id: string; architecture: Architecture; name: string; purpose: string }[] = [
-  { id: 'skypod-dense', architecture: 'skypod', name: 'Densité maximale', purpose: 'Rayonnages dos à dos sans case vide ; les robots passent sous les rayonnages.' },
-  { id: 'skypod-balanced', architecture: 'skypod', name: 'Équilibré', purpose: 'Blocs de 4 allées, transversales régulières : stock et circulation.' },
-  { id: 'skypod-flow', architecture: 'skypod', name: 'Débit prioritaire', purpose: 'Allées par paires, larges couloirs, stations des deux côtés.' },
-  { id: 'classic-back', architecture: 'classic', name: 'Rayonnages dos à dos', purpose: 'Une allée de grimpe par paire de rayonnages ; on circule par les allées.' },
-  { id: 'classic-cross', architecture: 'classic', name: 'Avec transversales', purpose: 'Allées coupées par des transversales, stations des deux côtés.' },
-  { id: 'lifts-balanced', architecture: 'lifts', name: 'Étages et gaines', purpose: 'Blocs d’allées par étage, deux gaines d’ascenseur près des stations.' },
-  { id: 'autostore-grid', architecture: 'autostore', name: 'Grille pleine', purpose: 'Piles sur toute la grille, ports en bordure ; robots au sommet.' },
-  { id: 'autostore-two', architecture: 'autostore', name: 'Ports des deux côtés', purpose: 'Grille pleine, ports répartis sur deux bords pour équilibrer les flux.' },
+  { id: 'skypod-dense', architecture: 'skypod', name: 'Densité maximale', purpose: 'Rayonnages jointifs bord à bord sans allée superflue ; passage sous les racks.' },
+  { id: 'skypod-balanced', architecture: 'skypod', name: 'Équilibré dense', purpose: 'Blocs jointifs de 4 allées, 1 transversale et dégagement stations : stockage élevé et baies de stationnement.' },
+  { id: 'skypod-flow', architecture: 'skypod', name: 'Débit deux côtés', purpose: 'Blocs denses, transversales rapprochées et stations des deux côtés pour équilibrer les flux.' },
+  { id: 'classic-back', architecture: 'classic', name: 'Densité maximale', purpose: 'Rayonnages dos à dos sur toute la surface ; circulation par les allées de grimpe.' },
+  { id: 'classic-cross', architecture: 'classic', name: 'Avec transversales', purpose: 'Blocs serrés coupés par des transversales, stations des deux côtés.' },
+  { id: 'lifts-dense', architecture: 'lifts', name: 'Densité maximale', purpose: 'Rayonnages jointifs par étage, deux gaines d’ascenseur en façade des stations.' },
+  { id: 'lifts-balanced', architecture: 'lifts', name: 'Étages et gaines', purpose: 'Blocs denses avec transversale et deux gaines près des stations.' },
+  { id: 'autostore-grid', architecture: 'autostore', name: 'Grille pleine', purpose: 'Jusqu’à 2 500 piles jointives, ports en bordure ; robots au sommet.' },
+  { id: 'autostore-two', architecture: 'autostore', name: 'Ports des deux côtés', purpose: 'Piles jointives, ports répartis sur deux bords opposés.' },
 ]
+function denseSkypod(width: number, depth: number, levels: number, stations: number, front = 0): Layout {
+  if (!Number.isInteger(width) || width < 16 || width > 80 || !Number.isInteger(depth) || depth < 16 || depth > 64 || width % 2 || depth % 2) {
+    throw new RangeError('Le sol doit avoir des dimensions paires : largeur 16–80, profondeur 16–64 cellules.')
+  }
+  const xs: number[] = []
+  for (let x = 2; x <= width - 4; x += 3) xs.push(x)
+  const zs: number[] = []
+  for (let z = 2; z <= depth - 4 - front; z++) zs.push(z)
+  const racks = xs.flatMap((x) => zs.map((z) => ({ x, z })))
+  if (!racks.length) throw new RangeError('Aucune travée ne tient : agrandir le sol.')
+  if (racks.length > 2500) throw new RangeError(`${racks.length} travées : 2 500 au plus. Réduire le sol.`)
+  const n = Math.max(1, stations), stride = Math.floor((width - 2) / Math.max(1, n - 1) / 2) * 2
+  const layout: Layout = { width, depth, levels, fill: 100, storage: 'random', racks,
+    stations: Array.from({ length: n }, (_, i) => ({ x: i * stride, z: depth - 2 })) }
+  validateLayout(layout)
+  return layout
+}
 export function templateLayout(id: string, width: number, depth: number, levels: number, stations: number): Layout {
   const base = { width, depth, levels, fill: 100, storage: 'random' as const }
   const aisles = (spec: Pick<AisleSpec, 'block' | 'aisle' | 'cross' | 'front' | 'sides'>, generation?: Layout['generation']) =>
     aisleLayout({ ...base, ...spec, stations: Math.max(spec.sides, stations), generation })
-  if (id === 'skypod-dense') return aisles({ block: 12, aisle: 1, cross: 0, front: 2, sides: 1 })
-  if (id === 'skypod-balanced') return aisles({ block: 4, aisle: 3, cross: 10, front: 2, sides: 1 })
-  if (id === 'skypod-flow') return aisles({ block: 2, aisle: 5, cross: 6, front: 4, sides: 2 })
-  if (id === 'classic-back') return aisles({ block: 2, aisle: 3, cross: 0, front: 2, sides: 1 }, 'classic')
-  if (id === 'classic-cross') return aisles({ block: 2, aisle: 3, cross: 8, front: 2, sides: 2 }, 'classic')
-  if (id === 'lifts-balanced') return withProfile(aisles({ block: 4, aisle: 3, cross: 10, front: 2, sides: 1 }), 'lifts')
+  if (id === 'skypod-dense') return denseSkypod(width, depth, levels, stations, 0)
+  if (id === 'skypod-balanced') return aisles({ block: 4, aisle: 1, cross: 12, front: 2, sides: 1 })
+  if (id === 'skypod-flow') return aisles({ block: 4, aisle: 1, cross: 8, front: 2, sides: 2 })
+  if (id === 'classic-back') return aisles({ block: 12, aisle: 1, cross: 0, front: 0, sides: 1 }, 'classic')
+  if (id === 'classic-cross') return aisles({ block: 4, aisle: 1, cross: 10, front: 0, sides: 2 }, 'classic')
+  if (id === 'lifts-dense') return withProfile(denseSkypod(width, depth, levels, stations, 2), 'lifts')
+  if (id === 'lifts-balanced') return withProfile(aisles({ block: 4, aisle: 1, cross: 12, front: 2, sides: 1 }), 'lifts')
   if (id === 'autostore-grid' || id === 'autostore-two') {
-    // Une pile par emplacement pair, sur toute la grille hors bordures et rangée des ports.
-    const sides = id === 'autostore-two' ? 2 : 1, top = sides === 2 ? 4 : 2, racks: Point[] = []
-    for (let x = 2; x <= width - 3; x++) for (let z = top; z <= depth - 4; z++) racks.push({ x, z })
-    if (racks.length > 2500) throw new RangeError(`${racks.length} piles : 2 500 au plus. Réduire le sol.`)
+    // Grille pleine sur toute la surface utile hors bordures et rangées de ports.
+    const sides = id === 'autostore-two' ? 2 : 1, racks: Point[] = []
+    if (!Number.isInteger(width) || !Number.isInteger(depth) || width < 16 || width > 80 || depth < 16 || depth > 64 || width % 2 || depth % 2) {
+      throw new RangeError('Le sol doit avoir des dimensions paires : largeur 16–80, profondeur 16–64 cellules.')
+    }
+    // Atteindre la limite du moteur en gardant les piles contiguës et les bords de service libres.
+    for (let z = depth - 4; z >= 2 && racks.length < 2500; z--) {
+      const count = Math.min(width - 4, 2500 - racks.length)
+      const start = 2 + Math.floor((width - 4 - count) / 2)
+      for (let x = start; x < start + count; x++) racks.push({ x, z })
+    }
     const place = (count: number, z: number) => Array.from({ length: count }, (_, i) => ({ x: Math.floor(i * (width - 2) / Math.max(1, count - 1) / 2) * 2, z }))
     const n = Math.max(sides, stations), first = sides === 2 ? Math.floor(n / 2) : 0
     const layout: Layout = { ...base, racks, stations: [...place(first, 0), ...place(n - first, depth - 2)], profile: 'autostore' }
@@ -126,10 +148,12 @@ export function layoutMetrics(layout: Layout) {
   return { slots: storageSlots(layout), area, freeShare: 1 - (layout.profile === 'autostore' ? 1 : TRAVEE_CELLS) * layout.racks.length / area, fleet: validateLayout(layout) }
 }
 
+export const DEFAULT_LAYOUT: Layout = templateLayout('skypod-balanced', 48, 32, 4, 4)
+
 export const PRESETS = {
   demo: DEFAULT_LAYOUT,
-  dense: regularLayout(48, 32, 8, 24, 4, 4),
-  large: regularLayout(64, 40, 10, 30, 6, 6),
+  dense: templateLayout('skypod-dense', 48, 32, 4, 4),
+  large: templateLayout('skypod-balanced', 64, 40, 6, 6),
 }
 
 for (const plan of Object.values(PRESETS)) {
@@ -212,6 +236,17 @@ export function floorNeighbors(layout: Layout, node: number): number[] {
 }
 
 export const profileLabel = (layout: Layout) => layout.profile === 'lifts' ? 'Ascenseurs' : layout.profile === 'autostore' ? 'AutoStore' : `Skypod ${layout.generation === 'classic' ? 'classique' : '2025+'}`
+function defaultLifts(layout: Layout, floor: Floor[], free: Point[]): Point[] {
+  const { width, depth, stations } = layout
+  const open = (p: Point) => [p.x > 0 && floor[p.z * width + p.x - 1], p.x + 1 < width && floor[p.z * width + p.x + 1],
+    p.z > 0 && floor[(p.z - 1) * width + p.x], p.z + 1 < depth && floor[(p.z + 1) * width + p.x]].filter((k) => k === 'lane').length
+  const dist = (p: Point) => Math.min(...stations.map((s) => Math.abs(p.x - s.x) + Math.abs(p.z - s.z)))
+  const pick = (targetX: number, avoid?: Point) => free
+    .filter((p) => !avoid || p.x !== avoid.x || p.z !== avoid.z)
+    .sort((a, b) => open(b) - open(a) || dist(a) - dist(b) || Math.abs(a.x - targetX) - Math.abs(b.x - targetX) || a.z - b.z || a.x - b.x)[0]
+  const first = pick(width / 3), second = first && pick(width * 2 / 3, first)
+  return second ? [first, second] : first ? [first] : [free[0]]
+}
 export function withProfile(layout: Layout, profile: NonNullable<Layout['profile']>, lifts?: Point[], liftSteps = 15): Layout {
   const next = parseLayout(layout)
   delete next.lifts; delete next.liftSteps
@@ -220,7 +255,7 @@ export function withProfile(layout: Layout, profile: NonNullable<Layout['profile
   if (profile === 'lifts') {
     const floor = layoutFloor({ ...next, profile: 'skypod' })
     const free = floor.flatMap((kind, cell) => kind === 'parking' ? [{ x: cell % next.width, z: Math.floor(cell / next.width) }] : [])
-    next.lifts = lifts?.map((p) => ({ ...p })) ?? [free[0], free[Math.min(free.length - 1, next.width / 2 - 1)]]
+    next.lifts = lifts?.map((p) => ({ ...p })) ?? defaultLifts(next, floor, free)
     next.liftSteps = liftSteps
   }
   validateLayout(next)

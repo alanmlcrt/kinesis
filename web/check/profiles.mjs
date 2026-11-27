@@ -5,14 +5,14 @@ import { Matrix4, Vector3 } from 'three'
 import { binPosition, robotPosition, step } from '../src/sim/sim.ts'
 import { GEOMETRY } from '../src/sim/geometry.ts'
 import { runReplication } from '../src/sim/campaign.ts'
-import { resetPlan } from './plans.mjs'
+import { openBench, resetPlan } from './plans.mjs'
 import { cadenceMeasurable } from './serve.mjs'
 
 export async function checkProfiles({ page, measure }) {
   const paused = await page.getByRole('button', { name: 'Lecture', exact: true }).count() === 1
   if (paused) await page.getByRole('button', { name: 'Lecture', exact: true }).click()
   const editor = page.locator('[aria-labelledby="editor-title"]'), reports = []
-  const open = () => page.getByRole('button', { name: 'Construire', exact: true }).click()
+  const open = () => page.locator('#tab-concevoir').click()
   const apply = () => editor.getByRole('button', { name: 'Appliquer le plan →', exact: true }).click()
   const shot = (name) => page.screenshot({ path: fileURLToPath(new URL(`./${name}.png`, import.meta.url)) })
   for (const profile of ['skypod', 'lifts', 'autostore']) {
@@ -102,7 +102,7 @@ export async function checkProfiles({ page, measure }) {
     assert.ok(fresh.robots.every((r) => r.returns >= 2))
     reports.push({ profile, stats, cycles: sim.robots.map((r) => r.returns), resources: [snapshot.geometries, snapshot.textures] })
   }
-  await page.locator('#tab-analyser').click()
+  await openBench(page)
   const dialog = page.locator('[aria-labelledby="campaign-title"]')
   await dialog.getByRole('checkbox', { name: 'Plan appliqué', exact: true }).uncheck()
   for (const profile of ['skypod', 'lifts', 'autostore']) await dialog.getByRole('checkbox', { name: `Profil ${profile}`, exact: true }).check()

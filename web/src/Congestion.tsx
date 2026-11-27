@@ -21,7 +21,7 @@ function maxLost(s: State): number {
 }
 
 // Champ du niveau choisi en texture : une seule surface, mise à jour à 4 Hz.
-export function HeatLayer({ sim, level }: { sim: State; level: number }) {
+export function HeatLayer({ sim, level, visible = true }: { sim: State; level: number; visible?: boolean }) {
   const texture = useMemo(() => {
     const t = new DataTexture(new Uint8Array(sim.width * sim.depth * 4), sim.width, sim.depth)
     t.magFilter = t.minFilter = NearestFilter
@@ -42,7 +42,7 @@ export function HeatLayer({ sim, level }: { sim: State; level: number }) {
     }
     texture.needsUpdate = true
   })
-  return <mesh name="lost-time" rotation={[-Math.PI / 2, 0, 0]} position={[0, elevation(sim, level) + .004, 0]} renderOrder={1}>
+  return <mesh name="lost-time" visible={visible} rotation={[-Math.PI / 2, 0, 0]} position={[0, elevation(sim, level) + .004, 0]} renderOrder={1}>
     <planeGeometry args={[sim.width, sim.depth]} />
     <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
   </mesh>
@@ -50,8 +50,10 @@ export function HeatLayer({ sim, level }: { sim: State; level: number }) {
 
 const seconds = (steps: number) => (steps * DT).toLocaleString('fr-FR', { maximumFractionDigits: 1 })
 
-// Coupe 2D du niveau choisi pour lire les valeurs, et indicateurs du run en cours.
-export function CongestionPanel({ sim, level, onLevel }: { sim: State; level: number; onLevel: (l: number) => void }) {
+// Coupe 2D du niveau choisi pour lire les valeurs exactes de temps perdu par case.
+export function CongestionCut({ sim, level, onLevel, showHeat, onToggleHeat }: {
+  sim: State; level: number; onLevel: (l: number) => void; showHeat: boolean; onToggleHeat: () => void
+}) {
   const canvas = useRef<HTMLCanvasElement>(null!)
   const live = useRef<HTMLParagraphElement>(null!)
   const scale = useRef<HTMLSpanElement>(null!)
@@ -83,8 +85,7 @@ export function CongestionPanel({ sim, level, onLevel }: { sim: State; level: nu
       ctx.putImageData(image, 0, 0)
       const hours = sim.tick * DT / 3600, tasks = sim.robots.reduce((n, r) => n + r.visits, 0)
       const share = sim.freeSteps ? Math.round(sim.lostSteps / sim.freeSteps * 100) : 0
-      live.current.textContent = `t = ${seconds(sim.tick)} s · débit ${hours ? Math.round(tasks / hours).toLocaleString('fr-FR') : 0} bacs/h ` +
-        `(${tasks} servis) · temps perdu ${seconds(sim.lostSteps)} s, ${share} % du trajet libre`
+      live.current.textContent = `${hours ? Math.round(tasks / hours).toLocaleString('fr-FR') : 0} bacs/h (${tasks}) · perdu ${seconds(sim.lostSteps)} s (${share} % du trajet libre)`
       scale.current.textContent = `${seconds(max)} s`
       peak.current.textContent = top === -1 ? `Aucun temps perdu à ce niveau${level && (!sim.layout.profile || sim.layout.profile === 'skypod') ? ' : la colonne est réservée avant la montée.' : '.'}`
         : `Maximum : case (${top % sim.width}, ${Math.floor(top / sim.width)}), ${seconds(sim.lost[level * cells + top])} s`
@@ -100,28 +101,32 @@ export function CongestionPanel({ sim, level, onLevel }: { sim: State; level: nu
     const x = Math.floor((e.clientX - box.left) / box.width * sim.width), z = Math.floor((e.clientY - box.top) / box.height * sim.depth)
     cell.current = x >= 0 && x < sim.width && z >= 0 && z < sim.depth ? z * sim.width + x : -1
   }
+  const levelName = level === 0 ? 'sol' : level === sim.levels + 1 ? 'sommet' : `niveau ${level}`
   return (
-    // Replié sur téléphone pour laisser la scène visible.
-    <details className="congestion" open={matchMedia('(min-width: 701px)').matches}>
-      <summary>Où ça bloque</summary>
-      <p className="meta">Un seul run · solveur non validé · chauffe incluse</p>
-      <p ref={live} aria-live="off" />
+    <div className="congestion congestion-body">
+      <div className="section-label">
+        <h2>Temps perdu, {levelName}</h2>
+        <button type="button" aria-pressed={showHeat} onClick={onToggleHeat} style={{ minHeight: 24, padding: '1px 8px', fontSize: 11 }}>
+          Couche 3D
+        </button>
+      </div>
       <div role="group" aria-label="Niveau de la coupe" className="seg">
         {Array.from({ length: sim.levels + (sim.layout.profile === 'autostore' ? 2 : 1) }, (_, l) =>
-          <button key={l} aria-pressed={l === level} onClick={() => onLevel(l)}>{l === 0 ? 'Sol' : l === sim.levels + 1 ? 'Sommet' : `N${l}`}</button>)}
+          <button key={l} type="button" aria-pressed={l === level} onClick={() => onLevel(l)}>{l === 0 ? 'Sol' : l === sim.levels + 1 ? 'Sommet' : `N${l}`}</button>)}
       </div>
-      <h2>Temps perdu, {level === 0 ? 'sol' : level === sim.levels + 1 ? 'sommet' : `niveau ${level}`} </h2>
       <canvas ref={canvas} width={sim.width} height={sim.depth} className="cut"
-        style={{ aspectRatio: `${sim.width} / ${sim.depth}` }} aria-label={`Coupe du temps perdu par case, ${level === 0 ? 'sol' : level === sim.levels + 1 ? 'sommet' : `niveau ${level}`} `}
+        style={{ aspectRatio: `${sim.width} / ${sim.depth}` }} aria-label={`Coupe du temps perdu par case, ${levelName}`}
         role="img" onPointerMove={point} onPointerLeave={() => { cell.current = -1 }} />
       <div className="scale">
         <span>0 s</span>
         <span className="ramp" style={{ background: `linear-gradient(90deg, ${VIRIDIS.join(', ')})` }} />
         <span ref={scale} />
       </div>
-      <p ref={peak} />
-      <p ref={probe} className="meta" />
-      <p className="meta">Attente après un refus (trajet, colonne ou bac occupé), plus détour au-delà du trajet libre (imputé à la case de départ). Cumul depuis le début du run.</p>
-    </details>
+      <p ref={live} className="congestion-summary" aria-live="off" />
+      <div className="cut-readout">
+        <p ref={peak} />
+        <p ref={probe} className="meta" />
+      </div>
+    </div>
   )
 }

@@ -5,30 +5,38 @@ import { footprint, storageSlots, validateFleet, validateLayout, validateSeed, t
 
 export const WINDOW_STEPS = 100 // fenêtre d'observation : 10 s simulées
 export const BATCH = 5 // MSER-5 : moyennes de lots de 5 fenêtres
+export const MAX_CONFIGURATIONS = 3 // comparaisons 7a (palette validée)
+export const MAX_SWEEP_CONFIGS = 6 // balayage paramétrique d'un seul paramètre
 
 export type Base = 'capacity' | 'footprint' | 'pareto'
 export type Configuration = { name: string; layout: Layout; control?: Control }
+export type SweepMeta = {
+  param: string; label: string; unit?: string
+  values: (number | string)[]; baseName: string; uncalibrated?: boolean
+}
 // base : choisie par l'utilisateur dès deux configurations, jamais par défaut ; null pour une seule.
-export type CampaignParams = { configurations: Configuration[]; base: Base | null; fleets: number[]; replications: number; seconds: number; seed: number }
+export type CampaignParams = { configurations: Configuration[]; base: Base | null; fleets: number[]; replications: number; seconds: number; seed: number; sweep?: SweepMeta }
 // Séries par fenêtre (incréments) : assez pour refaire tout le calcul depuis l'export.
 // cycles / cycleSteps : cycles terminés et leur durée cumulée (pas) ; idle : pas sans tâche, tous robots confondus.
+// stationBusy / stations : pas-station en phase service par fenêtre et nombre de stations (occupation des stations).
 export type Replication = { configuration: number; fleet: number; seed: number; served: number[]; lost: number[]; free: number[]
-  cycles: number[]; cycleSteps: number[]; idle: number[]; controlStats?: ControlStats }
+  cycles: number[]; cycleSteps: number[]; idle: number[]; stationBusy?: number[]; stations?: number; controlStats?: ControlStats }
 export type Interval = { mean: number; half: number }
 export type FleetResult = {
   configuration: number; fleet: number; warmupSeconds: number; detected: boolean
   replicationWarmupSeconds: number[]; throughput: number[]; lostRatio: number[]
   meanThroughput: Interval; meanLostRatio: Interval
-  // Après la chauffe : débit par robot, cycle moyen terminé, parts du temps-robot perdu et sans tâche.
+  // Après la chauffe : débit par robot, cycle moyen terminé, parts du temps-robot (travail, perdu, sans tâche) et occupation des stations.
   // cycleReplications : réplications ayant terminé au moins un cycle après la chauffe (base du cycle moyen).
-  perRobot: Interval; cycleSeconds: Interval; cycleReplications: number; lostShare: Interval; idleShare: Interval
+  perRobot: Interval; cycleSeconds: Interval; cycleReplications: number; lostShare: Interval; idleShare: Interval; workShare: Interval
+  stationOccupancy?: Interval
   seeds: number[] // graine de chaque réplication, dans l'ordre des tableaux ci-dessus (appariement)
 }
 
 export function validateCampaign(p: CampaignParams): void {
   const configs = p.configurations
-  // Trois au plus : au-delà, les couleurs des courbes ne restent pas distinguables (palette validée).
-  if (!Array.isArray(configs) || configs.length < 1 || configs.length > 3) throw new RangeError('Choisir 1 à 3 configurations.')
+  const maxConfigs = p.sweep ? MAX_SWEEP_CONFIGS : MAX_CONFIGURATIONS
+  if (!Array.isArray(configs) || configs.length < 1 || configs.length > maxConfigs) throw new RangeError(`Choisir 1 à ${maxConfigs} configurations.`)
   const names = configs.map((c) => typeof c.name === 'string' ? c.name.trim() : '')
   if (names.some((n) => !n || n.length > 40) || new Set(names).size !== names.length) throw new RangeError('Noms de configuration vides, trop longs ou en double.')
   const capacities = configs.map((c) => validateLayout(c.layout))
@@ -72,19 +80,44 @@ export function replicationSeeds(seed: number, count: number): number[] {
 
 export function runReplication(layout: Layout, fleet: number, seed: number, seconds: number, configuration = 0, control?: Control): Replication {
   const s = createSim(seed, fleet, layout, control)
-  const out: Replication = { configuration, fleet, seed, served: [], lost: [], free: [], cycles: [], cycleSteps: [], idle: [] }
+  const out: Replication = { configuration, fleet, seed, served: [], lost: [], free: [], cycles: [], cycleSteps: [], idle: [], stationBusy: [], stations: s.stations.length }
   const windows = Math.floor(seconds / (WINDOW_STEPS * DT))
-  let served = 0, lost = 0, free = 0, cycles = 0, cycleSteps = 0, idle = 0
+  let served = 0, lost = 0, free = 0, cycles = 0, cycleSteps = 0, idle = 0, busy = 0
   for (let w = 0; w < windows; w++) {
     for (let i = 0; i < WINDOW_STEPS; i++) step(s)
     let total = 0, returns = 0, steps = 0, waiting = 0
     for (const r of s.robots) { total += r.visits; returns += r.returns; steps += r.cycleSteps; waiting += r.idleSteps }
     out.served.push(total - served); out.lost.push(s.lostSteps - lost); out.free.push(s.freeSteps - free)
     out.cycles.push(returns - cycles); out.cycleSteps.push(steps - cycleSteps); out.idle.push(waiting - idle)
-    served = total; lost = s.lostSteps; free = s.freeSteps; cycles = returns; cycleSteps = steps; idle = waiting
+    out.stationBusy!.push(s.stationBusySteps - busy)
+    served = total; lost = s.lostSteps; free = s.freeSteps; cycles = returns; cycleSteps = steps; idle = waiting; busy = s.stationBusySteps
   }
   if (control) out.controlStats = { ...s.controlStats }
   return out
+}
+
+export type CampaignJob = { layout: Layout; control?: Control; configuration: number; fleet: number; seed: number; seconds: number }
+
+export function campaignJobs(p: CampaignParams): CampaignJob[] {
+  validateCampaign(p)
+  const seeds = replicationSeeds(p.seed, p.replications)
+  return p.configurations.flatMap((c, configuration) => p.fleets.flatMap((fleet) =>
+    seeds.map((seed) => ({ layout: c.layout, ...(c.control ? { control: c.control } : {}), configuration, fleet, seed, seconds: p.seconds }))))
+}
+
+// Recompose une campagne exécutée en parallèle (ordre de fin indifférent) : résultat identique à runCampaign.
+export function analyzeCampaign(p: CampaignParams, replications: Replication[]) {
+  validateCampaign(p)
+  const seeds = replicationSeeds(p.seed, p.replications), jobs = campaignJobs(p)
+  if (replications.length !== jobs.length) throw new RangeError('Campagne incomplète.')
+  const ordered = jobs.map((j) => {
+    const matches = replications.filter((r) => r.configuration === j.configuration && r.fleet === j.fleet && r.seed === j.seed)
+    if (matches.length !== 1) throw new RangeError('Réplication manquante ou en double.')
+    return matches[0]
+  })
+  const results = p.configurations.flatMap((_, i) => p.fleets.map((fleet) =>
+    analyzeFleet(ordered.filter((r) => r.configuration === i && r.fleet === fleet))))
+  return { seeds, replications: ordered, results }
 }
 
 // Campagne complète : mêmes graines, flottes et durée pour chaque configuration (nombres aléatoires communs).
@@ -150,6 +183,7 @@ export function analyzeFleet(reps: Replication[]): FleetResult {
   const fleet = reps[0].fleet, robotSteps = (r: Replication) => (r.served.length - start) * WINDOW_STEPS * fleet
   // Cycle moyen : réplications sans cycle terminé après la chauffe écartées (leur nombre est rendu), pas toute la moyenne.
   const cycles = reps.flatMap((r) => { const n = sum(r.cycles, start); return n ? [sum(r.cycleSteps, start) * DT / n] : [] })
+  const hasStations = reps.every((r) => Array.isArray(r.stationBusy) && r.stationBusy.length === r.served.length && typeof r.stations === 'number' && r.stations > 0)
   return { configuration: reps[0].configuration, fleet, warmupSeconds: start * window, detected: measured && cuts.every((c) => c.detected),
     replicationWarmupSeconds: cuts.map((c) => c.windows * window), throughput, lostRatio,
     meanThroughput: interval(throughput), meanLostRatio: interval(lostRatio),
@@ -158,7 +192,10 @@ export function analyzeFleet(reps: Replication[]): FleetResult {
     // Moins de deux réplications valides : demi-largeur indéfinie ; aucune : moyenne indéfinie.
     cycleSeconds: cycles.length ? interval(cycles) : { mean: NaN, half: NaN }, cycleReplications: cycles.length,
     lostShare: interval(reps.map((r) => measured ? sum(r.lost, start) / robotSteps(r) : NaN)),
-    idleShare: interval(reps.map((r) => measured ? sum(r.idle, start) / robotSteps(r) : NaN)), seeds: reps.map((r) => r.seed) }
+    idleShare: interval(reps.map((r) => measured ? sum(r.idle, start) / robotSteps(r) : NaN)),
+    workShare: interval(reps.map((r) => measured ? 1 - (sum(r.lost, start) + sum(r.idle, start)) / robotSteps(r) : NaN)),
+    ...(hasStations ? { stationOccupancy: interval(reps.map((r) => measured ? sum(r.stationBusy!, start) / ((r.served.length - start) * WINDOW_STEPS * r.stations!) : NaN)) } : {}),
+    seeds: reps.map((r) => r.seed) }
 }
 
 // Débit maximal mesuré d'une configuration : la plus haute moyenne parmi ses flottes à chauffe détectée.
@@ -201,20 +238,27 @@ export function marginalGains(results: FleetResult[]): Marginal[] {
 // Tableau à plat d'une campagne pour un tableur français : point-virgule séparateur, virgule décimale.
 // Flotte à chauffe non détectée : mesures laissées vides (jamais 0). Texte entre guillemets s'il contient ; " \r ou \n,
 // et préfixé d'une apostrophe s'il commence par = + - @ tabulation ou retour chariot (pas d'exécution de formule à l'ouverture).
-export function resultsCsv(names: string[], results: FleetResult[], replications: number): string {
+export type CsvOptions = { includeDetails?: boolean; parameter?: string; values?: string[] }
+
+export function resultsCsv(names: string[], results: FleetResult[], replications: number, options?: CsvOptions): string {
   const gains = marginalGains(results)
+  const details = Boolean(options?.includeDetails || options?.parameter)
   const cols = ['configuration', 'robots', 'replications', 'chauffe_detectee', 'chauffe_s', 'debit_bacs_h', 'debit_ic95',
     'debit_par_robot', 'debit_par_robot_ic95', 'gain_marginal_par_robot', 'gain_marginal_ic95', 'cycle_moyen_s', 'cycle_moyen_ic95',
     'temps_perdu_sur_trajet_libre', 'temps_perdu_ic95', 'part_temps_robot_perdu', 'part_temps_robot_perdu_ic95',
-    'part_temps_robot_sans_tache', 'part_temps_robot_sans_tache_ic95', 'cycle_replications']
+    'part_temps_robot_sans_tache', 'part_temps_robot_sans_tache_ic95', 'cycle_replications',
+    ...(details ? ['part_temps_robot_travail', 'part_temps_robot_travail_ic95', 'occupation_stations', 'occupation_stations_ic95'] : []),
+    ...(options?.parameter ? ['parametre', 'valeur'] : [])]
   const cell = (v: number) => Number.isFinite(v) ? String(Math.round(v * 1e6) / 1e6).replace('.', ',') : ''
-  const pair = (i: Interval) => [cell(i.mean), cell(i.half)]
+  const pair = (i?: Interval) => i ? [cell(i.mean), cell(i.half)] : ['', '']
   const text = (raw: string) => { const v = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw; return /[";\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v }
   const rows = results.map((r) => {
     const g = gains.find((m) => m.configuration === r.configuration && m.to === r.fleet)
+    const extraMeasures = details ? (r.detected ? [...pair(r.workShare), ...pair(r.stationOccupancy)] : ['', '', '', '']) : []
+    const sweepCols = options?.parameter ? [text(options.parameter), text(options.values?.[r.configuration] ?? '')] : []
     const measures = r.detected ? [...pair(r.meanThroughput), ...pair(r.perRobot), ...(g ? pair(g.gain) : ['', '']), ...pair(r.cycleSeconds),
       ...pair(r.meanLostRatio), ...pair(r.lostShare), ...pair(r.idleShare), r.cycleReplications] : Array(15).fill('')
-    return [text(names[r.configuration]), r.fleet, replications, r.detected, r.detected ? cell(r.warmupSeconds) : '', ...measures].join(';')
+    return [text(names[r.configuration]), r.fleet, replications, r.detected, r.detected ? cell(r.warmupSeconds) : '', ...measures, ...extraMeasures, ...sweepCols].join(';')
   })
   return [cols.join(';'), ...rows].join('\n') + '\n'
 }

@@ -1,5 +1,5 @@
 // Plans des contrôles : modèles par technologie et valeurs attendues calculées par le moteur.
-import { layoutFloor, layoutMetrics, templateLayout } from '../src/sim/layout.ts'
+import { DEFAULT_LAYOUT, layoutFloor, layoutMetrics, templateLayout } from '../src/sim/layout.ts'
 
 export function expected(id, width = 48, depth = 32, levels = 4, stations = 4) {
   const layout = templateLayout(id, width, depth, levels, stations)
@@ -19,6 +19,15 @@ export async function resetPlan(page) {
   await page.evaluate(() => localStorage.removeItem('kinesis.configuration.v1'))
   await page.goto(page.url().split('#')[0] + '#concevoir')
   await page.reload()
-  await page.waitForFunction(() => window.kinesis?.sim.columns.length === 64 && window.kinesis.mesh.count === 20)
+  await page.waitForFunction((n) => window.kinesis?.sim.columns.length === n && window.kinesis.mesh.count === 20, DEFAULT_LAYOUT.racks.length)
   await page.locator('#tab-simulation').click()
+}
+
+// Ouvre Analyser puis bascule sur Banc comparatif seulement si un autre mode est actif par défaut.
+export async function openBench(page) {
+  await page.locator('#tab-analyser').click()
+  if (!await page.locator('#campaign-title').count()) {
+    const btn = page.getByRole('button', { name: 'Banc comparatif', exact: true })
+    if (await btn.count()) await btn.click()
+  }
 }

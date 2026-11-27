@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { chromium, firefox } from 'playwright'
 import { fileURLToPath } from 'node:url'
-import { regularLayout } from '../src/sim/layout.ts'
+import { DEFAULT_LAYOUT, regularLayout } from '../src/sim/layout.ts'
 import { expected, resetPlan } from './plans.mjs'
 import { checkCadence, serve, skippedBrowsers } from './serve.mjs'
 
 export async function checkRemaining({ browser, page, PAGE, measure, assertRenderedPlan, errors }) {
   const report = { editor: [], speeds: [], stress: [], touch: [], browsers: [], camera: false }
-  const open = () => page.getByRole('button', { name: 'Construire', exact: true }).click()
+  const open = () => page.locator('#tab-concevoir').click()
   const editor = page.locator('.editor')
   const apply = () => editor.getByRole('button', { name: 'Appliquer le plan →' }).click()
   // Quitter Concevoir sans appliquer abandonne le brouillon ; un clic sur une case utilise l'outil courant.
@@ -22,7 +22,7 @@ export async function checkRemaining({ browser, page, PAGE, measure, assertRende
   for (const [label, invalid, valid] of [['Niveaux', '', 4], ['Remplissage (%)', 101, 100], ['Robots', 1.5, 20]]) {
     await fields({ [label]: invalid }); await apply()
     await editor.getByRole('alert').waitFor()
-    assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), 64)
+    assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), DEFAULT_LAYOUT.racks.length)
     await fields({ [label]: valid })
   }
   await close(); report.editor.push('champs vides/hors limite/fractionnaires refusés')
@@ -83,8 +83,8 @@ export async function checkRemaining({ browser, page, PAGE, measure, assertRende
   assert.equal(await page.getByRole('button', { name: 'Lecture', exact: true }).count(), 1)
   await assertRenderedPlan(); report.editor.push('passer par Concevoir met en pause ; plan appliqué prêt à lancer à t = 0')
 
-  // Plans 2025+ jointifs (12 octobre) : 107 et 228 baies au plus sur ces deux modèles.
-  for (const [preset, count, width, depth, levels] of [['skypod-dense', 100, 48, 32, 4], ['skypod-balanced', 220, 64, 40, 6], ['maximum', 300]]) {
+  // Plans 2025+ jointifs : test à pleine capacité, puis plan dédié à 300 robots.
+  for (const [preset, count, width, depth, levels] of [['skypod-dense', expected('skypod-dense').fleet, 48, 32, 4], ['skypod-balanced', expected('skypod-balanced', 64, 40, 6).fleet, 64, 40, 6], ['maximum', 300]]) {
     await open()
     if (preset !== 'maximum') {
       await fields({ 'Largeur (cellules)': width, 'Profondeur (cellules)': depth, Niveaux: levels })
@@ -131,7 +131,7 @@ export async function checkRemaining({ browser, page, PAGE, measure, assertRende
     await mobile.goto(PAGE); await mobile.waitForFunction(() => window.kinesis?.mesh.count === 20)
     for (const viewport of [{ width: 360, height: 640 }, { width: 844, height: 390 }, { width: 768, height: 1024 }]) {
       await mobile.setViewportSize(viewport)
-      await mobile.getByRole('button', { name: 'Construire', exact: true }).tap()
+      await mobile.locator('#tab-concevoir').tap()
       const panel = mobile.locator('.editor')
       assert.equal(await mobile.evaluate(() => document.activeElement.id), 'editor-title')
       assert.ok(await panel.evaluate((element) => {
@@ -182,7 +182,7 @@ export async function checkRemaining({ browser, page, PAGE, measure, assertRende
       const tick = await probe.evaluate(() => window.kinesis.sim.tick)
       await probe.waitForTimeout(150)
       assert.equal(await probe.evaluate(() => window.kinesis.sim.tick), tick)
-      await probe.getByRole('button', { name: 'Construire', exact: true }).click()
+      await probe.locator('#tab-concevoir').click()
       await fields({ Niveaux: 3, 'Remplissage (%)': 50, Robots: 2 }, probe.locator('.editor'))
       await probe.getByRole('button', { name: 'Appliquer le plan →' }).click()
       await probe.waitForFunction(() => window.kinesis.mesh.count === 2)

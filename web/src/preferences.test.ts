@@ -83,8 +83,11 @@ test('plans nommés : pilotage et flotte du run conservés pour le banc d’essa
   const plans = [{ name: 'RHCR', layout: structuredClone(DEFAULT_LAYOUT), method: 'rhcr' as const, count: 40 }, { name: 'Ancien', layout: structuredClone(PRESETS.dense) }]
   assert.equal(savePlans(plans), '')
   assert.deepEqual(loadPlans(), { plans, warning: '' })
-  values.set(PLANS_KEY, JSON.stringify([...plans, { name: 'X', layout: DEFAULT_LAYOUT, method: 'magique' }, { name: 'Y', layout: DEFAULT_LAYOUT, count: 0 }]))
+  values.set(PLANS_KEY, JSON.stringify([...plans, { name: 'X', layout: DEFAULT_LAYOUT, method: 'magique' }, { name: 'Y', layout: DEFAULT_LAYOUT, count: 0 }, { name: 'Z', layout: DEFAULT_LAYOUT, control: { horizon: 99 } }]))
   const partial = loadPlans()
   assert.deepEqual(partial.plans, plans)
   assert.match(partial.warning, /illisibles/)
+  const withControl = [{ name: 'Tuned', layout: structuredClone(DEFAULT_LAYOUT), method: 'rhcr' as const, control: { method: 'rhcr' as const, horizon: 12, budget: 100000, lead: 3, stationQueue: 4, replan: 1, serviceSteps: 20, handlingSteps: 8, climbSteps: 10 }, count: 20 }]
+  assert.equal(savePlans(withControl), '')
+  assert.deepEqual(loadPlans(), { plans: withControl, warning: '' })
 })

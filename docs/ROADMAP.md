@@ -63,12 +63,22 @@ le laboratoire ne valide pas le solveur.
     avec IC et front capacité/débit. Fait le 27 novembre (branche `feat/lab-exploitable`) :
     cartes avec pilotage par carte, « Ce qui varie » (plan, pilotage ; flotte = axe commun),
     refus si rien ne varie, `runCampaign` seule boucle de campagne, front capacité/débit.
-    Exploration densité/débit encore ouverte par un bouton (vue séparée).
+    Refonte « instrument scientifique » le 27 novembre : `Exploration` densité/débit intégrée
+    dans la même coquille plein écran que le banc, interface allégée et unifiée sur les
+    trois espaces (`Concevoir`, `Simuler`, `Analyser`).
+    Extension demandée le 27 novembre : laboratoire paramétrique complet dans Analyser
+    (15 paramètres réels Structure / Pilotage / Cinématique non calibrée, balayage 2 à 6 valeurs
+    sur 2 Workers parallèles, réglages inline `Régler` et clonage par carte dans le banc,
+    occupation des stations `stationOccupancy` et part travail `workShare` avec IC 95 %,
+    replay exact « Ouvrir dans Simuler ») et plans par défaut/modèles densifiés dans Concevoir
+    (65,6 % à 79,1 % d’occupation, `lifts-dense`, gaines intérieures). Vérification et mesures
+    dans le journal (123/123 tests, `npm run check` Chromium + Firefox, 0 erreur console).
   - [ ] **B. Missions chiffrées** : objectif atteint seulement si la borne basse de l’IC
     le dépasse ; record personnel et plan associé ; écarts affichés dans Concevoir.
   - [ ] **C. Indicateurs resserrés** : densité, robots au coude, productivité par robot
     (faite le 24 novembre : débit par robot et gain marginal dans Analyser),
-    occupation des stations (nouveau compteur moteur).
+    occupation des stations (`stationOccupancy` livré le 27 novembre : compteur moteur
+    `stationBusySteps`, `fleetStats` et IC 95 % en campagne/CSV).
   - [ ] **D. Hypothèses** par architecture (vitesses, durées), marquées non calibrées.
 
 - [x] **Laboratoire interactif (demande du 11 octobre).** Atelier d’entrée avec aperçu

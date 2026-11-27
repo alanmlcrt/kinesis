@@ -1,19 +1,52 @@
 // Pilotage des trajets : le moteur conserve tâches, colonnes, bacs et durées.
 import type { State, Robot, Phase } from './sim.ts'
-import { STEPS_PER_CELL, onGround } from './sim.ts'
+import { HANDLING_STEPS, LEAD, STATION_QUEUE, STEPS_PER_CELL, STEPS_PER_LEVEL, onGround } from './sim.ts'
 import { floorNeighbors } from './layout.ts'
 import { windowSearch } from './rhcr.ts'
 
 // lead : cycles d'avance permis sur le robot le plus lent (anti-famine) ; 0 = toute la flotte attend le dernier.
 // stationQueue : robots servis ou en route par station (défaut STATION_QUEUE dans sim.ts).
-export type Control = { method: 'whole' | 'window' | 'rhcr'; horizon: number; budget: number; lead?: number; stationQueue?: number }
+// replan : intervalle minimal de replanification RHCR en créneaux de 0,5 s (1..horizon ; défaut 1).
+// Durées optionnelles non calibrées (en pas de 0,1 s) : serviceSteps (service station), handlingSteps (prise/dépose), climbSteps (montée/descente par niveau).
+export type Control = {
+  method: 'whole' | 'window' | 'rhcr'; horizon: number; budget: number
+  lead?: number; stationQueue?: number; replan?: number
+  serviceSteps?: number; handlingSteps?: number; climbSteps?: number
+}
 export const DEFAULT_CONTROL: Control = { method: 'whole', horizon: 8, budget: 100000 }
 export type ControlStats = { operations: number; searches: number; exhausted: number }
+
+export function effectiveControl(c?: Partial<Control>): Required<Control> {
+  return {
+    method: c?.method ?? DEFAULT_CONTROL.method,
+    horizon: c?.horizon ?? DEFAULT_CONTROL.horizon,
+    budget: c?.budget ?? DEFAULT_CONTROL.budget,
+    lead: c?.lead ?? LEAD,
+    stationQueue: c?.stationQueue ?? STATION_QUEUE,
+    replan: c?.replan ?? 1,
+    serviceSteps: c?.serviceSteps ?? HANDLING_STEPS,
+    handlingSteps: c?.handlingSteps ?? HANDLING_STEPS,
+    climbSteps: c?.climbSteps ?? STEPS_PER_LEVEL,
+  }
+}
+
 export function validateControl(c: Control): void {
   if (!c || !['whole', 'window', 'rhcr'].includes(c.method) || !Number.isInteger(c.horizon) || c.horizon < 2 || c.horizon > 32 ||
       !Number.isInteger(c.budget) || c.budget < 100 || c.budget > 1000000 || c.lead !== undefined && (!Number.isInteger(c.lead) || c.lead < 0 || c.lead > 10) ||
       c.stationQueue !== undefined && !(Number.isInteger(c.stationQueue) && c.stationQueue >= 1)) {
     throw new RangeError('Pilotage : méthode entière ou fenêtre, horizon de 2 à 32 déplacements, budget de 100 à 1000000 opérations par recherche, avance de 0 à 10 cycles, file de station d’au moins 1 robot.')
+  }
+  if (c.replan !== undefined && (!Number.isInteger(c.replan) || c.replan < 1 || c.replan > c.horizon)) {
+    throw new RangeError(`Pilotage : pas de replanification RHCR entier entre 1 et l’horizon (${c.horizon}).`)
+  }
+  if (c.serviceSteps !== undefined && (!Number.isInteger(c.serviceSteps) || c.serviceSteps < 1 || c.serviceSteps > 300)) {
+    throw new RangeError('Pilotage : temps de service en station entre 1 et 300 pas (0,1 à 30 s).')
+  }
+  if (c.handlingSteps !== undefined && (!Number.isInteger(c.handlingSteps) || c.handlingSteps < 5 || c.handlingSteps > 60)) {
+    throw new RangeError('Pilotage : temps de prise/dépose entre 5 et 60 pas (0,5 à 6 s).')
+  }
+  if (c.climbSteps !== undefined && (!Number.isInteger(c.climbSteps) || c.climbSteps < 7 || c.climbSteps > 40)) {
+    throw new RangeError('Pilotage : durée verticale entre 7 et 40 pas par niveau (0,7 à 4 s).')
   }
 }
 
@@ -135,12 +168,13 @@ function windowPath(s: State, r: Robot, goal: number, spend: () => boolean): num
         return true
       } })
     if (!path) return null
-    // Adaptive execution period: discard the tail at the first safely holdable node.
+    // Adaptive execution period: discard the tail at the first safely holdable node at or after `replan`.
     // An elevator edge is indivisible. Never stop in the way of a committed path.
+    const replan = s.control.replan ?? 1
     let time = 0, previous = from
     for (let i = 0; i < path.length; i++) {
       time += moveSteps(s, previous, path[i]) / STEPS_PER_CELL; previous = path[i]
-      if (terminalSafe(time * cells + previous)) return path.slice(0, i + 1)
+      if (time >= replan && terminalSafe(time * cells + previous)) return path.slice(0, i + 1)
     }
     return path
   }

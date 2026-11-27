@@ -9,10 +9,11 @@ import { binParts, PALETTE, rackParts, robotParts, stationParts } from './scene/
 import { binPosition, createSim, DT, LEVEL_HEIGHT, elevation, surfaceLevel, robotPosition, step, type State } from './sim/sim.ts'
 import { validateLayout, profileLabel, type Layout } from './sim/layout.ts'
 import { Editor } from './Editor.tsx'
-import { CongestionPanel, HeatLayer } from './Congestion.tsx'
+import { HeatLayer } from './Congestion.tsx'
 import { Campaign } from './Campaign.tsx'
 import { GEOMETRY } from './sim/geometry.ts'
-import { DEFAULT_CONTROL } from './sim/control.ts'
+import { DEFAULT_CONTROL, type Control } from './sim/control.ts'
+import { METHODS } from './sim/bench.ts'
 import { loadConfiguration, saveConfiguration } from './preferences.ts'
 import { LiveLab } from './Lab.tsx'
 
@@ -303,42 +304,69 @@ function CameraFit({ sim }: { sim: State }) {
   return null
 }
 
-function Controls({ count, onCount, sim, onEdit, error }: { count: number; onCount: (n: number) => void; sim: State; onEdit: () => void; error: string }) {
+function Controls({ count, onCount, onSeed, onReset, sim, showHeat, onToggleHeat, error }: {
+  count: number; onCount: (n: number) => void; onSeed: (seed: number) => void; onReset: () => void
+  sim: State; showHeat: boolean; onToggleHeat: () => void; error: string
+}) {
   const [playing, setPlaying] = useState(clock.playing)
   const [speed, setSpeed] = useState(clock.speed)
+  const [fleetText, setFleetText] = useState(String(count))
+  const [seedText, setSeedText] = useState(String(sim.seed))
+  const [infoOpen, setInfoOpen] = useState(false)
+  const capacity = validateLayout(sim.layout)
+  useEffect(() => { setFleetText(String(count)) }, [count])
+  useEffect(() => { setSeedText(String(sim.seed)) }, [sim.seed])
+  const changeFleet = (value: string) => {
+    setFleetText(value)
+    const n = Number(value)
+    if (value.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= capacity && n !== count) onCount(n)
+  }
+  const changeSeed = (value: string) => {
+    setSeedText(value)
+    const n = Number(value)
+    if (value.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 0xffffffff && n !== sim.seed) onSeed(n)
+  }
   return (
     <section className="panel" aria-label="Commandes de simulation">
       <div className="control-group" role="group" aria-label="Lecture et vitesse">
-      <button onClick={() => setPlaying((previous) => (clock.playing = !previous))}>{playing ? 'Pause' : 'Lecture'}</button>
-      <div role="group" aria-label="Vitesse" className="seg">
-        {SPEEDS.map((v) => (
-          <button key={v} aria-pressed={v === speed} onClick={() => setSpeed((clock.speed = v))}>
-            {v}×
+        <button type="button" className={playing ? '' : 'primary'} onClick={() => setPlaying((previous) => (clock.playing = !previous))}>{playing ? 'Pause' : 'Lecture'}</button>
+        <button type="button" aria-label="Réinitialiser" title="Réinitialiser à t = 0" onClick={() => { clock.playing = false; setPlaying(false); onReset() }}>↺</button>
+        <div role="group" aria-label="Vitesse" className="seg">
+          {SPEEDS.map((v) => (
+            <button key={v} type="button" aria-pressed={v === speed} onClick={() => setSpeed((clock.speed = v))}>
+              {v}×
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="control-group" role="group" aria-label="Flotte et graine">
+        <label className="dock-field" htmlFor="fleet">Robots
+          <input id="fleet" name="fleet" type="number" inputMode="numeric" min={1} max={capacity} value={fleetText}
+            onChange={(e) => changeFleet(e.target.value)} onBlur={() => setFleetText(String(count))} />
+        </label>
+        <label className="dock-field" htmlFor="seed">Graine
+          <input id="seed" name="seed" type="number" inputMode="numeric" min={0} max={0xffffffff} value={seedText}
+            onChange={(e) => changeSeed(e.target.value)} onBlur={() => setSeedText(String(sim.seed))} />
+        </label>
+      </div>
+      <div className="control-group" role="group" aria-label="Affichage et modèle">
+        <button type="button" aria-pressed={showHeat} onClick={onToggleHeat}>Thermique 3D</button>
+        <div className="dock-info-wrap">
+          <button type="button" className="ghost" aria-expanded={infoOpen} onClick={() => setInfoOpen((v) => !v)}>
+            {profileLabel(sim.layout)} · ⓘ
           </button>
-        ))}
-      </div>
-      </div>
-      <div className="control-group" role="group" aria-label="Flotte">
-      <label htmlFor="fleet">Robots</label>
-      <select id="fleet" name="fleet" value={count} onChange={(e) => onCount(Number(e.target.value))}>
-        {Array.from(new Set([20, 100, 300, count])).sort((a, b) => a - b).map((n) =>
-          <option key={n} value={n} disabled={n > validateLayout(sim.layout)}>{n}</option>)}
-      </select>
-      <span className="meta">graine {sim.seed}</span>
-      </div>
-      <div className="control-group" role="group" aria-label="Entrepôt">
-      <button id="open-editor" onClick={onEdit}>Construire</button>
+          {infoOpen && <div className="dock-popover" role="region" aria-label="Hypothèses du modèle">
+            <strong>{profileLabel(sim.layout)} · {METHODS[sim.control.method]}</strong>
+            <p>{sim.levels} niveaux · {sim.columns.length} colonnes · {sim.bins.length} bacs · {sim.stations.length} stations · max {capacity} robots.</p>
+            {(!sim.layout.profile || sim.layout.profile === 'skypod') && <>
+              <p>{sim.layout.generation === 'classic' ? 'Emprise des racks bloquée ; accès par les allées.' : 'Circulation sous racks.'} Un robot par colonne. Dimensions et durées non calibrées Exotec.</p>
+            </>}
+            {sim.layout.profile === 'lifts' && <p>{sim.lifts.length} gaines · 1 robot/gaine · {sim.layout.liftSteps! * DT} s/niveau. Gaine réservée pendant la seule traversée, file au pied.</p>}
+            {sim.layout.profile === 'autostore' && <p>Robots au sommet, creusage par le dessus, puits temporaire privé, restitution de la pile. Ports abstraits, durées non calibrées.</p>}
+          </div>}
+        </div>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
-      <details className="meta">
-        <summary>{profileLabel(sim.layout)} · modèle illustratif</summary>
-        <p>{sim.levels} niveaux · {sim.columns.length} colonnes de stockage · {sim.bins.length} bacs · {sim.stations.length} stations.</p>
-        {(!sim.layout.profile || sim.layout.profile === 'skypod') && <>
-          <p>{sim.layout.generation === 'classic' ? 'Emprise des racks bloquée ; accès par les allées.' : 'Circulation sous racks.'} Baies d’attente · {sim.control.method === 'whole' ? 'trajets réservés entièrement' : sim.control.method === 'rhcr' ? 'replanification au premier arrêt sûr' : 'préfixes engagés'}.</p>
-          <p>Un robot par colonne. Dimensions et durées non calibrées Exotec.</p></>}
-        {sim.layout.profile === 'lifts' && <p>{sim.lifts.length} gaines · un robot par gaine · {sim.layout.liftSteps! * DT} s / niveau. Gaine réservée pendant la seule traversée, file au pied ; accès direct aux bacs.</p>}
-        {sim.layout.profile === 'autostore' && <p>Robots au sommet, creusage par le dessus, puits temporaire privé, restitution de la pile. Ports abstraits, durées non calibrées.</p>}
-      </details>
     </section>
   )
 }
@@ -349,51 +377,56 @@ function App() {
   const active = useRef<State | null>(null)
   if (!active.current) {
     const c = initial.current.configuration
-    active.current = createSim(c.seed, c.count, c.layout, { ...DEFAULT_CONTROL, method: c.method ?? (c.layout.generation === 'classic' ? 'whole' : 'rhcr'), horizon: Math.max(DEFAULT_CONTROL.horizon, (c.layout.liftSteps ?? 5) / 5) })
+    active.current = createSim(c.seed, c.count, c.layout, c.control ?? { ...DEFAULT_CONTROL, method: c.method ?? (c.layout.generation === 'classic' ? 'whole' : 'rhcr'), horizon: Math.max(DEFAULT_CONTROL.horizon, (c.layout.liftSteps ?? 5) / 5) })
   }
   const sim = active.current
   const [count, setCount] = useState(initial.current.configuration.count)
   const [revision, setRevision] = useState(0)
   const [tab, setTab] = useState(['simulation', 'analyser'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'concevoir')
   const [selected, setSelected] = useState<number | null>(null)
+  const [showHeat, setShowHeat] = useState(true)
   const navigate = (next: string) => {
     setTab(next); location.hash = next
-    setMeasuring(next === 'analyser')
     if (next !== 'simulation') { clock.playing = false; clock.resumed = true }
   }
   useEffect(() => {
     const changed = () => {
       const requested = location.hash.slice(1)
       const next = ['concevoir', 'simulation', 'analyser'].includes(requested) ? requested : 'concevoir'
-      setTab(next); setMeasuring(next === 'analyser')
+      setTab(next)
       if (next !== 'simulation') { clock.playing = false; clock.resumed = true }
     }
     window.addEventListener('hashchange', changed)
     return () => window.removeEventListener('hashchange', changed)
   }, [])
   const [cut, setCut] = useState(surfaceLevel(sim))
-  const [measuring, setMeasuring] = useState(location.hash === '#analyser')
   const closeCampaign = () => {
-    setMeasuring(false)
-    if (tab === 'analyser') { navigate('simulation'); document.getElementById('tab-simulation')?.focus() }
-    else document.getElementById('open-campaign')?.focus()
+    navigate('simulation')
+    document.getElementById('tab-simulation')?.focus()
   }
   const level = Math.min(cut, sim.levels + (sim.layout.profile === 'autostore' ? 1 : 0))
   const [error, setError] = useState(initial.current.warning)
-  const apply = (layout: Layout, n: number, method = sim.control.method) => {
-    const next = createSim(sim.seed, n, layout, { ...sim.control, method, horizon: Math.max(sim.control.horizon, (layout.liftSteps ?? 5) / 5) })
+  const apply = (layout: Layout, n: number, method = sim.control.method, seed = sim.seed, pilotage = sim.control) => {
+    const next = createSim(seed, n, layout, { ...pilotage, method, horizon: Math.max(pilotage.horizon, method === 'whole' ? 0 : (layout.liftSteps ?? 5) / 5), ...(method !== 'rhcr' ? { replan: 1 } : {}) })
     active.current = next
     setSelected(null)
     clock.acc = 0
-    const warning = saveConfiguration({ version: 1, seed: next.seed, count: n, layout: next.layout, method })
+    const warning = saveConfiguration({ version: 1, seed: next.seed, count: n, layout: next.layout, method, control: next.control })
     setCut(surfaceLevel(next)); setCount(n); setRevision((v) => v + 1); setError(warning)
   }
   const changeCount = (n: number) => {
     try { apply(sim.layout, n) } catch (e) { setError((e as Error).message) }
   }
+  const changeSeed = (seed: number) => {
+    try { apply(sim.layout, count, sim.control.method, seed) } catch (e) { setError((e as Error).message) }
+  }
+  const resetRun = () => {
+    try { apply(sim.layout, count, sim.control.method, sim.seed) } catch (e) { setError((e as Error).message) }
+  }
   return (
   <>
-    <header className="lab-header"><a className="lab-brand" href="#concevoir">KINESIS <span>warehouse lab</span></a>
+    <header className="lab-header">
+      <a className="lab-brand" href="#concevoir">KINESIS <span>lab</span></a>
       <nav role="tablist" aria-label="Espaces du laboratoire">
         {['concevoir', 'simulation', 'analyser'].map((name, i) => <button key={name} id={`tab-${name}`} role="tab" aria-selected={tab === name} aria-controls={`space-${name}`} tabIndex={tab === name ? 0 : -1}
           onClick={() => navigate(name)} onKeyDown={(e) => {
@@ -402,6 +435,9 @@ function App() {
             if (index >= 0) { e.preventDefault(); navigate(names[index]); document.getElementById(`tab-${names[index]}`)?.focus() }
           }}>{['01 · Concevoir', '02 · Simuler', '03 · Analyser'][i]}</button>)}
       </nav>
+      <div className="header-spec" aria-label="Configuration active">
+        <strong>{profileLabel(sim.layout)}</strong> · {sim.width}×{sim.depth}×{sim.levels} · {count} robots · {METHODS[sim.control.method]}
+      </div>
     </header>
     <div id="space-simulation" role="tabpanel" aria-labelledby="tab-simulation" className="simulation-space" style={{ visibility: tab === 'simulation' ? 'visible' : 'hidden' }}>
     {/* Hors de Simuler, la scène cachée ne se redessine plus : Concevoir et Analyser gardent toute la machine. */}
@@ -429,21 +465,27 @@ function App() {
         <Robots sim={sim} onSelect={setSelected} />
         <Selection sim={sim} selected={selected} />
         <Trail sim={sim} selected={selected} />
-        <HeatLayer sim={sim} level={level} />
+        <HeatLayer sim={sim} level={level} visible={showHeat} />
       </group>
       <OrbitControls makeDefault enableDamping target={[0, 2, 0]} maxPolarAngle={Math.PI / 2 - 0.05} />
       <CameraFit sim={sim} />
     </Canvas>
-    <LiveLab key={`lab-${revision}`} sim={sim} selected={selected} onSelect={setSelected} />
-    <CongestionPanel key={`congestion-${revision}`} sim={sim} level={level} onLevel={setCut} />
-    <Controls key={tab} count={count} onCount={changeCount} sim={sim} onEdit={() => navigate('concevoir')}
-      error={error} />
+    <LiveLab key={`lab-${revision}`} sim={sim} selected={selected} onSelect={setSelected}
+      level={level} onLevel={setCut} showHeat={showHeat} onToggleHeat={() => setShowHeat((v) => !v)} />
+    <Controls key={tab} count={count} onCount={changeCount} onSeed={changeSeed} onReset={resetRun}
+      sim={sim} showHeat={showHeat} onToggleHeat={() => setShowHeat((v) => !v)} error={error} />
     </div>
     {tab === 'concevoir' && <div id="space-concevoir" role="tabpanel" aria-labelledby="tab-concevoir">
       <Editor key={revision} layout={sim.layout} count={count} method={sim.control.method} onApply={(layout, n, method) => { apply(layout, n, method); navigate('simulation'); document.getElementById('tab-simulation')?.focus() }} />
       {error && <p className="workshop-error error" role="alert">{error}</p>}</div>}
-    {tab === 'analyser' && <div id="space-analyser" role="tabpanel" aria-labelledby="tab-analyser" />}
-    {measuring && <Campaign layout={sim.layout} method={sim.control.method} count={count} onClose={closeCampaign} />}
+    {tab === 'analyser' && <div id="space-analyser" role="tabpanel" aria-labelledby="tab-analyser">
+      <Campaign layout={sim.layout} control={sim.control} count={count} onClose={closeCampaign} onSimulate={(scenario, fleet, seed) => {
+        const pilotage = scenario.control ?? DEFAULT_CONTROL
+        apply(scenario.layout, fleet, pilotage.method, seed, pilotage)
+        clock.playing = false; clock.resumed = true
+        closeCampaign()
+      }} />
+    </div>}
   </>
   )
 }

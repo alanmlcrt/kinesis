@@ -13,10 +13,11 @@ import { checkControl } from './control.mjs'
 import { checkProfiles } from './profiles.mjs'
 import { checkRhcr } from './rhcr.mjs'
 import { checkLab } from './lab.mjs'
+import { checkSweep } from './sweep.mjs'
 import { checkBrush } from './brush.mjs'
-import { expected, resetPlan, usePlan } from './plans.mjs'
+import { expected, openBench, resetPlan, usePlan } from './plans.mjs'
 import { calibrate, cadenceMeasurable, checkCadence, frames, mode, ORIGIN, REFERENCE_LIMIT, serve, unverifiedVerdict } from './serve.mjs'
-import { PRESETS, storageSlots } from '../src/sim/layout.ts'
+import { DEFAULT_LAYOUT, PRESETS, storageSlots } from '../src/sim/layout.ts'
 
 const SECONDS = 5
 
@@ -55,6 +56,7 @@ try {
   browser = serve(await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-gpu'] }))
   const blank = await calibrate(browser)
   console.log(`rAF sur page vide : p95 ${blank.toFixed(1)} ms${cadenceMeasurable() ? '' : ` — ≥ ${REFERENCE_LIMIT} ms, cadence limitée par l’environnement : contrôles de cadence non vérifiés, images/s rapportées non représentatives`}`)
+  await checkSweep({ browser, PAGE })
   const lab = await checkLab({ browser, PAGE })
   const brush = await checkBrush({ browser, PAGE })
   console.log(`Pinceau vérifié : trait rapide sans trou, travée centrée, clic droit = gomme, zone jusqu’au bord droit ; survol 80 × 64 : ${brush.hoverMs} ms par déplacement`)
@@ -193,8 +195,8 @@ try {
   })
   const results = []
   console.log(`rendu WebGL : ${renderer}; 1280×800; graine 1; vitesse 1×; un seul run par flotte, solveur non validé`)
-  for (const count of [20, 100, 300]) {
-    await page.getByLabel('Robots', { exact: true }).selectOption(String(count))
+  for (const count of [20, 100]) {
+    await page.getByLabel('Robots', { exact: true }).fill(String(count))
     await page.waitForFunction((n) => window.kinesis?.mesh?.count === n, count)
     await page.getByRole('button', { name: '10×', exact: true }).click()
     await page.waitForFunction(() => window.kinesis.sim.bins.some((b) => b.carrier !== -1), null, { timeout: 30000 })
@@ -224,7 +226,7 @@ try {
   assert.equal(await page.getByRole('button', { name: '10×', exact: true }).getAttribute('aria-pressed'), 'true')
   assert.ok((await measure(1)).totalMove > 0)
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
-  await page.getByLabel('Robots', { exact: true }).selectOption('20')
+  await page.getByLabel('Robots', { exact: true }).fill('20')
   await page.waitForFunction(() => window.kinesis?.mesh?.count === 20)
   assert.equal((await measure(0.5)).totalMove, 0, 'changement de flotte en pause')
   // Cycle 3D réel via les commandes de lecture ; aucun step injecté dans la page.
@@ -249,8 +251,8 @@ try {
       columns: sim.columns.length, bins: bins.count }
   })
   assert.ok(transfer && transfer.level > 0 && transfer.robotY > 0.2 && transfer.binY > transfer.robotY)
-  assert.equal(transfer.columns, 64)
-  assert.equal(transfer.bins, 512, 'deux bacs par niveau et par travée')
+  assert.equal(transfer.columns, DEFAULT_LAYOUT.racks.length)
+  assert.equal(transfer.bins, storageSlots(DEFAULT_LAYOUT), 'deux bacs par niveau et par travée')
   await page.evaluate((robotId) => {
     const { sim } = window.kinesis, r = sim.robots[robotId]
     const { camera, controls } = window.kinesisView.get()
@@ -300,7 +302,7 @@ try {
   const layouts = []
   for (const [preset, width, depth, levels] of [['skypod-dense', 48, 32, 4], ['skypod-balanced', 64, 40, 6]]) {
     const { columns } = expected(preset, width, depth, levels), stations = 4
-    await page.getByRole('button', { name: 'Construire', exact: true }).click()
+    await page.locator('#tab-concevoir').click()
     await page.getByLabel('Niveaux', { exact: true }).fill(String(levels))
     await usePlan(page, preset, width, depth)
     await page.getByRole('button', { name: 'Appliquer le plan →' }).click()
@@ -320,20 +322,20 @@ try {
   }
   // Brouillon, erreur récupérable, génération et placement clavier puis application réelle.
   await resetPlan(page)
-  await page.getByRole('button', { name: 'Construire', exact: true }).click()
+  await page.locator('#tab-concevoir').click()
   // Dimensions modifiées directement sur la matrice : le brouillon change, pas le run.
   await page.getByLabel('Largeur (cellules)').fill('50')
   await page.locator('svg.plan[aria-label^="Plan 50 par 32"]').waitFor()
   await page.getByRole('button', { name: 'Largeur : plus' }).click()
   await page.locator('svg.plan[aria-label^="Plan 52 par 32"]').waitFor()
-  assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), 64)
+  assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), DEFAULT_LAYOUT.racks.length)
   // Poignée tirée à la souris, puis peinture d'une rangée annulée en un seul geste (régression : historique figé au début du geste).
   const handle = await page.locator('[data-handle=x]').boundingBox()
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down()
   await page.mouse.move(handle.x + 80, handle.y + handle.height / 2, { steps: 6 }); await page.mouse.up()
   assert.ok(Number(await page.getByLabel('Largeur (cellules)').inputValue()) > 52, 'poignée de largeur sans effet')
   const racksBefore = await page.locator('.plan-rack').count()
-  const [from, to] = await Promise.all(['2,2', '2,20'].map((c) => page.locator(`[data-cell="${c}"]`).boundingBox()))
+  const [from, to] = await Promise.all(['48,2', '48,20'].map((c) => page.locator(`[data-cell="${c}"]`).boundingBox()))
   await page.mouse.move(from.x + 2, from.y + 2); await page.mouse.down()
   await page.mouse.move(to.x + 2, to.y + 2, { steps: 20 }); await page.mouse.up()
   assert.equal(await page.locator('.plan-rack').count(), racksBefore + 19, 'rangée continue peinte incomplète (lignes 2 à 20)')
@@ -345,7 +347,7 @@ try {
   await page.getByLabel('Rangées', { exact: true }).fill('12')
   await page.getByRole('button', { name: 'Générer le plan' }).click()
   await page.getByRole('alert').filter({ hasText: 'trop petit' }).waitFor()
-  assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), 64, 'un brouillon a modifié le run')
+  assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), DEFAULT_LAYOUT.racks.length, 'un brouillon a modifié le run')
   await page.getByLabel('Largeur (cellules)').fill('32')
   await page.getByLabel('Profondeur (cellules)').fill('24')
   await page.getByLabel('Rangées', { exact: true }).fill('3')
@@ -396,7 +398,7 @@ try {
   await page.getByRole('button', { name: 'Lecture', exact: true }).click()
   await page.waitForFunction(() => window.kinesis.sim.robots.some((r) => r.returns > 0), null, { timeout: 30000 })
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
-  await page.getByRole('button', { name: 'Construire', exact: true }).click()
+  await page.locator('#tab-concevoir').click()
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await page.locator('.editor').evaluate((p) => {
     const r = p.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
@@ -411,23 +413,20 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 })
   await resetPlan(page)
   console.log('Éditeur vérifié : presets, génération, placement/effacement clavier, erreurs, brouillon isolé, niveaux, rangement, flotte personnalisée et cycle complet')
-  await page.locator('.panel summary').focus()
+  await page.locator('.dock-info-wrap button').focus()
   await page.keyboard.press('Enter')
-  assert.equal(await page.locator('.panel details').getAttribute('open'), '')
+  assert.equal(await page.locator('.dock-info-wrap button').getAttribute('aria-expanded'), 'true')
   await page.keyboard.press('Enter')
-  assert.equal(await page.locator('.panel details').getAttribute('open'), null)
+  assert.equal(await page.locator('.dock-info-wrap button').getAttribute('aria-expanded'), 'false')
   await page.getByLabel('Robots', { exact: true }).focus()
-  // macOS : la liste native ne répond pas au clavier dans Chromium sans interface ; choix direct, focus conservé,
-  // mais le choix au clavier lui-même n'est PAS vérifié (listé dans le résumé final).
-  if (process.platform === 'darwin') {
-    await page.getByLabel('Robots', { exact: true }).selectOption('100')
-    frames.unverified.push('choix de flotte au clavier (liste native non pilotable dans Chromium sans interface sous macOS ; seul le focus est vérifié)')
-  }
-  else { await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter') }
-  await page.waitForFunction(() => window.kinesis?.mesh?.count === 100)
+  // Champ numérique natif : flèche haut fonctionne au clavier sur tous les OS (y compris macOS).
+  await page.keyboard.press('ArrowUp')
+  await page.waitForFunction(() => window.kinesis?.mesh?.count === 21)
   // Régression : changer la flotte au clavier laisse le focus sur le choix de flotte, l'éditeur reste fermé.
   assert.equal(await page.evaluate(() => document.activeElement.id), 'fleet', 'focus déplacé par le choix de flotte')
   assert.equal(await page.locator('.editor').count(), 0, 'éditeur ouvert par le choix de flotte')
+  await page.getByLabel('Robots', { exact: true }).fill('100')
+  await page.waitForFunction(() => window.kinesis?.mesh?.count === 100)
   // Étape 4 : temps perdu calculé par le moteur, carte 3D et coupe 2D identiques au moteur.
   const wasPaused = await page.getByRole('button', { name: 'Lecture', exact: true }).count() === 1
   if (wasPaused) await page.getByRole('button', { name: 'Lecture', exact: true }).click()
@@ -439,6 +438,8 @@ try {
   if (!fast) frames.unverified.push('vitesse 10× : 1 500 pas en moins de 30 s (attente portée à 240 s, cadence limitée par l’environnement)')
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   await page.getByRole('button', { name: '1×', exact: true }).click()
+  await page.locator('#inspector-tab-congestion').click()
+  await page.locator('.cut').waitFor()
   await page.waitForTimeout(600) // deux rafraîchissements à 4 Hz
   const congestion = await page.evaluate(() => {
     const { sim } = window.kinesis, cells = sim.width * sim.depth
@@ -456,14 +457,19 @@ try {
     const rgb = (a, o) => Array.from(a.slice(o, o + 3))
     if (sim.lost.reduce((a, v) => a + v, 0) !== sim.lostSteps) throw new Error('Cumul par case différent du total')
     return { tick: sim.tick, robots: sim.robots.length, lostSteps: sim.lostSteps, freeSteps: sim.freeSteps, nonzero, max, top,
-      layerY: layer.position.y, top3d: rgb(data, o3), top2d: rgb(cut, top * 4), text: document.querySelector('.congestion').innerText }
+      layerY: layer.position.y, top3d: rgb(data, o3), top2d: rgb(cut, top * 4),
+      text: document.querySelector('.congestion').innerText, statusText: document.querySelector('.sim-status-strip').innerText }
   })
   assert.deepEqual(congestion.top3d, [253, 231, 37], 'case maximale non jaune (viridis) en 3D')
   assert.deepEqual(congestion.top2d, [253, 231, 37], 'case maximale non jaune (viridis) dans la coupe')
   assert.ok(congestion.nonzero > 0 && Math.abs(congestion.layerY) < .01)
-  for (const label of ['Un seul run', 'solveur non validé', 'chauffe incluse', 'bacs/h', '% du trajet libre', 'Temps perdu, sol']) {
+  for (const label of ['Un seul run', 'solveur non validé', 'chauffe incluse']) {
+    assert.ok(congestion.statusText.includes(label), `mention absente : ${label}`)
+  }
+  for (const label of ['bacs/h', '% du trajet libre']) {
     assert.ok(congestion.text.includes(label), `mention absente : ${label}`)
   }
+  assert.ok(congestion.text.toUpperCase().includes('TEMPS PERDU, SOL'), 'titre coupe absent')
   const maxText = `${(congestion.max * .1).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s`
   assert.ok(congestion.text.includes(`case (${congestion.top % 48}, ${Math.floor(congestion.top / 48)}), ${maxText}`), 'maximum affiché différent du moteur')
   const cut = await page.locator('.cut').boundingBox()
@@ -487,25 +493,26 @@ try {
     const r = p.getBoundingClientRect()
     return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
   }), 'panneau hors écran sur mobile')
-  await page.locator('.congestion summary').click()
+  await page.locator('.inspector-close').click()
   await page.screenshot({ path: fileURLToPath(new URL('./mobile.png', import.meta.url)) })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.reload()
   await page.waitForFunction(() => window.kinesis?.mesh?.count === 100)
   assert.equal((await measure(0.5)).totalMove, 0, 'lecture automatique malgré mouvement réduit')
-  assert.equal(await page.locator('.congestion').getAttribute('open'), null, 'temps perdu déplié par défaut sur téléphone')
-  await page.locator('.congestion summary').focus()
+  assert.equal(await page.locator('.sim-inspector').count(), 0, 'inspecteur déplié par défaut sur téléphone')
+  await page.locator('.sim-inspector-toggle').focus()
   await page.keyboard.press('Enter')
+  await page.locator('#inspector-tab-congestion').click()
   assert.ok(await page.evaluate(() => {
-    const a = document.querySelector('.panel').getBoundingClientRect(), b = document.querySelector('.congestion').getBoundingClientRect()
+    const a = document.querySelector('.panel').getBoundingClientRect(), b = document.querySelector('.sim-inspector').getBoundingClientRect()
     return b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= a.top
-  }), 'panneau du temps perdu hors écran ou superposé aux commandes sur mobile')
+  }), 'inspecteur hors écran ou superposé aux commandes sur mobile')
   await page.screenshot({ path: fileURLToPath(new URL('./congestion-mobile.png', import.meta.url)) })
-  await page.keyboard.press('Enter')
+  await page.locator('.inspector-close').click()
   const resourceCounts = []
   const textureCounts = []
   for (const preset of ['skypod-dense', 'skypod-flow', 'skypod-balanced', 'skypod-flow', 'skypod-balanced']) {
-    await page.getByRole('button', { name: 'Construire', exact: true }).click()
+    await page.locator('#tab-concevoir').click()
     await page.locator(`[data-preset="${preset}"]`).click()
     await page.getByLabel('Robots', { exact: true }).last().fill('20')
     await page.getByRole('button', { name: 'Appliquer le plan →' }).click()
@@ -524,17 +531,17 @@ try {
   assert.equal(textureCounts[1], textureCounts[3], 'textures accumulées à chaque modification')
   assert.equal(textureCounts[2], textureCounts[4], 'textures accumulées sur retour au plan initial')
   await resetPlan(page)
-  await page.getByRole('button', { name: 'Construire', exact: true }).click()
+  await page.locator('#tab-concevoir').click()
   await page.locator('[data-preset="skypod-dense"]').click()
   const saved = await page.evaluate(() => localStorage.getItem('kinesis.configuration.v1'))
   await page.getByLabel('Robots', { exact: true }).last().fill('301')
   await page.getByRole('button', { name: 'Appliquer le plan →' }).click()
   await page.getByRole('alert').filter({ hasText: '1 à 300 robots' }).waitFor()
-  assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), 64, 'plan invalide appliqué')
+  assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), DEFAULT_LAYOUT.racks.length, 'plan invalide appliqué')
   assert.equal(await page.evaluate(() => localStorage.getItem('kinesis.configuration.v1')), saved, 'sauvegarde écrasée par un plan invalide')
   await page.locator('#tab-simulation').click()
-  await page.getByRole('button', { name: 'Construire', exact: true }).waitFor({ state: 'visible' })
-  assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), 64, 'brouillon abandonné appliqué')
+  await page.locator('.panel').waitFor({ state: 'visible' })
+  assert.equal(await page.evaluate(() => window.kinesis.sim.columns.length), DEFAULT_LAYOUT.racks.length, 'brouillon abandonné appliqué')
   // Données invalides ou stockage refusé : l'app doit continuer à fonctionner et prévenir l'utilisateur.
   for (const failure of ['corrupt', 'unsupported', 'read-denied', 'denied']) {
     const probe = await browser.newPage()
@@ -554,7 +561,7 @@ try {
         failure === 'corrupt' ? '{invalid-json' : '{"version":2}', 'sauvegarde invalide écrasée au chargement')
     }
     else {
-      await probe.getByRole('button', { name: 'Construire', exact: true }).click()
+      await probe.locator('#tab-concevoir').click()
       await probe.locator('[data-preset="skypod-dense"]').click()
       await probe.getByRole('button', { name: 'Appliquer le plan →' }).click()
       await probe.waitForFunction((n) => window.kinesis.sim.columns.length === n, expected('skypod-dense').columns)
@@ -564,7 +571,7 @@ try {
   }
   // Étape 6 : campagne dans un Worker, export recalculé ici (Node) avec le même module pur.
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.locator('#tab-analyser').click()
+  await openBench(page)
   assert.equal(await page.evaluate(() => document.activeElement.id), 'campaign-title')
   const dialog = page.locator('section[aria-labelledby="campaign-title"]')
   // Banc d'essai : chaque carte garde son pilotage ; campagnes longues de ce contrôle en trajet entier (RHCR ≈ 50 × plus lent).
@@ -578,13 +585,13 @@ try {
     await dialog.getByRole('alert').filter({ hasText: message }).waitFor()
   }
   // Annulation : aucun résultat partiel affiché.
-  await fill({ fleets: '300', replications: '30', seconds: '86400', seed: '5' })
+  await fill({ fleets: '100', replications: '30', seconds: '86400', seed: '5' })
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
   await dialog.getByRole('status').filter({ hasText: 'réplications' }).waitFor()
   await dialog.getByRole('button', { name: 'Annuler' }).click()
   assert.equal(await dialog.locator('table').count(), 0, 'résultat affiché après annulation')
   // Fluidité de la scène pendant un calcul long (le Worker ne bloque pas le fil d'affichage).
-  await fill({ fleets: '100, 300', replications: '30', seconds: '1200' })
+  await fill({ fleets: '20, 100', replications: '30', seconds: '1200' })
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
   const progressed = () => dialog.locator('progress').evaluate((p) => p.value)
   await dialog.locator('progress').waitFor()
@@ -597,7 +604,7 @@ try {
   else await page.waitForFunction((b) => document.querySelector('section[aria-labelledby="campaign-title"] progress')?.value > b, before, { timeout: 120000 })
   checkCadence(during.p95 < 34, 'scène gelée pendant la campagne', `p95 ${during.p95} ms, seuil 34 ms`)
   await dialog.getByRole('button', { name: 'Annuler' }).click()
-  await fill({ fleets: '20, 100, 300', replications: '3', seconds: '1200', seed: '5' })
+  await fill({ fleets: '2, 4, 8', replications: '3', seconds: '800', seed: '5' })
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
   const campaignRows = dialog.locator('table').nth(1).locator('tbody tr')
   await campaignRows.nth(2).waitFor({ timeout: 60000 })
@@ -611,15 +618,15 @@ try {
   const m = exported.manifeste
   assert.match(m.code, /^[0-9a-f]{7,}/, 'commit absent du manifeste')
   assert.deepEqual(m.grainesReplications, replicationSeeds(5, 3))
-  assert.deepEqual(m.parametres.fleets, [20, 100, 300])
+  assert.deepEqual(m.parametres.fleets, [2, 4, 8])
   assert.equal(exported.replications.length, 9)
-  assert.deepEqual(exported.replications[4], runReplication(m.parametres.configurations[0].layout, 100, m.grainesReplications[1], 1200), 'Worker et Node divergent')
-  assert.deepEqual(exported.resultats, [20, 100, 300].map((n) => analyzeFleet(exported.replications.filter((r) => r.fleet === n))), 'export non recalculable')
+  assert.deepEqual(exported.replications[4], runReplication(m.parametres.configurations[0].layout, 4, m.grainesReplications[1], 800), 'Worker et Node divergent')
+  assert.deepEqual(exported.resultats, [2, 4, 8].map((n) => analyzeFleet(exported.replications.filter((r) => r.fleet === n))), 'export non recalculable')
   for (const [i, r] of exported.resultats.entries()) assert.equal(m.chauffe.retenueSecondes[i].secondes, r.warmupSeconds)
   for (const key of ['solveur', 'baseNormalisation', 'confiance', 'date']) assert.ok(m[key], `manifeste sans ${key}`)
   const table = await campaignRows.allInnerTexts()
-  const r100 = exported.resultats[1]
-  if (r100.detected) assert.ok(table[1].includes(`${Math.round(r100.meanThroughput.mean).toLocaleString('fr-FR')} ±`), 'tableau différent de l’export')
+  const middle = exported.resultats[1]
+  if (middle.detected) assert.ok(table[1].includes(`${Math.round(middle.meanThroughput.mean).toLocaleString('fr-FR')} ±`), 'tableau différent de l’export')
   // Étape 7a : comparaison de configurations, base obligatoire et vérifiée, plans nommés enregistrés.
   const planBox = (name) => dialog.getByRole('checkbox', { name, exact: true })
   await dialog.locator('input[name="plan-name"]').fill('Plan appliqué')
@@ -629,14 +636,14 @@ try {
   await dialog.getByRole('button', { name: 'Enregistrer le plan appliqué' }).click()
   await dialog.getByRole('status').filter({ hasText: 'Ma démo' }).waitFor()
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('kinesis.plans.v1')))[0].name, 'Ma démo')
-  await planBox('Compact · 8 rangées').check()
-  await fill({ fleets: '20, 60', replications: '2', seconds: '800', seed: '9' })
+  await planBox('Densité maximale · 48 × 32').check()
+  await fill({ fleets: '2, 4', replications: '2', seconds: '800', seed: '9' })
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
   await dialog.getByRole('alert').filter({ hasText: 'Choisir une base de normalisation' }).waitFor()
   await dialog.getByRole('radio', { name: 'Capacité de stockage égale' }).check()
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
-  await dialog.getByRole('alert').filter({ hasText: `Plan appliqué 512, Compact · 8 rangées ${storageSlots(PRESETS.dense)}` }).waitFor()
-  await planBox('Étendu · 10 rangées').check()
+  await dialog.getByRole('alert').filter({ hasText: `Plan appliqué ${storageSlots(DEFAULT_LAYOUT)}, Densité maximale · 48 × 32 ${storageSlots(PRESETS.dense)}` }).waitFor()
+  await planBox('Étendu · 64 × 40').check()
   assert.ok(await planBox('Ma démo').isDisabled(), 'quatrième configuration sélectionnable')
   await dialog.getByRole('radio', { name: 'Emprise au sol égale' }).check()
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
@@ -653,16 +660,16 @@ try {
   const compared = JSON.parse(await readFile(await compareDownload.path(), 'utf8'))
   const mc = compared.manifeste
   assert.deepEqual(mc.configurations.map((c) => [c.nom, c.emplacements, c.empriseCases]),
-    [['Plan appliqué', 512, 1536], ['Compact · 8 rangées', storageSlots(PRESETS.dense), 1536], ['Étendu · 10 rangées', storageSlots(PRESETS.large), 2560]])
+    [['Plan appliqué', storageSlots(DEFAULT_LAYOUT), 1536], ['Densité maximale · 48 × 32', storageSlots(PRESETS.dense), 1536], ['Étendu · 64 × 40', storageSlots(PRESETS.large), 2560]])
   assert.equal(compared.replications.length, 3 * 2 * 2)
-  const recomputed = [0, 1, 2].flatMap((c) => [20, 60].map((n) => analyzeFleet(compared.replications.filter((r) => r.configuration === c && r.fleet === n))))
+  const recomputed = [0, 1, 2].flatMap((c) => [2, 4].map((n) => analyzeFleet(compared.replications.filter((r) => r.configuration === c && r.fleet === n))))
   assert.deepEqual(compared.resultats, recomputed, 'comparaison non recalculable')
   const peaks = [0, 1, 2].map((c) => peak(recomputed.filter((r) => r.configuration === c)))
   assert.deepEqual(mc.configurations.map((c) => c.surLeFront), pareto(mc.configurations.map((c, i) => ({ slots: c.emplacements, area: c.empriseCases, throughput: peaks[i]?.meanThroughput.mean ?? NaN }))))
   // Mêmes graines pour toutes les configurations (nombres aléatoires communs).
   assert.deepEqual(new Set(compared.replications.map((r) => r.seed)), new Set(mc.grainesReplications))
   // Étape A, banc d'essai : cartes, ce qui varie, même protocole, front capacité/débit, valeurs du moteur.
-  await planBox('Compact · 8 rangées').uncheck(); await planBox('Étendu · 10 rangées').uncheck(); await planBox('Ma démo').check()
+  await planBox('Densité maximale · 48 × 32').uncheck(); await planBox('Étendu · 64 × 40').uncheck(); await planBox('Ma démo').check()
   await pilot('Ma démo', 'whole')
   assert.equal(await dialog.locator('.varies').getAttribute('data-varies'), '')
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
@@ -685,15 +692,18 @@ try {
   assert.deepEqual(bench.resultats, [0, 1].flatMap((c) => [2, 4].map((n) => analyzeFleet(bench.replications.filter((r) => r.configuration === c && r.fleet === n)))), 'banc non recalculable')
   assert.deepEqual(new Set(bench.replications.map((r) => r.seed)), new Set(replicationSeeds(3, 2)))
   assert.equal(await dialog.locator('.bench-front svg').count(), bench.resultats.some((r) => r.detected) ? 1 : 0, 'front capacité/débit absent')
-  await dialog.evaluate((e) => { e.querySelector('.campaign-body').scrollTop = 0 })
+  await dialog.evaluate((e) => { e.querySelector('.wb-main').scrollTop = 0; e.querySelector('.wb-sidebar-scroll').scrollTop = 0 })
   await page.screenshot({ path: fileURLToPath(new URL('./bench.png', import.meta.url)) })
-  await dialog.locator('.bench-front').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await dialog.evaluate((e) => {
+    const main = e.querySelector('.wb-main'), front = e.querySelector('.bench-front')
+    if (main && front) main.scrollTop += front.getBoundingClientRect().top - main.getBoundingClientRect().top - 16
+  })
   await page.screenshot({ path: fileURLToPath(new URL('./bench-results.png', import.meta.url)) })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth + 1), 'banc débordant sur mobile')
-  await dialog.evaluate((e) => { e.querySelector('.campaign-body').scrollTop = 0 })
+  await dialog.evaluate((e) => { e.querySelector('.wb-body').scrollTop = 0 })
   await page.screenshot({ path: fileURLToPath(new URL('./bench-mobile.png', import.meta.url)) })
-  await dialog.locator('.bench-front').evaluate((e) => e.scrollIntoView({ block: 'center' }))
+  await dialog.locator('.bench-front').scrollIntoViewIfNeeded()
   await page.screenshot({ path: fileURLToPath(new URL('./bench-results-mobile.png', import.meta.url)) })
   await page.setViewportSize({ width: 1280, height: 800 })
   console.log(`Banc d’essai vérifié : cartes, ce qui varie (pilotage), refus sans variation, même protocole et graines, 8 réplications identiques à Node, front ${bench.manifeste.configurations.map((c) => c.surLeFrontCapaciteDebit).join('/')}`)
@@ -710,11 +720,11 @@ try {
     exported.resultats.map((r) => `${r.fleet} robots ${Math.round(r.meanThroughput.mean)} ± ${Math.round(r.meanThroughput.half)} bacs/h (chauffe ${r.warmupSeconds} s${r.detected ? '' : ', non détectée'})`).join(', '))
   await page.setViewportSize({ width: 1280, height: 800 })
   // Plans nommés : mesures du plan, enregistrement, doublon refusé, comparaison à emprise égale.
-  await page.getByRole('button', { name: 'Construire', exact: true }).click()
+  await page.locator('#tab-concevoir').click()
   const editor = page.locator('section[aria-labelledby="editor-title"]')
   const dense = expected('skypod-dense'), airy = expected('skypod-flow')
   await editor.locator('[data-preset="skypod-dense"]').click()
-  await editor.locator('.plan-metrics').filter({ hasText: `${dense.slots} emplacements · sol libre ${Math.round(dense.freeShare * 100)} % · ${dense.fleet} robots au plus` }).waitFor()
+  await editor.locator('.plan-metrics').filter({ hasText: `${dense.slots} emplacements · occupé ${Math.round((1 - dense.freeShare) * 100)} % · sol libre ${Math.round(dense.freeShare * 100)} % · ${dense.fleet} robots au plus` }).waitFor()
   await page.screenshot({ path: fileURLToPath(new URL('./editor-aisles.png', import.meta.url)) })
   await editor.locator('[name="plan-save-name"]').fill('Dense')
   await editor.getByRole('button', { name: 'Enregistrer pour comparer' }).click()
@@ -738,18 +748,18 @@ try {
   if (densePaused) await page.getByRole('button', { name: 'Pause', exact: true }).click() // état attendu par la suite du check
   assert.ok(denseStats.totalMove > 0, 'flotte immobile sur le plan dense')
   await page.screenshot({ path: fileURLToPath(new URL('./layout-aisles.png', import.meta.url)) })
-  await page.locator('#tab-analyser').click()
+  await openBench(page)
   await planBox('Plan appliqué').uncheck()
   await planBox('Dense').check(); await planBox('Aéré').check()
   await pilot('Dense', 'whole'); await pilot('Aéré', 'whole')
   await dialog.getByRole('radio', { name: 'Emprise au sol égale' }).check()
-  await fill({ fleets: '20, 60', replications: '2', seconds: '800', seed: '3' })
+  await fill({ fleets: '2, 4', replications: '2', seconds: '800', seed: '3' })
   await dialog.getByRole('button', { name: 'Lancer la campagne' }).click()
   await campaignRows.nth(3).waitFor({ timeout: 60000 })
   const [aisleDownload] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: /Exporter/ }).click()])
   const aisleExport = JSON.parse(await readFile(await aisleDownload.path(), 'utf8'))
   assert.deepEqual(aisleExport.manifeste.configurations.map((c) => [c.nom, c.emplacements, c.empriseCases]), [['Dense', dense.slots, 1536], ['Aéré', airy.slots, 1536]])
-  assert.deepEqual(aisleExport.resultats, [0, 1].flatMap((c) => [20, 60].map((n) => analyzeFleet(aisleExport.replications.filter((r) => r.configuration === c && r.fleet === n)))))
+  assert.deepEqual(aisleExport.resultats, [0, 1].flatMap((c) => [2, 4].map((n) => analyzeFleet(aisleExport.replications.filter((r) => r.configuration === c && r.fleet === n)))))
   for (const name of ['Dense', 'Aéré']) await dialog.getByRole('button', { name: `Supprimer ${name}` }).click()
   await page.keyboard.press('Escape')
   await resetPlan(page)
@@ -775,7 +785,7 @@ try {
   const verdict = unverifiedVerdict(unverified)
   console.log(verdict.message)
   process.exitCode = verdict.exitCode
-  console.log('captures : web/check/scene-{20,100,300}.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, campaign*.png (dont campaign-compare), mobile.png; résultats : web/check/results.json')
+  console.log('captures : web/check/scene-{20,100}.png, stress-maximum.png, sweep*.png, climbing.png, transfer.png, robot-detail.png, bin-detail.png, layout-{dense,large}.png, editor*.png (dont editor-aisles), congestion*.png, campaign*.png (dont campaign-compare), mobile.png; résultats : web/check/results.json')
 } finally {
   await browser?.close()
   if (server.exitCode === null) await new Promise((resolve) => {

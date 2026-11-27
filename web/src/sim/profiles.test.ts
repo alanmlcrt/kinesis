@@ -147,8 +147,9 @@ test('ascenseurs : vitesse verticale, gaine unique lente et horizon refusé', ()
 })
 
 test('profils à 300 robots : sécurité, conservation et budgets', () => {
+  const wide = regularLayout(80, 64, 10, 20, 4, 6)
   for (const profile of ['lifts', 'autostore'] as const) {
-    const s = createSim(1, 300, withProfile(DEFAULT_LAYOUT, profile))
+    const s = createSim(1, 300, withProfile(wide, profile))
     for (let i = 0; i < 5000; i++) { step(s); invariant(s) }
     assert.ok(s.robots.some((r) => r.visits > 0))
     assert.ok(s.controlStats.operations <= s.controlStats.searches * s.control.budget)

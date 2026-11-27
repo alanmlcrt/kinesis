@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DEFAULT_LAYOUT, editLayout, resizeLayout, storageSlots, TEMPLATES, templateLayout, withProfile, parseConfiguration, PRESETS, regularLayout, validateLayout, type Layout } from './layout.ts'
+import { DEFAULT_LAYOUT, editLayout, layoutMetrics, resizeLayout, storageSlots, TEMPLATES, templateLayout, withProfile, parseConfiguration, PRESETS, regularLayout, validateLayout, type Layout } from './layout.ts'
 import { GEOMETRY, LEVEL_HEIGHT } from './geometry.ts'
 import { createSim, step, onGround } from './sim.ts'
 import { DEFAULT_CONTROL } from './control.ts'
@@ -90,25 +90,26 @@ test('remplissage à graine fixe, proximité des stations et isolation du brouil
 })
 
 test('édition de travée/station et contrôle des chevauchements, bordures et capacité', () => {
-  const initial = structuredClone(DEFAULT_LAYOUT)
-  const added = editLayout(initial, 'rack', 2, 2)
+  const initial = regularLayout(48, 32, 4, 16, 4, 4)
+  const added = editLayout(initial, 'rack', 2, 18)
   assert.equal(added.racks.length, initial.racks.length + 1)
   assert.equal(initial.racks.length, 64)
-  assert.throws(() => editLayout(added, 'station', 2, 2), /chevauchent/)
-  assert.throws(() => editLayout(added, 'rack', 2, 2), /chevauchent/)
-  assert.throws(() => editLayout(added, 'rack', 4, 2), /chevauchent/, 'rayonnage partagé entre deux allées')
-  assert.equal(editLayout(added, 'rack', 10, 2).racks.length, 66, 'allées voisines à 4 cellules : rayonnages dos à dos')
+  assert.throws(() => editLayout(added, 'station', 2, 18), /chevauchent/)
+  assert.throws(() => editLayout(added, 'rack', 2, 18), /chevauchent/)
+  assert.throws(() => editLayout(added, 'rack', 4, 18), /chevauchent/, 'rayonnage partagé entre deux allées')
+  assert.equal(editLayout(added, 'rack', 10, 18).racks.length, 66, 'allées voisines à 4 cellules : rayonnages dos à dos')
   assert.throws(() => editLayout(initial, 'rack', 46, 2), /hors/)
-  assert.throws(() => editLayout(initial, 'station', 3, 2), /paires/)
-  assert.equal(editLayout(added, 'rack', 5, 2).racks.length, 66, '2025+ : rayonnages dos à dos, allées à 3 cellules')
-  assert.throws(() => editLayout({ ...initial, generation: 'classic' }, 'rack', 5, 2), /paires/)
-  assert.deepEqual(editLayout(added, 'erase', 3, 2), initial, 'la gomme retire la travée dont le rayonnage couvre la cellule')
-  assert.deepEqual(editLayout(added, 'erase', 1, 3), added, 'cellule voisine : rien à retirer')
-  // Remplissage automatique : rangées et stations réparties jusqu'au bord droit (plus de colonne vide).
-  const spread = regularLayout(48, 32, 8, 24, 4, 4)
-  assert.deepEqual([...new Set(spread.racks.map((p) => p.x))], [4, 10, 16, 22, 26, 32, 38, 44])
+  assert.throws(() => editLayout(initial, 'station', 3, 18), /paires/)
+  assert.equal(editLayout(added, 'rack', 5, 18).racks.length, 66, '2025+ : rayonnages dos à dos, allées à 3 cellules')
+  assert.throws(() => editLayout({ ...initial, generation: 'classic' }, 'rack', 5, 18), /pairs/)
+  assert.deepEqual(editLayout(added, 'erase', 3, 18), initial, 'la gomme retire la travée dont le rayonnage couvre la cellule')
+  assert.deepEqual(editLayout(added, 'erase', 1, 19), added, 'cellule voisine : rien à retirer')
+  // Remplissage automatique : rangées jointives jusqu'au bord droit (y compris 15 rangées en 2025+).
+  const spread = regularLayout(48, 32, 15, 27, 4, 4)
+  assert.equal(spread.racks.length, 15 * 27)
+  assert.deepEqual([...new Set(spread.racks.map((p) => p.x))], [2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38, 41, 44])
   assert.deepEqual(spread.stations.map((p) => p.x), [0, 16, 30, 46])
-  const removed = editLayout(added, 'erase', 2, 2)
+  const removed = editLayout(added, 'erase', 2, 18)
   assert.deepEqual(removed, initial)
   const station = editLayout(initial, 'station', 0, 0)
   assert.equal(station.stations.length, 5)
@@ -123,10 +124,10 @@ test('édition de travée/station et contrôle des chevauchements, bordures et c
 
 test('redimensionnement depuis la matrice : stations du bord suivies, stockage hors sol retiré', () => {
   const wider = resizeLayout(DEFAULT_LAYOUT, 60, 40)
-  assert.deepEqual(wider.stations.map((p) => p.z), [36, 36, 36, 36])
+  assert.deepEqual(wider.stations.map((p) => p.z), [38, 38, 38, 38])
   assert.equal(wider.racks.length, DEFAULT_LAYOUT.racks.length)
   const narrow = resizeLayout(DEFAULT_LAYOUT, 30, 32)
-  assert.ok(narrow.racks.every((p) => p.x <= 26) && narrow.racks.length === 48)
+  assert.ok(narrow.racks.every((p) => p.x <= 26) && narrow.racks.length === 8 * 24)
   assert.equal(narrow.stations.length, 3)
   assert.deepEqual(resizeLayout(wider, 48, 32), DEFAULT_LAYOUT)
   assert.throws(() => resizeLayout(DEFAULT_LAYOUT, 47, 32), /paires/)
@@ -136,8 +137,8 @@ test('redimensionnement depuis la matrice : stations du bord suivies, stockage h
 test('rangées continues : travées sur toutes les lignes, cycles complets et déterminisme dans les quatre architectures', () => {
   const base = regularLayout(24, 20, 3, 12, 2, 2)
   assert.deepEqual(base.racks.filter((p) => p.x === 4).map((p) => p.z), Array.from({ length: 12 }, (_, i) => 2 + i))
-  assert.equal(editLayout(editLayout(DEFAULT_LAYOUT, 'rack', 6, 24), 'rack', 6, 25).racks.length, 66, 'rangée prolongée sur une ligne paire puis impaire')
-  assert.throws(() => editLayout(DEFAULT_LAYOUT, 'rack', 6, 9), /chevauchent/)
+  assert.equal(editLayout(editLayout(DEFAULT_LAYOUT, 'rack', 2, 27), 'rack', 2, 28).racks.length, DEFAULT_LAYOUT.racks.length + 2, 'rangée prolongée sur une ligne impaire puis paire')
+  assert.throws(() => editLayout(DEFAULT_LAYOUT, 'rack', 2, 9), /chevauchent/)
   assert.throws(() => editLayout(DEFAULT_LAYOUT, 'station', 4, 3), /paires/)
   for (const plan of [base, { ...base, generation: 'classic' as const }, withProfile(base, 'lifts'), withProfile(base, 'autostore')]) {
     const a = createSim(3, 6, plan), b = createSim(3, 6, plan)
@@ -150,22 +151,26 @@ test('rangées continues : travées sur toutes les lignes, cycles complets et d�
 
 test('Skypod : un robot au sol traverse l’allée de grimpe pendant qu’un autre grimpe au-dessus', () => {
   const below = (s: ReturnType<typeof createSim>) => s.robots.some((a) => a.level > 0 && s.robots.some((b) => b.level === 0 && b.x === a.x && b.z === a.z))
-  for (const plan of [PRESETS.dense, { ...PRESETS.dense, generation: 'classic' as const }]) {
-    const s = createSim(5, 80, plan)
+  for (const plan of [PRESETS.dense, templateLayout('classic-back', 48, 32, 4, 4)]) {
+    const s = createSim(5, Math.min(72, validateLayout(plan)), plan)
     let seen = false
     for (let i = 0; i < 20000 && !seen; i++) { step(s); seen = below(s) }
     assert.ok(seen, `${plan.generation ?? '2025+'} : aucun passage sous un robot en montée`)
   }
 })
 
-test('modèles par technologie : plans valides à toute taille raisonnable, cycles complets', () => {
+test('modèles par technologie et plans par défaut : haute occupation du sol et cycles complets', () => {
+  assert.ok(1 - layoutMetrics(DEFAULT_LAYOUT).freeShare >= 0.65, 'plan par défaut doit occuper ≥ 65 % du sol')
+  assert.ok(layoutMetrics(DEFAULT_LAYOUT).fleet >= 100, 'plan par défaut doit accueillir ≥ 100 robots')
+  assert.ok(1 - layoutMetrics(PRESETS.dense).freeShare >= 0.78, 'preset dense doit occuper ≥ 78 % du sol')
+  assert.ok(1 - layoutMetrics(PRESETS.large).freeShare >= 0.69, 'preset étendu doit occuper ≥ 69 % du sol')
   for (const t of TEMPLATES) {
     for (const [w, d] of [[24, 20], [48, 32], [80, 64]]) {
-      // Grille AutoStore pleine sur le plus grand sol : au-delà de la limite de 2 500 piles, refus explicite.
-      if (t.architecture === 'autostore' && w === 80) { assert.throws(() => templateLayout(t.id, w, d, 2, 4), /2 500 au plus/); continue }
       const plan = templateLayout(t.id, w, d, 2, 4)
+      if (t.architecture === 'autostore') assert.equal(plan.racks.length, Math.min(2500, (w - 4) * (d - 5)))
       assert.equal(plan.profile ?? 'skypod', t.architecture === 'classic' ? 'skypod' : t.architecture === 'skypod' ? 'skypod' : t.architecture)
       assert.equal(plan.generation === 'classic', t.architecture === 'classic')
+      if (w === 48 && d === 32) assert.ok(1 - layoutMetrics(plan).freeShare >= 0.53, `${t.id} trop peu dense : ${Math.round((1 - layoutMetrics(plan).freeShare) * 100)} %`)
     }
     const s = createSim(2, 6, templateLayout(t.id, 24, 20, 2, 4))
     for (let i = 0; i < 30000 && !s.robots.every((r) => r.returns > 0); i++) step(s)

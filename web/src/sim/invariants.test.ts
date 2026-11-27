@@ -7,6 +7,7 @@ import { GEOMETRY } from './geometry.ts'
 // Vérifier les tableaux complets, pas seulement les cellules pointées par les robots.
 function assertState(s: State): void {
   assert.equal(s.robots.reduce((n, r) => n + r.lostSteps, 0), s.lostSteps, 'temps perdu par robot ≠ total')
+  assert.ok(s.stationBusySteps >= 0 && s.stationBusySteps <= s.stations.length * s.tick, 'occupation station hors bornes')
   const occupied = Array(s.floor.length).fill(-1), reserved = Array(s.floor.length).fill(-1)
   const carriers = new Set<number>(), slots = new Set<string>()
   for (const r of s.robots) {

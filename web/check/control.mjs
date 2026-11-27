@@ -18,10 +18,10 @@ export async function checkControl({ page, measure }) {
   await start()
   await dialog.getByRole('alert').filter({ hasText: 'Choisir capacité ou emprise égale' }).waitFor()
   await dialog.getByRole('radio', { name: 'Emprise au sol égale', exact: true }).check()
-  await dialog.getByRole('checkbox', { name: 'Compact · 8 rangées' }).check()
+  await dialog.getByRole('checkbox', { name: 'Densité maximale · 48 × 32' }).check()
   await start()
   await dialog.getByRole('alert').filter({ hasText: 'Choisir un seul plan' }).waitFor()
-  await dialog.getByRole('checkbox', { name: 'Compact · 8 rangées' }).uncheck()
+  await dialog.getByRole('checkbox', { name: 'Densité maximale · 48 × 32' }).uncheck()
   await fill({ 'control-horizon': '33' }); await start()
   await dialog.getByRole('alert').filter({ hasText: 'Pilotage' }).waitFor()
   await fill({ 'control-horizon': '8', seed: '' }); await start()
@@ -84,16 +84,17 @@ export async function checkControl({ page, measure }) {
   }
   const show = async () => dialog.evaluate((e) => {
     e.scrollTop = 0
-    const body = e.querySelector('.campaign-body'), heading = [...body.querySelectorAll('h2')].find((h) => h.textContent === 'Coût de calcul du pilotage')
-    body.scrollTop += heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 24
+    const body = e.querySelector('.wb-main'), heading = [...e.querySelectorAll('h2')].find((h) => h.textContent === 'Coût de calcul du pilotage')
+    if (body && heading) body.scrollTop += heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 24
+    else heading?.scrollIntoView({ block: 'start' })
   })
   await show()
   await page.screenshot({ path: fileURLToPath(new URL('./control.png', import.meta.url)) })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
-  await dialog.evaluate((e) => { e.scrollTop = 0; e.querySelector('.campaign-body').scrollTop = 0 })
+  await dialog.evaluate((e) => { e.scrollTop = 0; e.querySelector('.wb-body').scrollTop = 0; e.querySelector('.wb-sidebar-scroll').scrollTop = 0 })
   await page.screenshot({ path: fileURLToPath(new URL('./control-settings-mobile.png', import.meta.url)) })
-  await show()
+  await dialog.locator('h2', { hasText: 'Coût de calcul du pilotage' }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: fileURLToPath(new URL('./control-mobile.png', import.meta.url)) })
   await page.keyboard.press('Escape')
   assert.equal(await page.evaluate(() => document.activeElement.id), 'tab-simulation')

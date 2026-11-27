@@ -38,7 +38,8 @@ function invariant(s: State): void {
 }
 
 test('pilotage : paramètres refusés à la frontière de simulation et de campagne', () => {
-  for (const bad of [{ method: 'bad' }, { horizon: 0 }, { horizon: 33 }, { horizon: NaN }, { budget: 99 }, { budget: 1e6 + 1 }, { budget: 1.5 }]) {
+  for (const bad of [{ method: 'bad' }, { horizon: 0 }, { horizon: 33 }, { horizon: NaN }, { budget: 99 }, { budget: 1e6 + 1 }, { budget: 1.5 },
+    { replan: 0 }, { replan: 9 }, { serviceSteps: 0 }, { serviceSteps: 301 }, { handlingSteps: 4 }, { handlingSteps: 61 }, { climbSteps: 6 }, { climbSteps: 41 }]) {
     const control = { ...DEFAULT_CONTROL, ...bad } as typeof DEFAULT_CONTROL
     assert.throws(() => validateControl(control), /Pilotage/)
     assert.throws(() => createSim(1, 2, DEFAULT_LAYOUT, control), /Pilotage/)
@@ -146,6 +147,39 @@ test('campagne : séries et opérations identiques au moteur, méthodes actuelle
 })
 
 test('fenêtre : flotte de 300 robots, réservations et occupations sûres', () => {
-  const s = createSim(0xffffffff, 300, DEFAULT_LAYOUT, windowControl)
+  const s = createSim(0xffffffff, 300, regularLayout(48, 32, 4, 16, 4, 4), windowControl)
   for (let i = 0; i < 300; i++) { step(s); invariant(s) }
+})
+
+test('RHCR replan et durées cinématiques optionnelles : compatibilité, déterminisme, reprise et invariants', () => {
+  const layout = regularLayout(16, 16, 2, 3, 2, 2)
+  const rhcrDefault = createSim(3, 4, layout, { ...DEFAULT_CONTROL, method: 'rhcr' })
+  const rhcrOne = createSim(3, 4, layout, { ...DEFAULT_CONTROL, method: 'rhcr', replan: 1 })
+  const rhcrFour = createSim(3, 4, layout, { ...DEFAULT_CONTROL, method: 'rhcr', replan: 4 })
+  for (let i = 0; i < 1500; i++) {
+    step(rhcrDefault); step(rhcrOne); step(rhcrFour)
+    invariant(rhcrFour)
+  }
+  // replan = 1 identique à l'omission (seul le champ control.replan diffère).
+  assert.deepEqual({ ...rhcrDefault, control: rhcrOne.control }, rhcrOne)
+  assert.ok(rhcrFour.controlStats.searches < rhcrOne.controlStats.searches, 'replan > 1 réduit le nombre de replanifications')
+
+  // Durées optionnelles : serviceSteps, handlingSteps, climbSteps → continuité ≤ 0,2/pas, reprise JSON, occupation station exacte.
+  const timed = createSim(2, 4, layout, { ...DEFAULT_CONTROL, serviceSteps: 30, handlingSteps: 15, climbSteps: 20 })
+  const pos = timed.robots.map((r) => { const p = { x: 0, y: 0, z: 0 }; robotPosition(timed, r, p); return p })
+  for (let i = 0; i < 4000; i++) {
+    step(timed)
+    assert.ok(timed.stationBusySteps <= timed.stations.length * timed.tick)
+    for (const r of timed.robots) {
+      const p = { x: 0, y: 0, z: 0 }; robotPosition(timed, r, p)
+      assert.ok(Math.hypot(p.x - pos[r.id].x, p.y - pos[r.id].y, p.z - pos[r.id].z) <= .2 + 1e-9)
+      pos[r.id] = p
+    }
+  }
+  assert.ok(timed.robots.every((r) => r.visits >= 1))
+  const minBusy = timed.robots.reduce((n, r) => n + r.visits, 0) * 30
+  assert.ok(timed.stationBusySteps >= minBusy, `serviceSteps=30 : ${timed.stationBusySteps} < ${minBusy}`)
+  const copy = JSON.parse(JSON.stringify(timed)) as State
+  for (let i = 0; i < 200; i++) { step(timed); step(copy) }
+  assert.deepEqual(timed, copy)
 })

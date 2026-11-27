@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { analyzeFleet, runReplication } from '../src/sim/campaign.ts'
-import { expected, resetPlan } from './plans.mjs'
+import { expected, openBench, resetPlan } from './plans.mjs'
 
 export async function checkClassic({ page, measure, assertRenderedPlan }) {
   const editor = page.locator('section[aria-labelledby="editor-title"]')
-  await page.getByRole('button', { name: 'Construire', exact: true }).click()
+  await page.locator('#tab-concevoir').click()
   const generation = { value: () => editor.locator('[name="architecture"]:checked').inputValue(), el: editor.locator('[name="architecture"]').first(),
     select: (g) => editor.locator(`[name="architecture"][value="${g === '2025+' ? 'skypod' : g}"]`).check() }
   await editor.locator('[name="architecture"][value="skypod"]').focus()
@@ -18,7 +18,7 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   assert.equal(await editor.locator('[name="width"]').getAttribute('aria-invalid'), 'true', 'largeur hors bornes non signalée')
   await editor.locator('svg.plan[aria-label^="Plan 48 par 32"]').waitFor()
   await editor.locator('[name="width"]').fill('48')
-  await editor.locator('.plan-metrics').filter({ hasText: `${plan.slots} emplacements · sol libre ${Math.round(plan.freeShare * 100)} % · ${plan.fleet} robots au plus` }).waitFor()
+  await editor.locator('.plan-metrics').filter({ hasText: `${plan.slots} emplacements · occupé ${Math.round((1 - plan.freeShare) * 100)} % · sol libre ${Math.round(plan.freeShare * 100)} % · ${plan.fleet} robots au plus` }).waitFor()
   await generation.el.scrollIntoViewIfNeeded()
   await page.screenshot({ path: fileURLToPath(new URL('./editor-classic.png', import.meta.url)) })
   const save = async (name) => {
@@ -53,8 +53,7 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   const stats = await measure(5)
   assert.ok(stats.totalMove > 0 && stats.binMove > 0, 'cycle classique affiché immobile')
   await assertRenderedPlan()
-  const congestion = page.locator('details.congestion')
-  if (await congestion.getAttribute('open') !== null) await congestion.locator('summary').click()
+  if (await page.locator('.inspector-close').count()) await page.locator('.inspector-close').click()
   await page.screenshot({ path: fileURLToPath(new URL('./layout-classic.png', import.meta.url)) })
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
   const paused = await measure(.5)
@@ -75,8 +74,8 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   assert.equal(marked, plan.blocked, 'rayonnages et dos à dos bloqués au sol')
   const memory = () => page.evaluate(() => ({ ...window.kinesisView.gl.info.memory }))
   const classicMemory = await memory()
-  assert.ok(await page.locator('.panel summary').textContent().then((s) => s.includes('classique')))
-  await page.locator('#tab-analyser').click()
+  assert.ok(await page.locator('.dock-info-wrap button').textContent().then((s) => s.includes('classique')))
+  await openBench(page)
   const dialog = page.locator('section[aria-labelledby="campaign-title"]')
   const box = (name) => dialog.getByRole('checkbox', { name, exact: true })
   await box('Plan appliqué').uncheck()
@@ -98,7 +97,7 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   for (const name of ['Classique', '2025+']) await dialog.getByRole('button', { name: `Supprimer ${name}` }).click()
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('button', { name: 'Construire', exact: true }).click()
+  await page.locator('#tab-concevoir').click()
   assert.equal(await generation.value(), 'classic')
   assert.ok(await editor.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'éditeur classique déborde sur mobile')
   await generation.el.scrollIntoViewIfNeeded()
@@ -112,7 +111,7 @@ export async function checkClassic({ page, measure, assertRenderedPlan }) {
   assert.equal(await page.evaluate(() => Boolean(window.kinesisView.scene.getObjectByName('blocked-floor'))), false, 'emprise classique résiduelle')
   const modernMemory = await memory()
   for (const next of ['classic', '2025+']) {
-    await page.getByRole('button', { name: 'Construire', exact: true }).click()
+    await page.locator('#tab-concevoir').click()
     await generation.select(next)
     await editor.getByRole('button', { name: 'Appliquer le plan →' }).click()
     await page.waitForFunction((g) => window.kinesis.sim.layout.generation === g, next)

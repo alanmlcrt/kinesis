@@ -37,6 +37,8 @@ export type State = {
   occupied: number[]; reserved: number[]; parent: number[]; queue: number[]
   // Temps perdu en pas, par case et par niveau (index level * cellules + case) ; totaux du run.
   lost: number[]; lostSteps: number; freeSteps: number
+  // Mesure seule : nombre cumulé de pas-station passés en phase de service (occupation des stations).
+  stationBusySteps: number
   control: Control; controlStats: ControlStats
   // Gaines : titulaire pendant la traversée verticale, file d'attente au pied (ordre d'arrivée).
   lifts: { cell: number; owner: number; queue: number[] }[]; stacks: number[][]; buffers: number[][]
@@ -51,7 +53,12 @@ export const surfaceLevel = (s: State) => s.layout.profile === 'autostore' ? s.l
 export const elevation = (s: State, level: number) => s.layout.profile === 'autostore' ? Math.max(0, level - 1) * .5 : level * LEVEL_HEIGHT
 const stockNode = (s: State, b: Bin) => s.columns[b.column].cell + (s.layout.profile === 'lifts' ? b.level * s.width * s.depth : 0)
 const lostNode = (s: State, node: number) => s.layout.profile === 'autostore' ? surfaceLevel(s) * s.width * s.depth + node : node
-const handleSteps = (s: State, r: Robot, b: Bin) => s.layout.profile === 'autostore' ? HANDLING_STEPS + (s.levels + 1 - (r.phase === 'put' ? r.dropBuffer ? s.buffers[r.id].length + 1 : s.stacks[b.column].length + 1 : b.bufferBy === -1 ? b.level : b.bufferLevel)) * STEPS_PER_LEVEL : HANDLING_STEPS
+const serviceSteps = (s: State) => s.control.serviceSteps ?? HANDLING_STEPS
+const handlingSteps = (s: State) => s.control.handlingSteps ?? HANDLING_STEPS
+const climbSteps = (s: State) => s.control.climbSteps ?? STEPS_PER_LEVEL
+const handleSteps = (s: State, r: Robot, b: Bin) => s.layout.profile === 'autostore'
+  ? handlingSteps(s) + (s.levels + 1 - (r.phase === 'put' ? r.dropBuffer ? s.buffers[r.id].length + 1 : s.stacks[b.column].length + 1 : b.bufferBy === -1 ? b.level : b.bufferLevel)) * climbSteps(s)
+  : handlingSteps(s)
 
 function random(s: State): number {
   let t = (s.rng = (s.rng + 0x6d2b79f5) | 0)
@@ -74,7 +81,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   const floor = layoutFloor(plan), nodes = floor.length
   const s: State = { width, depth, levels, layout: plan, seed, rng: seed, tick: 0, robots: [], columns: [], bins: [], stations: [],
     floor, occupied: Array(nodes).fill(-1), reserved: Array(nodes).fill(-1), parent: Array(nodes).fill(-1), queue: Array(nodes).fill(0),
-    lost: Array((levels + (plan.profile === 'autostore' ? 2 : 1)) * cells).fill(0), lostSteps: 0, freeSteps: 0, control: { ...control }, controlStats: { operations: 0, searches: 0, exhausted: 0 },
+    lost: Array((levels + (plan.profile === 'autostore' ? 2 : 1)) * cells).fill(0), lostSteps: 0, freeSteps: 0, stationBusySteps: 0, control: { ...control }, controlStats: { operations: 0, searches: 0, exhausted: 0 },
     lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1, queue: [] })), stacks: [], buffers: [], pick: [] }
   for (const { x, z } of plan.racks) {
       const cell = z * width + x
@@ -236,7 +243,7 @@ export function step(s: State): void {
     }
     const b = r.bin === -1 ? undefined : s.bins[r.bin]
     if (r.phase === 'upTake' || r.phase === 'upPut' || r.phase === 'downTake' || r.phase === 'downPut') {
-      if (++r.progress < STEPS_PER_LEVEL) continue
+      if (++r.progress < climbSteps(s)) continue
       const up = r.phase === 'upTake' || r.phase === 'upPut', cell = s.columns[r.column].cell
       // Redescendre au sol seulement si la cellule est libre et hors de tout trajet engagé.
       if (!up && r.level === 1 && (s.occupied[cell] !== -1 || s.reserved[cell] !== -1 ||
@@ -264,7 +271,8 @@ export function step(s: State): void {
       } else if (auto) putAuto(s, r, b!)
       else { b!.carrier = -1; b!.reservedBy = -1; phase(r, direct ? 'home' : 'downPut') }
     } else if (r.phase === 'service') {
-      if (++r.progress === HANDLING_STEPS) { r.visits++; phase(r, 'bufferToReturn') }
+      s.stationBusySteps++
+      if (++r.progress >= serviceSteps(s)) { r.visits++; phase(r, 'bufferToReturn') }
     } else if (s.tick % 10 === r.id % 10) {
       if (r.phase === 'idle') {
         // Anti-famine : au plus LEAD cycles d'avance sur le robot le plus lent (avant : 0, la flotte attendait le dernier).
@@ -313,8 +321,8 @@ export function robotPosition(s: State, r: Robot, out: Position): void {
     out.x += (c % s.width - r.x) * f
     out.z += (Math.floor(c % cells / s.width) - r.z) * f
     if (s.layout.profile === 'lifts') out.y += (elevation(s, Math.floor(c / cells)) - elevation(s, r.level)) * f
-  } else if (r.phase === 'upTake' || r.phase === 'upPut') out.y += LEVEL_HEIGHT * r.progress / STEPS_PER_LEVEL
-  else if (r.phase === 'downTake' || r.phase === 'downPut') out.y -= LEVEL_HEIGHT * r.progress / STEPS_PER_LEVEL
+  } else if (r.phase === 'upTake' || r.phase === 'upPut') out.y += LEVEL_HEIGHT * r.progress / climbSteps(s)
+  else if (r.phase === 'downTake' || r.phase === 'downPut') out.y -= LEVEL_HEIGHT * r.progress / climbSteps(s)
 }
 
 export function binPosition(s: State, b: Bin, out: Position): void {
@@ -340,7 +348,7 @@ export function binPosition(s: State, b: Bin, out: Position): void {
       }
       return
     }
-    const f = handler.progress / HANDLING_STEPS
+    const f = handler.progress / handlingSteps(s)
     const x = col.cell % s.width, stock = x + b.side * GEOMETRY.stockOffsetX
     out.x = handler.phase === 'take' ? stock + (x - stock) * f : x + (stock - x) * f
   }

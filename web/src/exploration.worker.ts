@@ -1,9 +1,11 @@
-import { runReplication } from './sim/campaign.ts'
-import type { explorationJobs } from './sim/exploration.ts'
+import { runReplication, type CampaignJob } from './sim/campaign.ts'
 
-self.onmessage = (e: MessageEvent<ReturnType<typeof explorationJobs>[number]>) => {
+self.onmessage = (e: MessageEvent<CampaignJob>) => {
   try {
     const j = e.data
-    self.postMessage({ type: 'done', replication: runReplication(j.layout, j.fleet, j.seed, j.seconds, j.configuration) })
+    const start = performance.now()
+    const replication = runReplication(j.layout, j.fleet, j.seed, j.seconds, j.configuration, j.control)
+    const seconds = (performance.now() - start) / 1000
+    self.postMessage({ type: 'done', replication, seconds })
   } catch (e) { self.postMessage({ type: 'error', message: (e as Error).message }) }
 }

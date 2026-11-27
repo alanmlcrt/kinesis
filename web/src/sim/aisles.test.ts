@@ -7,9 +7,9 @@ const base: AisleSpec = { width: 48, depth: 32, levels: 4, block: 2, aisle: 3, c
 
 test('implantation par allées : géométrie des rangées, allées transversales, stations', () => {
   const dense = aisleLayout({ ...base, block: 12, aisle: 1, front: 0 })
-  assert.deepEqual([...new Set(dense.racks.map((r) => r.x))], [4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34, 37, 41, 44], 'rayonnages dos à dos ; allée de 1 après 12 rangées')
-  // Blocs de 2 rangées : pas de 3 dans le bloc (jointif), 3 + allée entre blocs ; pas de 4 en classique.
-  assert.deepEqual([...new Set(aisleLayout(base).racks.map((r) => r.x))], [4, 7, 13, 16, 22, 25, 31, 34, 40, 43])
+  assert.deepEqual([...new Set(dense.racks.map((r) => r.x))], [2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 39, 42], 'rayonnages dos à dos dès x = 2 ; allée de 1 après 12 rangées')
+  // Blocs de 2 rangées : pas de 3 dans le bloc (jointif dès x = 2), 3 + allée entre blocs ; pas de 4 dès x = 4 en classique.
+  assert.deepEqual([...new Set(aisleLayout(base).racks.map((r) => r.x))], [2, 5, 11, 14, 20, 23, 29, 32, 38, 41])
   assert.deepEqual([...new Set(aisleLayout({ ...base, generation: 'classic' }).racks.map((r) => r.x))], [4, 8, 14, 18, 24, 28, 34, 38, 44])
   const crossed = aisleLayout({ ...base, cross: 3 })
   const zs = [...new Set(crossed.racks.map((r) => r.z))]

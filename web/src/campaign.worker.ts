@@ -10,7 +10,7 @@ self.onmessage = (e: MessageEvent<CampaignParams>) => {
       const now = performance.now()
       timings.push({ configuration: r.configuration, fleet: r.fleet, seed: r.seed, seconds: (now - start) / 1000 })
       start = now
-      self.postMessage({ type: 'progress', done, total })
+      self.postMessage({ type: 'progress', done, total, configuration: r.configuration, fleet: r.fleet, seed: r.seed })
     })
     self.postMessage({ type: 'done', ...out, timings })
   } catch (error) {

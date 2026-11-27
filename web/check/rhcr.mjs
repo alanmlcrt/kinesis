@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { runReplication } from '../src/sim/campaign.ts'
+import { resetPlan } from './plans.mjs'
 
 // Le pilotage se choisit dans Concevoir (carte « Pilotage des robots ») puis s'applique avec le plan.
 async function pilot(page, method) {
@@ -28,14 +29,25 @@ export async function checkRhcr({ page, measure }) {
   await page.screenshot({ path: fileURLToPath(new URL('./rhcr-live.png', import.meta.url)) })
   const fleets = []
   for (const fleet of [100, 300]) {
-    await page.getByLabel('Robots', { exact: true }).first().selectOption(String(fleet))
+    if (fleet === 300) {
+      await page.locator('#tab-concevoir').click()
+      const editor = page.locator('.editor')
+      await editor.locator('.regular-settings summary').click()
+      for (const [name, value] of Object.entries({ width: '80', depth: '64', rows: '12', bays: '20' })) {
+        await editor.locator(`[name="${name}"]`).fill(value)
+      }
+      await editor.getByRole('button', { name: 'Générer le plan' }).click()
+      await editor.getByRole('button', { name: 'Appliquer le plan →' }).click()
+    }
+    await page.getByLabel('Robots', { exact: true }).first().fill(String(fleet))
+    await page.waitForFunction((n) => window.kinesis?.mesh.count === n, fleet)
     await page.getByRole('button', { name: 'Lecture', exact: true }).click()
     const stats = await measure(2)
     assert.ok(stats.totalMove > 0)
     fleets.push({ fleet, ...stats })
     await page.getByRole('button', { name: 'Pause', exact: true }).click()
   }
-  await page.getByLabel('Robots', { exact: true }).first().selectOption('20')
+  await resetPlan(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: fileURLToPath(new URL('./rhcr-live-mobile.png', import.meta.url)) })
   await page.setViewportSize({ width: 1280, height: 800 })

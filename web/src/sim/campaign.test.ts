@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeFleet, interval, marginalGains, mser5, pareto, peak, replicationSeeds, resultsCsv, runReplication, validateCampaign, WINDOW_STEPS, type FleetResult, type Replication } from './campaign.ts'
+import { analyzeCampaign, analyzeFleet, campaignJobs, interval, marginalGains, mser5, pareto, peak, replicationSeeds, resultsCsv, runCampaign, runReplication, validateCampaign, WINDOW_STEPS, type FleetResult, type Replication } from './campaign.ts'
 import { createSim, step } from './sim.ts'
 import { DEFAULT_LAYOUT, PRESETS, regularLayout } from './layout.ts'
 
@@ -45,6 +45,8 @@ test('réplication : déterministe et identique au moteur pas à pas', () => {
   assert.equal(total(rep.cycles), s.robots.reduce((x, r) => x + r.returns, 0))
   assert.equal(total(rep.cycleSteps), s.robots.reduce((x, r) => x + r.cycleSteps, 0))
   assert.equal(total(rep.idle), s.robots.reduce((x, r) => x + r.idleSteps, 0))
+  assert.equal(total(rep.stationBusy!), s.stationBusySteps)
+  assert.equal(rep.stations, s.stations.length)
 })
 
 test('analyse d’une flotte : chauffe commune la plus longue, débit et ratio après chauffe', () => {
@@ -177,7 +179,7 @@ test('base de normalisation : obligatoire pour comparer, vérifiée sur les plan
   assert.throws(() => validateCampaign({ ...p, configurations: [demo, dense], base: null }), /base de normalisation/)
   // Démo et Compact : même emprise 48 × 32, capacités 512 et 1 536 emplacements.
   validateCampaign({ ...p, configurations: [demo, dense], base: 'footprint' })
-  assert.throws(() => validateCampaign({ ...p, configurations: [demo, dense], base: 'capacity' }), /Démo 512, Compact 1536/)
+  assert.throws(() => validateCampaign({ ...p, configurations: [demo, dense], base: 'capacity' }), /Démo 2688, Compact 3240/)
   assert.throws(() => validateCampaign({ ...p, configurations: [demo, large], base: 'footprint' }), /Emprises différentes/)
   validateCampaign({ ...p, configurations: [demo, dense, large], base: 'pareto' })
   validateCampaign({ ...p, configurations: [demo, { name: 'Démo bis', layout: { ...DEFAULT_LAYOUT, fill: 50 } }], base: 'capacity' })
@@ -193,4 +195,24 @@ test('front de Pareto et débit maximal mesuré', () => {
   const r = (fleet: number, mean: number, detected = true) => ({ fleet, detected, meanThroughput: { mean, half: 1 } }) as FleetResult
   assert.equal(peak([r(10, 100), r(50, 300), r(100, 500, false), r(150, 280)])!.fleet, 50)
   assert.equal(peak([r(10, 100, false)]), undefined)
+})
+
+test('workShare, stationOccupancy, CSV détaillé et recomposition parallèle (analyzeCampaign)', () => {
+  const params = { configurations: [demo, { name: 'Démo 2', layout: { ...DEFAULT_LAYOUT, levels: 2 } }], base: 'footprint' as const, fleets: [4, 8], replications: 2, seconds: 400, seed: 3 }
+  const out = runCampaign(params)
+  const jobs = campaignJobs(params)
+  assert.equal(jobs.length, 8)
+  const recomposed = analyzeCampaign(params, [...out.replications].reverse())
+  assert.deepEqual(recomposed, out)
+  assert.throws(() => analyzeCampaign(params, out.replications.slice(1)), /incomplète/)
+  assert.throws(() => analyzeCampaign(params, [out.replications[0], ...out.replications.slice(0, -1)]), /manquante ou en double/)
+  for (const res of out.results) {
+    assert.ok(Math.abs(res.workShare.mean + res.lostShare.mean + res.idleShare.mean - 1) < 1e-12)
+    assert.ok(res.stationOccupancy && res.stationOccupancy.mean >= 0 && res.stationOccupancy.mean <= 1)
+  }
+  const csv = resultsCsv(['Démo', 'Démo 2'], out.results, 2, { includeDetails: true, parameter: 'Niveaux', values: ['4 niv.', '2 niv.'] })
+  const lines = csv.trimEnd().split('\n')
+  assert.equal(lines[0].split(';').length, 26)
+  assert.ok(lines[0].endsWith(';part_temps_robot_travail;part_temps_robot_travail_ic95;occupation_stations;occupation_stations_ic95;parametre;valeur'))
+  assert.ok(lines[1].endsWith(';Niveaux;4 niv.'))
 })

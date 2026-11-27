@@ -220,6 +220,31 @@ précision.
   aucun cycle terminé après **3 ×** cette durée (`CYCLE_ALERT_FACTOR`, repère non calibré :
   files de station et départs échelonnés) ; avant, le nombre s'affiche sans alerte.
 
+## Expérience paramétrique et occupation des stations (27 novembre 2026)
+
+- **Occupation des stations** (`stationOccupancy`) : `stationBusySteps / (stations × pas mesurés)`,
+  part du temps-station passé en phase `service` (entre 0 et 100 %). En run direct (`fleetStats`) :
+  « un seul run · chauffe incluse ». En campagne (`analyzeFleet`) : calculée par réplication après
+  la chauffe, puis moyenne et IC 95 % de Student ; exportée dans les séries brutes (`stationBusy`,
+  `stations`) et dans le CSV détaillé.
+- **Part du temps-robot en travail** (`workShare` en campagne) : `1 − lostShare − idleShare`
+  calculée par réplication après la chauffe, moyenne et IC 95 % de Student (cohérente avec
+  `fleetStats`).
+- **Expérience paramétrique** (`sweepParams`, `sim/bench.ts`) : balayage d'un seul paramètre
+  réel (2 à 6 valeurs distinctes) autour d'une configuration de base, toutes les autres dimensions
+  restant fixes. Mêmes tailles de flotte, mêmes graines (nombres aléatoires communs), même
+  protocole (R, durée, MSER-5) et base de normalisation choisie explicitement par l'utilisateur
+  (jamais par défaut). Un changement de profil peut nécessiter une nouvelle implantation
+  ou un changement de pilotage. L’horizon peut être relevé pour couvrir une transition
+  d’ascenseur, ou le pas de replanification abaissé pour respecter l’horizon. L’aperçu
+  indique ces adaptations et le manifeste enregistre les plans, les réglages résultants
+  et les séries brutes de chaque variante.
+- **Paramètres de cadence / cinématique et replanification** (`serviceSteps`, `handlingSteps`,
+  `climbSteps`, `replan` dans `Control`) : hypothèses de simulation **non calibrées** (en pas de
+  0,1 s ou créneaux de 0,5 s). Lorsqu'ils sont omis, les constantes historiques du moteur
+  s'appliquent sans modifier les campagnes antérieures. Leur valeur effective est enregistrée dans
+  le manifeste et signalée comme non calibrée.
+
 ## Export
 
 - Données brutes (par réplication, et par cellule quand c'est pertinent) + **manifeste**

@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 
 // Contrastes WCAG et fonds réellement appliqués, en complément des captures inspectées.
 export async function checkTheme(page) {
+  await page.locator('#inspector-tab-congestion').click()
+  await page.locator('.cut').waitFor()
   const theme = await page.evaluate(() => {
     const root = getComputedStyle(document.documentElement)
     const token = (name) => root.getPropertyValue(`--${name}`).trim()
     return {
-      colors: Object.fromEntries(['bg', 'panel', 'surface', 'text', 'muted', 'accent', 'on-accent', 'error', 'control-line', 'rack', 'series-0', 'series-1', 'series-2'].map((name) => [name, token(name)])),
+      colors: Object.fromEntries(['bg', 'panel', 'surface', 'text', 'muted', 'accent', 'on-accent', 'error', 'control-line', 'rack', 'series-0', 'series-1', 'series-2', 'series-3', 'series-4', 'series-5'].map((name) => [name, token(name)])),
       scheme: root.colorScheme,
       background: window.kinesisView.scene.background.getHexString(),
       floor: window.kinesisView.scene.getObjectByName('warehouse-floor').material.color.getHexString(),
@@ -31,7 +33,7 @@ export async function checkTheme(page) {
       assert.ok(ratio >= 4.5, `${fg}/${bg} : contraste texte insuffisant (${ratio})`)
       ratios.push({ fg, bg, ratio })
     }
-    for (const fg of ['control-line', 'series-0', 'series-1', 'series-2']) assert.ok(contrast(fg, bg) >= 3, `${fg}/${bg} : contraste insuffisant`)
+    for (const fg of ['control-line', 'series-0', 'series-1', 'series-2', 'series-3', 'series-4', 'series-5']) assert.ok(contrast(fg, bg) >= 3, `${fg}/${bg} : contraste insuffisant`)
   }
   assert.ok(contrast('on-accent', 'accent') >= 4.5)
   assert.ok(contrast('on-accent', 'rack') >= 4.5, 'lettres du plan illisibles')

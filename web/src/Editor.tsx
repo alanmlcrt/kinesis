@@ -9,17 +9,17 @@ type Cell = { x: number; z: number }
 type Method = Control['method']
 // Pilotage des robots au sol ; détails et limites dans docs/VALIDATION.md.
 const METHODS: [Method, string, string][] = [
-  ['rhcr', 'RHCR priorisé', 'Par défaut. Recherche espace-temps par ordre de priorité, replanifiée au premier arrêt sûr (version simplifiée de la méthode MAPF). Le plus de robots en mouvement, mais le plus coûteux en calcul.'],
-  ['window', 'Fenêtre glissante', 'Réserve seulement les prochains déplacements, puis replanifie.'],
-  ['whole', 'Trajet entier', 'Chaque robot réserve tout son trajet avant de partir. Le plus prudent, mais les robots attendent beaucoup dès que la flotte grandit.'],
+  ['rhcr', 'RHCR priorisé', 'Replanifié au premier arrêt sûr. Plus de débit, calcul plus coûteux.'],
+  ['window', 'Fenêtre glissante', 'Réserve les prochains pas puis replanifie.'],
+  ['whole', 'Trajet entier', 'Réserve tout le trajet avant départ. Calcul rapide, plus d’attente.'],
 ]
 const ARCHITECTURES: [Architecture, string][] = [['skypod', 'Skypod 2025+'], ['classic', 'Skypod classique'], ['lifts', 'Ascenseurs'], ['autostore', 'AutoStore']]
 // Ce qu'il faut savoir d'une technologie pour la configurer ; hypothèses détaillées dans docs/SKYPOD.md et docs/PROFILES.md.
 const HOW: Record<Architecture, string> = {
-  skypod: 'Le robot roule au sol, passe sous les rayonnages et grimpe dans l’allée entre deux rayonnages face à face : un bac de chaque côté par niveau.',
-  classic: 'Même robot grimpeur, mais le sol sous les rayonnages est plein : on circule seulement dans les allées et par les transversales.',
-  lifts: 'Robots par étage ; des gaines d’ascenseur relient les étages, une gaine pour un robot à la fois. Placer 1 à 8 gaines.',
-  autostore: 'Piles de bacs en grille ; les robots roulent au sommet, creusent la pile et restituent les bacs. Ports en bordure.',
+  skypod: 'Passage sous les rayonnages ; grimpe entre deux faces (2 bacs / niveau).',
+  classic: 'Sol sous rayonnages bloqué ; circulation par allées et transversales.',
+  lifts: 'Robots par étage reliés par 1 à 8 gaines exclusives (file au pied).',
+  autostore: 'Piles en grille pleine ; robots au sommet avec creusage et restitution.',
 }
 const architecture = (l: Layout): Architecture => l.profile === 'lifts' || l.profile === 'autostore' ? l.profile : l.generation === 'classic' ? 'classic' : 'skypod'
 
@@ -32,8 +32,8 @@ function Stepper({ id, label, value, min, max, step = 1, onChange }: { id: strin
   </div></div>
 }
 
-function Pills<T extends string>({ name, legend, value, options, onChange }: { name: string; legend: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return <fieldset className="pills"><legend>{legend}</legend>{options.map(([v, text]) =>
+function Pills<T extends string>({ name, legend, value, options, onChange, className = '' }: { name: string; legend: string; value: T; options: [T, string][]; onChange: (v: T) => void; className?: string }) {
+  return <fieldset className={`pills ${className}`}><legend>{legend}</legend>{options.map(([v, text]) =>
     <label key={v} className="pill"><input type="radio" name={name} value={v} checked={value === v} onChange={() => onChange(v)} />{text}</label>)}</fieldset>
 }
 
@@ -67,7 +67,8 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   const [frame, setFrame] = useState<{ w: number; d: number } | null>(null)
   const [error, setError] = useState('')
   const [planName, setPlanName] = useState('')
-  const [notice, setNotice] = useState('Brouillon : la simulation en cours continue jusqu’à « Appliquer le plan ».')
+  const [notice, setNotice] = useState('Brouillon isolé · graine conservée.')
+  const [helpOpen, setHelpOpen] = useState(false)
   const svg = useRef<SVGSVGElement>(null)
   const current = useRef(draft); current.current = draft
   // Geste en cours : trait de pinceau (un seul pas d'annulation), ligne/zone, ou poignée de redimensionnement (base figée au début du geste).
@@ -78,7 +79,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
     const previous = current.current
     if (record) setHistory((items) => [...items.slice(-49), previous])
     current.current = plan; setDraft(plan); setSize({ width: String(plan.width), depth: String(plan.depth) })
-    setError(''); setNotice('Plan modifié. « Appliquer le plan » redémarre la simulation avec ce plan.')
+    setError(''); setNotice('Brouillon modifié.')
   }
   const fail = (e: unknown) => setError((e as Error).message)
   const pointAt = (e: PointerEvent) => {
@@ -235,13 +236,34 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
     return tool === 'rack' && !autostore ? { x: ghost.x - 1, w: 3, valid } : { x: ghost.x, w: 1, valid }
   }, [draft, tool, ghost?.x, ghost?.z])
 
+  const syncFields = (plan: Layout) => {
+    const rows = new Set(plan.racks.map((p) => p.x))
+    setFields((f) => ({ ...f, rows: String(Math.min(25, rows.size)), stations: String(plan.stations.length),
+      bays: String(Math.min(60, Math.max(1, ...Array.from(rows, (x) => plan.racks.filter((p) => p.x === x).length)))) }))
+  }
   const setArchitecture = (value: Architecture) => {
+    const loadModel = () => {
+      const id = { classic: 'classic-back', lifts: 'lifts-balanced', autostore: 'autostore-grid', skypod: 'skypod-balanced' }[value]
+      const base = templateLayout(id, draft.width, draft.depth, Number(fields.levels) || draft.levels, draft.stations.length)
+      const next = { ...base, fill: Number(fields.fill) || draft.fill, storage, ...(base.profile === 'lifts' ? { liftSteps: Number(liftSteps) } : {}) }
+      validateLayout(next); commit(next); syncFields(next); setTool('rack'); setNotice('Modèle dense chargé pour cette technologie.')
+    }
     try {
-      const plan = withProfile(draft, value === 'classic' ? 'skypod' : value, undefined, Number(liftSteps))
-      if (value === 'classic') plan.generation = 'classic'
-      else if (plan.generation) plan.generation = '2025+'
-      validateLayout(plan); commit(plan); setTool('rack')
-    } catch (e) { fail(e) }
+      // La grille AutoStore et les travées n’occupent pas la même emprise par accès.
+      if (value === 'autostore' || draft.profile === 'autostore') {
+        loadModel()
+        return
+      }
+      try {
+        const plan = withProfile(draft, value === 'classic' ? 'skypod' : value, undefined, Number(liftSteps))
+        if (value === 'classic') plan.generation = 'classic'
+        else if (plan.generation) plan.generation = '2025+'
+        validateLayout(plan); commit(plan); setTool('rack')
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error
+        loadModel()
+      }
+    } catch (error) { fail(error) }
   }
   const arch = architecture(draft)
   const templates = useMemo(() => TEMPLATES.filter((t) => t.architecture === arch).map((t) => {
@@ -251,7 +273,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   const useTemplate = (plan: Layout) => {
     try {
       const next = { ...plan, fill: Number(fields.fill), storage, ...(plan.profile === 'lifts' ? { liftSteps: Number(liftSteps) } : {}) }
-      validateLayout(next); commit(next); setTool('rack'); setCursor({ x: 2, z: 2 })
+      validateLayout(next); commit(next); syncFields(next); setTool('rack'); setCursor({ x: 2, z: 2 })
     } catch (e) { fail(e) }
   }
   const build = () => {
@@ -296,23 +318,37 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
 
   return <section className="editor studio" aria-labelledby="editor-title">
     <div className="board">
-      <header className="board-head">
-        <div><h1 id="editor-title" tabIndex={-1}>Concevoir l’entrepôt</h1><p className="meta">{profileLabel(draft)} · implantation illustrative · dimensions en cellules de simulation</p></div>
+      <header className="board-top">
+        <div className="board-title">
+          <h1 id="editor-title" tabIndex={-1}>Concevoir l’entrepôt</h1>
+          <span className="meta">{profileLabel(draft)}</span>
+        </div>
+        {metrics && <div className="board-metrics plan-metrics" aria-label="Bilan du plan">
+          <span><strong>{metrics.slots}</strong> emplacements</span>{' · '}
+          <span>occupé <strong>{Math.round((1 - metrics.freeShare) * 100)} %</strong></span>{' · '}
+          <span>sol libre <strong>{Math.round(metrics.freeShare * 100)} %</strong></span>{' · '}
+          <span><strong>{metrics.fleet}</strong> robots au plus</span>{' · '}
+          <span><strong>{draft.racks.length}</strong> {autostore ? 'piles' : 'travées'}</span>{' · '}
+          <span><strong>{draft.stations.length}</strong> stations</span>
+        </div>}
       </header>
       <div className="toolbar">
-        <div className="tools" role="group" aria-label="Outil de placement">
-          {(['rack', 'station', ...(draft.profile === 'lifts' ? ['lift'] as const : []), 'erase'] as const).map((t) => <button key={t} type="button" className={`tool tool-${t}`} aria-pressed={tool === t} onClick={() => setTool(t)}>
-            <i aria-hidden="true" />{t === 'rack' ? (autostore ? 'Pile' : 'Travée') : t === 'station' ? 'Station' : t === 'lift' ? 'Ascenseur' : 'Gomme'}</button>)}
+        <div className="toolbar-left">
+          <div className="tools" role="group" aria-label="Outil de placement">
+            {(['rack', 'station', ...(draft.profile === 'lifts' ? ['lift'] as const : []), 'erase'] as const).map((t) => <button key={t} type="button" className={`tool tool-${t}`} aria-pressed={tool === t} onClick={() => setTool(t)}>
+              <i aria-hidden="true" />{t === 'rack' ? (autostore ? 'Pile' : 'Travée') : t === 'station' ? 'Station' : t === 'lift' ? 'Ascenseur' : 'Gomme'}</button>)}
+          </div>
+          <div className="seg modes" role="group" aria-label="Tracé">
+            {([['point', 'Point'], ['line', 'Ligne'], ['area', 'Zone']] as const).map(([m, text]) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{text}</button>)}
+          </div>
         </div>
-        <div className="seg modes" role="group" aria-label="Tracé">
-          {([['point', 'Point'], ['line', 'Ligne'], ['area', 'Zone']] as const).map(([m, text]) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{text}</button>)}
-        </div>
-        <button type="button" className="undo" disabled={!history.length} onClick={() => {
+        <button type="button" className="undo" aria-label="Annuler la modification" disabled={!history.length} onClick={() => {
           const previous = history[history.length - 1]
           if (tool === 'lift' && previous.profile !== 'lifts') setTool('rack')
+          if (architecture(previous) !== architecture(draft)) syncFields(previous)
           current.current = previous; setDraft(previous); setSize({ width: String(previous.width), depth: String(previous.depth) }); setLiftSteps(String(previous.liftSteps ?? 15)); setStorage(previous.storage)
-          setHistory(history.slice(0, -1)); setCursor({ x: 2, z: 2 }); setError(''); setNotice('Dernière modification du plan annulée.')
-        }}><span aria-hidden="true">↶ </span>Annuler la modification</button>
+          setHistory(history.slice(0, -1)); setCursor({ x: 2, z: 2 }); setError(''); setNotice('Dernière modification annulée.')
+        }}><span aria-hidden="true">↶ </span>Annuler</button>
       </div>
       <div className="matrix">
         <div className="ruler ruler-x"><span className="ruler-line" aria-hidden="true" />
@@ -346,63 +382,75 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           <circle className="handle" data-handle="xz" cx={draft.width + 1} cy={draft.depth + 1} r=".9"><title>Étirer le sol</title></circle>
         </svg>
       </div>
-      <p id="plan-help" className="meta">Point : cliquer ou glisser pour peindre, la travée se centre sous le pointeur. Clic droit : gommer. Ligne : glisser, horizontale ou verticale. Zone : glisser un rectangle, rempli au mieux. Poignées pour étirer le sol ; au clavier : flèches puis Entrée. {autostore ? 'Une pile occupe une cellule.' : `Une travée = allée de grimpe R entre deux rayonnages, un bac de chaque côté par niveau ; ${classic ? 'deux allées voisines à 4 cellules (cellule pleine entre les rayonnages)' : 'rayonnages voisins dos à dos, sans case vide'}.`}</p>
+      <div className="board-hint">
+        <p id="plan-help">Clic / glisser : poser · Clic droit : gommer · Poignées : redimensionner · Flèches + Entrée : clavier · Dimensions en cellules de simulation (modèle illustratif).</p>
+        <div className="protocol-wrap">
+          <button type="button" className="protocol-btn" aria-expanded={helpOpen} aria-label="Règles de géométrie" onClick={() => setHelpOpen((v) => !v)}>?</button>
+          {helpOpen && <div className="protocol-popover" style={{ top: 'auto', bottom: 'calc(100% + 6px)' }} role="region" aria-label="Règles de géométrie">
+            <h3>Géométrie du plan</h3>
+            <p>{autostore ? 'AutoStore : une pile occupe une cellule. Les robots roulent sur la grille au sommet.' : `Une travée = allée de grimpe R entre deux rayonnages (1 bac par côté et par niveau). ${classic ? 'Classique : allées voisines à 4 cellules, sol sous rayonnage bloqué.' : '2025+ : rayonnages jointifs dos à dos, sol sous rayonnage traversable.'}`}</p>
+            <p><strong>Sol libre</strong> : part du sol sans stockage au-dessus (hypothèse du modèle, pas une mesure de connectivité).</p>
+          </div>}
+        </div>
+      </div>
       <span className="sr-only" role="status">Emplacement x {cursor.x}, z {cursor.z}.</span>
     </div>
 
     <aside className="side" aria-label="Réglages du plan"><div className="side-scroll">
-      <div className="card setup">
-        <div className="setup-step"><Pills name="architecture" legend="1 · Technologie" value={arch} options={ARCHITECTURES} onChange={setArchitecture} />
-          <p className="meta how">{HOW[arch]}</p></div>
-        <div className="setup-step"><h2>2 · Partir d’un modèle <span className="meta">généré sur le sol actuel, {draft.width} × {draft.depth}</span></h2>
-          <div className="presets" role="group" aria-label="Modèles pour cette technologie">
-            {templates.map((t) => <button key={t.id} type="button" data-preset={t.id} className="preset" disabled={!t.plan} title={t.error || t.purpose} onClick={() => t.plan && useTemplate(t.plan)}>
-              {t.plan ? <MiniPlan layout={t.plan} /> : <span className="mini-empty" aria-hidden="true" />}
-              <span>{t.name}<small>{t.metrics ? `${t.metrics.slots} empl. · ${t.metrics.fleet} robots max` : t.error}</small><small className="purpose">{t.purpose}</small></span></button>)}
-          </div></div>
+      <div className="side-section setup">
+        <Pills name="architecture" legend="Technologie" value={arch} options={ARCHITECTURES} onChange={setArchitecture} />
+        <p className="how">{HOW[arch]}</p>
+        <div className="section-label" style={{ marginTop: 4 }}><span>Modèles ({draft.width} × {draft.depth})</span></div>
+        <div className="presets" role="group" aria-label="Modèles pour cette technologie">
+          {templates.map((t) => <button key={t.id} type="button" data-preset={t.id} className="preset" disabled={!t.plan} title={t.error || t.purpose} onClick={() => t.plan && useTemplate(t.plan)}>
+            {t.plan ? <MiniPlan layout={t.plan} /> : <span className="mini-empty" aria-hidden="true" />}
+            <span>{t.name}<small>{t.metrics ? `${t.metrics.slots} empl. · ${Math.round((1 - t.metrics.freeShare) * 100)} % occupé · ${t.metrics.fleet} robots max` : t.error}</small></span></button>)}
+        </div>
       </div>
-      <div className="card">
-        <h2>Stockage et flotte</h2>
-        {draft.profile === 'lifts' && <Stepper id="lift-duration" label="Ascenseur · pas par niveau (0,1 s)" value={liftSteps} min={5} max={100} step={5} onChange={setLiftSteps} />}
-        <div className="field-grid">
+
+      <div className="side-section">
+        <div className="section-label"><span>Stockage & flotte</span></div>
+        {draft.profile === 'lifts' && <Stepper id="lift-duration" label="Ascenseur · pas / niveau (0,1 s)" value={liftSteps} min={5} max={100} step={5} onChange={setLiftSteps} />}
+        <div className="field-grid cols-3">
           <Stepper id="edit-levels" label="Niveaux" value={fields.levels} min={1} max={8} onChange={(v) => setFields({ ...fields, levels: v })} />
           <Stepper id="edit-fill" label="Remplissage (%)" value={fields.fill} min={1} max={100} step={5} onChange={(v) => setFields({ ...fields, fill: v })} />
+          <Stepper id="edit-robots" label="Robots" value={robots} min={1} max={300} onChange={setRobots} />
         </div>
+        {metrics && <div className="gauge-row">
+          <div className="gauge" aria-hidden="true"><span style={{ width: `${fleetShare * 100}%` }} className={Number(robots) > metrics.fleet ? 'over' : ''} /></div>
+          <div className="gauge-meta"><span>Flotte</span><span className="mono">{robots || 0} / {metrics.fleet} baies max</span></div>
+        </div>}
         <Pills name="storage" legend="Rangement initial" value={storage} options={[['random', 'Aléatoire'], ['near-station', 'Près des stations']]} onChange={setStorage} />
-        <Stepper id="edit-robots" label="Robots" value={robots} min={1} max={300} onChange={setRobots} />
-        {metrics && <div className="gauge" aria-hidden="true"><span style={{ width: `${fleetShare * 100}%` }} className={Number(robots) > metrics.fleet ? 'over' : ''} /></div>}
-        {metrics && <p className="meta">{robots || 0} robots pour {metrics.fleet} baies de stationnement au plus.</p>}
       </div>
-      <div className="card">
-        <Pills name="method" legend="Pilotage des robots (recherche de chemin)" value={pilot} options={METHODS.filter(([v]) => !classic || v === 'whole').map(([v, text]) => [v, text])} onChange={setMethod} />
-        <p className="meta how">{classic ? 'Skypod classique : fenêtre et RHCR se bloquent sur ces plans (0 cycle mesuré, docs/VALIDATION.md) ; seul le trajet entier est proposé.' : METHODS.find(([v]) => v === pilot)![2]}</p>
+
+      <div className="side-section">
+        <Pills name="method" legend="Pilotage des robots" value={pilot} className={classic ? '' : 'cols-3'}
+          options={METHODS.filter(([v]) => !classic || v === 'whole').map(([v, text]) => [v, text])} onChange={setMethod} />
+        <p className="how">{classic ? 'Skypod classique : trajet entier seul (fenêtre/RHCR bloquent sur ces plans).' : METHODS.find(([v]) => v === pilot)![2]}</p>
       </div>
-      {metrics && <dl className="card tiles">
-        <div><dt>Emplacements</dt><dd>{metrics.slots}</dd></div>
-        <div><dt>Sol libre</dt><dd>{Math.round(metrics.freeShare * 100)} %</dd></div>
-        <div><dt>{autostore ? 'Piles' : 'Travées'}</dt><dd>{draft.racks.length}</dd></div>
-        <div><dt>Stations</dt><dd>{draft.stations.length}</dd></div>
-        <p className="plan-metrics meta">{metrics.slots} emplacements · sol libre {Math.round(metrics.freeShare * 100)} % · {metrics.fleet} robots au plus (baies de stationnement). Sol libre : part du sol sans stockage au-dessus (hypothèse du modèle).</p>
-      </dl>}
-      <details className="card regular-settings"><summary>Remplir automatiquement</summary>
-        <p className="meta">Répartit des rangées régulières sur le sol actuel ({draft.width} × {draft.depth}). Remplace le plan ; annulation disponible.</p>
-        <div className="field-grid">
-          <Stepper id="edit-rows" label="Rangées" value={fields.rows} min={1} max={12} onChange={(v) => setFields({ ...fields, rows: v })} />
-          <Stepper id="edit-bays" label="Travées / rangée" value={fields.bays} min={1} max={60} onChange={(v) => setFields({ ...fields, bays: v })} />
-          <Stepper id="edit-stations" label="Stations" value={fields.stations} min={1} max={12} onChange={(v) => setFields({ ...fields, stations: v })} />
+
+      <div className="side-section">
+        <details className="regular-settings"><summary>Remplir automatiquement</summary>
+          <div className="field-grid cols-3">
+            <Stepper id="edit-rows" label="Rangées" value={fields.rows} min={1} max={25} onChange={(v) => setFields({ ...fields, rows: v })} />
+            <Stepper id="edit-bays" label="Travées / rangée" value={fields.bays} min={1} max={60} onChange={(v) => setFields({ ...fields, bays: v })} />
+            <Stepper id="edit-stations" label="Stations" value={fields.stations} min={1} max={12} onChange={(v) => setFields({ ...fields, stations: v })} />
+          </div>
+          <button type="button" onClick={build}>Générer le plan</button>
+        </details>
+        <div className="save-plan">
+          <label className="sr-only" htmlFor="plan-save-name">Nom pour comparer</label>
+          <div className="inline">
+            <input id="plan-save-name" name="plan-save-name" value={planName} maxLength={40} placeholder="Nom pour comparer (ex. Dense)…" onChange={(e) => setPlanName(e.target.value)} />
+            <button type="button" onClick={savePlan}>Enregistrer pour comparer</button>
+          </div>
         </div>
-        <button type="button" onClick={build}>Générer le plan</button>
-      </details>
-      <div className="card save-plan">
-        <label htmlFor="plan-save-name">Nom pour comparer</label>
-        <div className="inline"><input id="plan-save-name" name="plan-save-name" value={planName} maxLength={40} placeholder="Ex. Dense" onChange={(e) => setPlanName(e.target.value)} />
-          <button type="button" onClick={savePlan}>Enregistrer pour comparer</button></div>
       </div>
-      </div><footer className="side-foot">
-        {error ? <p role="alert" className="error">{error}</p> : <p role="status">{notice}</p>}
-        <button className="primary launch" type="button" onClick={apply}>Appliquer le plan →</button>
-        <p className="meta">Redémarre la simulation, graine conservée ; plan sauvegardé sur cet appareil.</p>
-      </footer>
+    </div>
+    <footer className="side-foot">
+      {error ? <p role="alert" className="error">{error}</p> : <p role="status" className="meta">{notice}</p>}
+      <button className="primary launch" type="button" onClick={apply}>Appliquer le plan →</button>
+    </footer>
     </aside>
   </section>
 }

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createSim, step, type State } from './sim.ts'
+import { regularLayout } from './layout.ts'
 
 // Arrivée à la station : nombre de pas écoulés à cet instant.
 function untilService(s: State): number {
@@ -35,7 +36,7 @@ for (const [name, blockHome] of [['attente sur place', true], ['repli par la bai
 
 test('cumul par case = total, positif, attentes au sol ou au premier niveau avant de redescendre', () => {
   for (const count of [1, 300]) {
-    const s = createSim(1, count), cells = s.width * s.depth
+    const s = createSim(1, count, regularLayout(48, 32, 4, 16, 4, 4)), cells = s.width * s.depth
     for (let i = 0; i < 4000; i++) step(s)
     assert.equal(s.lost.reduce((a, v) => a + v, 0), s.lostSteps)
     assert.ok(s.lost.every((v) => v >= 0))

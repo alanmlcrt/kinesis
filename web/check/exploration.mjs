@@ -12,17 +12,18 @@ export async function checkExploration({ page, measure }) {
   const dialog = page.locator('section[aria-labelledby="exploration-title"]')
   const open = async () => {
     await page.locator('#tab-analyser').click()
-    await page.getByRole('button', { name: 'Explorer densité / débit', exact: true }).click()
+    await page.getByRole('button', { name: 'Densité / débit', exact: true }).click()
     assert.equal(await page.evaluate(() => document.activeElement.id), 'exploration-title')
   }
   await open()
   const fill = async (fields) => { for (const [name, value] of Object.entries(fields)) await dialog.locator(`[name="explore-${name}"]`).fill(value) }
   const start = () => dialog.getByRole('button', { name: 'Lancer l’exploration', exact: true }).click()
-  // Scroll only the panel body: scrollIntoView may also scroll its hidden outer box.
+  // Scroll only the results column: scrollIntoView may also scroll hidden outer boxes.
   const showChart = () => dialog.evaluate((e) => {
     e.scrollTop = 0
-    const body = e.querySelector('.campaign-body'), chart = body.querySelector('.chart')
-    body.scrollTop += chart.getBoundingClientRect().top - body.getBoundingClientRect().top - 120
+    const body = e.querySelector('.wb-main'), chart = e.querySelector('.chart')
+    if (body && chart && body.scrollHeight > body.clientHeight) body.scrollTop += chart.getBoundingClientRect().top - body.getBoundingClientRect().top - 48
+    else chart?.scrollIntoView({ block: 'start' })
   })
   await start()
   await dialog.getByRole('alert').filter({ hasText: 'Accepter la base' }).waitFor()
@@ -92,11 +93,11 @@ export async function checkExploration({ page, measure }) {
   await page.screenshot({ path: fileURLToPath(new URL('./exploration.png', import.meta.url)) })
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'exploration déborde en mobile')
-  await dialog.evaluate((e) => { e.scrollTop = 0; e.querySelector('.campaign-body').scrollTop = 0 })
+  await dialog.evaluate((e) => { e.scrollTop = 0; e.querySelector('.wb-body').scrollTop = 0 })
   await page.screenshot({ path: fileURLToPath(new URL('./exploration-settings-mobile.png', import.meta.url)) })
-  await showChart()
+  await dialog.locator('.chart').scrollIntoViewIfNeeded()
   await page.screenshot({ path: fileURLToPath(new URL('./exploration-mobile.png', import.meta.url)) })
-  await dialog.getByRole('button', { name: 'Retour aux campagnes', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Banc comparatif', exact: true }).click()
   assert.equal(await page.evaluate(() => document.activeElement.id), 'campaign-title')
   await page.keyboard.press('Escape')
   assert.equal(await page.evaluate(() => document.activeElement.id), 'tab-simulation')

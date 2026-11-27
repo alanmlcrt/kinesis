@@ -1,6 +1,7 @@
 // Pinceau de Concevoir : trait rapide sans trou, travée centrée sous le pointeur, clic droit = gomme,
 // zone remplie jusqu'au bord droit, survol d'un grand plan sans redessiner la grille.
 import assert from 'node:assert/strict'
+import { DEFAULT_LAYOUT } from '../src/sim/layout.ts'
 
 export async function checkBrush({ browser, PAGE }) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
@@ -18,24 +19,24 @@ export async function checkBrush({ browser, PAGE }) {
     const a = await at(...from), b = await at(...to)
     await page.mouse.move(a.x, a.y); await page.mouse.down({ button }); await page.mouse.move(b.x, b.y, { steps }); await page.mouse.up({ button })
   }
-  // Plan de départ : 4 rangées de 16 travées en x = 6, 16, 26, 36 (lignes 8 à 23).
-  assert.equal(await racks(), 64)
+  // Plan de départ dense : 14 rangées de 24 travées (336 travées).
+  assert.equal(await racks(), DEFAULT_LAYOUT.racks.length)
 
-  // Zone au clic droit : gomme les rangées 16, 26, 36 en un geste, outil Travée conservé.
+  // Zone au clic droit : gomme les rangées x >= 11 en un geste (reste x = 2, 5, 8 → 72 travées), outil Travée conservé.
   await page.getByRole('button', { name: 'Zone', exact: true }).click()
-  await drag([14.5, 0.5], [47.5, 27.5], 'right', 4)
-  assert.equal(await racks(), 16, 'zone au clic droit : gomme incomplète')
+  await drag([10.5, 1.5], [47.5, 27.5], 'right', 4)
+  assert.equal(await racks(), 72, 'zone au clic droit : gomme incomplète')
   assert.equal(await page.getByRole('button', { name: 'Travée', exact: true }).getAttribute('aria-pressed'), 'true')
 
-  // Zone de la colonne 8 au bord droit : rayonnages jointifs (pas de 3), calés pour atteindre x = 44 (plus de colonne vide à droite).
-  await drag([8.5, 2.5], [47.5, 5.5], 'left', 4)
-  assert.equal(await racks(), 16 + 12 * 4, 'zone : nombre de travées')
+  // Zone de la colonne 13 au bord droit : rayonnages jointifs (pas de 3), calés pour atteindre x = 44 (plus de colonne vide à droite).
+  await drag([13.5, 2.5], [47.5, 5.5], 'left', 4)
+  assert.equal(await racks(), 72 + 11 * 4, 'zone : nombre de travées')
   assert.equal(Math.max(...await xs()), 44, 'zone : la dernière allée doit toucher la bordure droite')
 
-  // Trait rapide en un seul mouvement : aucune ligne sautée, annulé en une fois.
+  // Trait rapide en un seul mouvement dans la colonne libre x = 11 : aucune ligne sautée, annulé en une fois.
   await page.getByRole('button', { name: 'Point', exact: true }).click()
   const before = await racks()
-  await drag([10.5, 10.5], [10.5, 20.5], 'left', 1)
+  await drag([11.5, 10.5], [11.5, 20.5], 'left', 1)
   assert.equal(await racks(), before + 11, 'trait rapide : lignes sautées')
   await page.getByRole('button', { name: 'Annuler la modification', exact: true }).click()
   assert.equal(await racks(), before, 'un trait doit s’annuler en une fois')

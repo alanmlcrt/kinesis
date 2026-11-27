@@ -16,6 +16,8 @@ export type FleetStats = {
   cycles: { min: number; median: number; max: number }
   // Parts du temps-robot (robots × durée) : perdu, sans tâche, le reste en travail (trajet libre, manutention, service).
   lostShare: number; idleShare: number; workShare: number
+  // Part du temps-station passé en service (0..1) ; indéfinie avant le premier pas.
+  stationOccupancy: number
   // Robots les plus gênés : identifiant, secondes perdues, cycles terminés (trois au plus).
   mostLost: { id: number; lostSeconds: number; cycles: number }[]
 }
@@ -25,11 +27,13 @@ export function fleetStats(s: State): FleetStats {
   const lost = s.robots.reduce((n, r) => n + r.lostSteps, 0), idle = s.robots.reduce((n, r) => n + r.idleSteps, 0)
   const undefinedShare = robots ? NaN : 0
   const lostShare = total ? lost / total : undefinedShare, idleShare = total ? idle / total : undefinedShare
+  const stationTotal = s.stations.length * s.tick
   return {
     robots, seconds: s.tick * DT, withoutCycle: cycles.filter((c) => c === 0).length,
     // Aucun robot : zéro cycle plutôt que ±Infinity/NaN ; parts indéfinies seulement avant le premier pas d'une flotte.
     cycles: robots ? { min: Math.min(...cycles), median: quantile(cycles, .5), max: Math.max(...cycles) } : { min: 0, median: 0, max: 0 },
     lostShare, idleShare, workShare: total ? 1 - lostShare - idleShare : undefinedShare,
+    stationOccupancy: stationTotal ? s.stationBusySteps / stationTotal : (s.stations.length ? NaN : 0),
     mostLost: [...s.robots].filter((r) => r.lostSteps > 0).sort((a, b) => b.lostSteps - a.lostSteps || a.id - b.id).slice(0, 3)
       .map((r) => ({ id: r.id, lostSeconds: r.lostSteps * DT, cycles: r.returns })),
   }

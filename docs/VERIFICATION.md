@@ -224,6 +224,16 @@ Résultats définitifs et commandes : entrée datée de l’étape 8 dans `docs/
 Captures : `lifts*.png`, `autostore*.png`, `profiles-compare*.png` dans `web/check/`.
 Hypothèses et limites : `docs/PROFILES.md`. Validation MAPF/RHCR : étape 9.
 
+## Expérience paramétrique et modèles denses
+
+| Comportement | Contrôle |
+|---|---|
+| Plans denses des quatre architectures, limites de dimensions, cycles et qualité du placement | `layout.test.ts`, `brush.mjs`, `check.mjs` |
+| Aperçu de quatre durées de service, scénario de départ réglé, base obligatoire, incompatibilité et valeurs en double | `sweep.mjs`, `bench.test.ts` |
+| Annulation, résultat complet, focus, choix de la flotte et rendu ordinateur/mobile | `sweep.mjs`, captures `sweep-preview*` et `sweep-results*` |
+| CSV avec facteur et valeur, manifeste et agrégats recalculés, réplication Worker identique à Node | `sweep.mjs`, `campaign.test.ts` |
+| Ouverture d’une variante en pause, plan et pilotage de la campagne, flotte et première graine conservées après rechargement | `sweep.mjs`, `preferences.test.ts` |
+
 ## Limites à conserver dans les rapports
 
 Le contexte tactile et les tailles de fenêtre simulent des appareils : ils ne valident

@@ -71,7 +71,7 @@ for (const profile of ['skypod', 'lifts', 'autostore'] as const) test(`RHCR ${pr
 
 test('RHCR: 300 robots safe across profiles; slow lift cannot be cut mid-edge', () => {
   for (const profile of ['skypod', 'lifts', 'autostore'] as const) {
-    const layout = withProfile(DEFAULT_LAYOUT, profile)
+    const layout = withProfile(regularLayout(48, 32, 4, 16, 4, 4), profile)
     const s = createSim(1, 300, layout, control)
     for (let t = 0; t < 300; t++) { step(s); safety(s) }
   }

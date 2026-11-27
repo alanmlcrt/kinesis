@@ -2,6 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { binPosition, createSim, DT, LEVEL_HEIGHT, robotPosition, step, STATION_QUEUE, type State, onGround } from './sim.ts'
 import { DEFAULT_CONTROL, nodeOf } from './control.ts'
+import { DEFAULT_LAYOUT, regularLayout, storageSlots } from './layout.ts'
+
+// Plan à plus de 300 baies pour les flottes maximales (le plan par défaut en offre moins depuis qu'il est dense).
+const WIDE = regularLayout(48, 32, 4, 16, 4, 4)
 
 function run(seed: number, count: number, ticks: number): State {
   const s = createSim(seed, count)
@@ -21,7 +25,7 @@ test('déterminisme pas à pas et variation des graines', () => {
 for (const count of [20, 100, 300]) test(`${count} robots : aucun conflit au sol ou en colonne, réservations libérées`, () => {
   const out = { x: 0, y: 0, z: 0 }
   for (const seed of [1, 7]) {
-    const s = createSim(seed, count)
+    const s = createSim(seed, count, count > 100 ? WIDE : DEFAULT_LAYOUT)
     const previous = s.robots.map((r) => ({ x: r.x, y: 0.2, z: r.z }))
     for (let tick = 0; tick < 5000; tick++) {
       step(s)
@@ -105,14 +109,14 @@ test('prise et dépôt au bon niveau, conservation des bacs et passage sous rack
       assert.equal(out.y >= 0.65 - 1e-9, true)
     }
     for (const r of s.robots) {
-      if (r.level === 0 && r.pathIndex < r.pathLength && r.z >= 7 && r.z <= 23 &&
-          [5, 7, 15, 17, 25, 27, 35, 37].includes(r.x) && s.floor[r.z * s.width + r.x] === 'lane') underRack = true
+      if (r.level === 0 && r.pathIndex < r.pathLength && s.layout.racks.some((p) => p.z === r.z && Math.abs(p.x - r.x) === 1) &&
+          s.floor[r.z * s.width + r.x] === 'lane') underRack = true
     }
   }
   assert.ok(takes > 0 && puts > 0)
   assert.ok(underRack, 'aucun passage sous rack')
-  assert.equal(s.bins.length, 512)
-  assert.equal(new Set(s.bins.map((b) => b.id)).size, 512)
+  assert.equal(s.bins.length, storageSlots(DEFAULT_LAYOUT))
+  assert.equal(new Set(s.bins.map((b) => b.id)).size, storageSlots(DEFAULT_LAYOUT))
   assert.ok(s.robots.every((r) => r.returns > 0), 'un robot n’a jamais fini son cycle')
 })
 
@@ -125,7 +129,7 @@ test('état sérialisable et reprise déterministe', () => {
 
 test('100 et 300 robots finissent tous un cycle sans famine', () => {
   for (const count of [100, 300]) {
-    const s = createSim(1, count)
+    const s = createSim(1, count, WIDE)
     // Avance de 3 cycles permise : le dernier robot sert après ~97 000 pas à 300 robots (mesuré), sans famine.
     for (let i = 0; i < 150000 && !s.robots.every((r) => r.returns > 0); i++) step(s)
     assert.ok(s.robots.every((r) => r.returns > 0), 'robot bloqué ou jamais servi')
