@@ -162,3 +162,39 @@ test('campagnes : trois profils, bases explicites et réplications déterministe
   assert.throws(() => validateCampaign({ ...p, base: null }))
   for (const c of configurations) assert.deepEqual(runReplication(c.layout, 2, 3, 800), runReplication(c.layout, 2, 3, 800))
 })
+
+// Régression (journal du 27 novembre) : gaine réservée pendant tout le trajet → 0 cycle en 300 s à 20 robots
+// sur le plan de démonstration converti (2 gaines). Règle d'Alan : réservée de l'entrée à la sortie, file au pied.
+// Seuil de débit : chaque cycle demande 4 traversées (monter prendre, descendre servir, monter rendre,
+// redescendre) et une gaine sert un robot à la fois ; un cycle par robot n'est donc pas garanti en 300 s.
+// Exigé : au moins 10 cycles (la moitié de la flotte), contre 0 avant correction ; mesuré 18/16/19 aux
+// graines 1/2/3 (docs/JOURNAL.md du 27 novembre).
+test('ascenseurs : gaine réservée pendant la seule traversée, 20 robots RHCR en 300 s', () => {
+  const plan = withProfile(DEFAULT_LAYOUT, 'lifts'), control = { ...DEFAULT_CONTROL, method: 'rhcr' as const }
+  const s = createSim(1, 20, plan, control), cells = s.width * s.depth, bins = s.bins.length
+  let restored: State | undefined, held = ''
+  for (let i = 0; i < 3000; i++) {
+    step(s); invariant(s)
+    for (const l of s.lifts) {
+      // Exclusivité : un seul robot dans la gaine (tous étages), le titulaire.
+      const inside = s.robots.filter((r) => nodeOf(s, r) % cells === l.cell)
+      assert.ok(inside.length <= 1 && inside.every((r) => r.id === l.owner), `gaine ${l.cell} : ${inside.map((r) => r.id)} / ${l.owner}`)
+      // Réservation limitée à la traversée : titulaire dedans ou en train d'y entrer.
+      const o = s.robots[l.owner]
+      if (o && !held && nodeOf(s, o) % cells !== l.cell && !(o.pathIndex < o.pathLength && o.path[o.pathIndex] % cells === l.cell)) held = `t = ${s.tick} : robot ${o.id} tient la gaine ${l.cell} hors de la gaine`
+    }
+    // Conservation : mêmes bacs, chacun à son emplacement ou sur un seul robot.
+    assert.equal(s.bins.length, bins)
+    assert.equal(new Set(s.bins.filter((b) => b.carrier === -1).map((b) => `${b.column}:${b.level}:${b.side}`)).size, s.bins.filter((b) => b.carrier === -1).length)
+    if (s.tick === 1500) restored = JSON.parse(JSON.stringify(s))
+  }
+  const cycles = s.robots.reduce((n, r) => n + r.returns, 0)
+  assert.ok(cycles >= 10, `cycles en 300 s : ${cycles} (robots sans cycle : ${s.robots.filter((r) => !r.returns).length})`)
+  assert.equal(held, '')
+  // Déterminisme : même graine ⇒ même début ; reprise JSON à 150 s ⇒ même état à 300 s.
+  const a = createSim(1, 20, plan, control), b = createSim(1, 20, plan, control)
+  for (let i = 0; i < 300; i++) { step(a); step(b) }
+  assert.deepEqual(a, b)
+  for (let i = 1500; i < 3000; i++) step(restored!)
+  assert.deepEqual(restored, s)
+})

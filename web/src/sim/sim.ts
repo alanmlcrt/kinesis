@@ -38,7 +38,8 @@ export type State = {
   // Temps perdu en pas, par case et par niveau (index level * cellules + case) ; totaux du run.
   lost: number[]; lostSteps: number; freeSteps: number
   control: Control; controlStats: ControlStats
-  lifts: { cell: number; owner: number }[]; stacks: number[][]; buffers: number[][]
+  // Gaines : titulaire pendant la traversée verticale, file d'attente au pied (ordre d'arrivée).
+  lifts: { cell: number; owner: number; queue: number[] }[]; stacks: number[][]; buffers: number[][]
   // Ordre des bacs candidats, alterné entre colonnes (un bac de chaque colonne, puis un autre…) : des robots
   // voisins visent des colonnes différentes, alors que les bacs d'une colonne ont des numéros consécutifs.
   pick: number[]
@@ -74,7 +75,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   const s: State = { width, depth, levels, layout: plan, seed, rng: seed, tick: 0, robots: [], columns: [], bins: [], stations: [],
     floor, occupied: Array(nodes).fill(-1), reserved: Array(nodes).fill(-1), parent: Array(nodes).fill(-1), queue: Array(nodes).fill(0),
     lost: Array((levels + (plan.profile === 'autostore' ? 2 : 1)) * cells).fill(0), lostSteps: 0, freeSteps: 0, control: { ...control }, controlStats: { operations: 0, searches: 0, exhausted: 0 },
-    lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1 })), stacks: [], buffers: [], pick: [] }
+    lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1, queue: [] })), stacks: [], buffers: [], pick: [] }
   for (const { x, z } of plan.racks) {
       const cell = z * width + x
       const column = s.columns.length
@@ -216,7 +217,8 @@ export function step(s: State): void {
         s.columns[r.column].owner = -1
         r.column = -1
       }
-      if (r.pathIndex === r.pathLength) for (const lift of s.lifts) if (lift.owner === r.id && lift.cell !== to % cells) lift.owner = -1
+      // Gaine libérée en la quittant : la réservation couvre la seule traversée.
+      for (const lift of s.lifts) if (lift.owner === r.id && lift.cell === from % cells && lift.cell !== to % cells) lift.owner = -1
       if (r.pathIndex === r.pathLength && to === r.goal) {
         if (r.phase === 'toRack') { arrive(s, r); phase(r, direct ? 'take' : 'engageTake') }
         else if (r.phase === 'toReturn') { arrive(s, r); phase(r, direct ? 'put' : 'engagePut') }
@@ -227,7 +229,8 @@ export function step(s: State): void {
       }
       continue
     }
-    if (s.control.method !== 'whole' && nodeOf(s, r) !== r.goal) {
+    // Ascenseurs en trajet entier : trajet en parties (pied de gaine, traversée) ; la file est servie à chaque pas.
+    if (nodeOf(s, r) !== r.goal && (s.control.method !== 'whole' || lift && (s.tick % 10 === r.id % 10 || s.lifts.some((l) => l.queue.includes(r.id))))) {
       want(s, r, route(s, r, r.goal, r.phase))
       continue
     }

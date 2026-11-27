@@ -47,7 +47,7 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | `geometry.ts` | Contrat géométrique partagé moteur/plan/scène | `GEOMETRY`, `LEVEL_HEIGHT` |
 | `layout.ts` | Plan : type `Layout`, validation, graphe du sol, générateurs, édition | `validateLayout` → nb de baies ; `layoutFloor` ; `editLayout` ; `resizeLayout` ; `regularLayout` ; `aisleLayout` ; `withProfile` ; `layoutMetrics` ; `parseConfiguration` |
 | `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` ; `robotPosition` / `binPosition` pour le rendu |
-| `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) | `route`, `search`, `Control` |
+| `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) ; ascenseurs : pied de gaine, file, traversée (`shaftLeg`) | `route`, `search`, `Control` |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
 | `campaign.ts` | Protocole de mesure : réplications, chauffe MSER-5, IC 95 %, Pareto, base de normalisation ; débit par robot, cycle, parts du temps-robot, gain marginal apparié, CSV | `validateCampaign`, `runReplication`, `analyzeFleet`, `pareto`, `marginalGains`, `resultsCsv` |
 | `metrics.ts` | Lecture descriptive d’un run en cours (un seul run) | `fleetStats`, `hotspots`, `recentRate`, `quantile` |

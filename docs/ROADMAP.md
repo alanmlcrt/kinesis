@@ -46,8 +46,12 @@ pas le solveur.
   `experiment-protocol`. Vérifié : voir `docs/JOURNAL.md` du 24 novembre.
   Le 27 novembre : cause des robots sans cycle corrigée (bacs candidats alternés entre
   colonnes, test de régression ; mesures antérieures non comparables).
-  Reste ouvert : étape A (banc d’essai en un écran) ; ascenseurs à 2 gaines sans cycle en
-  300 s à 20 robots (hypothèse de gaine réservée pendant le trajet, à trancher).
+  Le 27 novembre (lot 2) : gaine d’ascenseur réservée pendant la seule traversée, file au
+  pied servie dans l’ordre d’arrivée (décision d’Alan, non calibrée, `docs/PROFILES.md`) ;
+  ascenseurs RHCR à 20 robots en 300 s : 0 → 16–19 cycles (test de régression ; mesures
+  ascenseurs antérieures non comparables).
+  Reste ouvert : étape A (banc d’essai en un écran) ; congestion du trajet entier (Skypod,
+  AutoStore et surtout ascenseurs : 0–1 cycle en 300 s à 20 robots).
 
 - [ ] **Parcours, comparaison et missions (proposition validée le 12 octobre).** Étapes,
   une à la fois :
