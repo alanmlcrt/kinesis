@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-27T13:59:21.335Z",
+  "date": "2026-11-27T14:28:30.429Z",
   "renderer": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 5500M, Unspecified Version)",
   "viewport": {
     "width": 1280,
@@ -11,66 +11,66 @@
   "status": "un seul run par flotte, solveur non validé",
   "environment": {
     "serving": "vite preview",
-    "rafBlankP95": 200.10000000000002,
+    "rafBlankP95": 100,
     "cadenceVerified": false,
     "unverified": [
       "choix de flotte au clavier (liste native non pilotable dans Chromium sans interface sous macOS ; seul le focus est vérifié)",
       "vitesse 10× : 1 500 pas en moins de 30 s (attente portée à 240 s, cadence limitée par l’environnement)",
-      "scène gelée pendant la campagne (p95 100 ms, seuil 34 ms)",
-      "interface gelée pendant le calcul parallèle (p95 100.10000000000036 ms, seuil 100 ms)",
-      "interface gelée pendant le calcul (p95 100.09999999999854 ms, seuil 100 ms)",
-      "vitesse 1× ({\"ticks\":6,\"seconds\":0.5482999999970197})",
-      "vitesse 2× ({\"ticks\":10,\"seconds\":0.5012000000029803})",
-      "vitesse 5× ({\"ticks\":30,\"seconds\":0.5475})",
-      "vitesse 10× ({\"ticks\":52,\"seconds\":0.5025})"
+      "scène gelée pendant la campagne (p95 116.69999999999891 ms, seuil 34 ms)",
+      "interface gelée pendant le calcul parallèle (p95 100 ms, seuil 100 ms)",
+      "interface gelée pendant le calcul (p95 100 ms, seuil 100 ms)",
+      "vitesse 1× ({\"ticks\":5,\"seconds\":0.5395999999940395})",
+      "vitesse 2× ({\"ticks\":10,\"seconds\":0.5020999999940395})",
+      "vitesse 5× ({\"ticks\":29,\"seconds\":0.5702000000029802})",
+      "vitesse 10× ({\"ticks\":54,\"seconds\":0.5202999999970198})"
     ]
   },
   "results": [
     {
-      "frames": 89,
-      "fps": 17.566367314714295,
-      "p95": 100,
-      "max": 116.69999999999982,
+      "frames": 65,
+      "fps": 12.871542010732888,
+      "p95": 133.40000000000146,
+      "max": 150,
       "robot": true,
       "count": 20,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.23220062255859375,
-      "totalMove": 157.19083588264198,
-      "binMove": 17.129514515399933,
-      "meanDt": 56.92696629213484,
+      "maxMove": 0.2946004867553711,
+      "totalMove": 158.2431029499092,
+      "binMove": 34.51699995994568,
+      "meanDt": 77.69076923076922,
       "drawCalls": 21,
       "triangles": 636926
     },
     {
       "frames": 78,
-      "fps": 15.704908790722016,
-      "p95": 100.10000000000036,
-      "max": 116.70000000000073,
+      "fps": 15.446156283417167,
+      "p95": 133.40000000000146,
+      "max": 150.10000000000218,
       "robot": true,
       "count": 100,
       "instanced": true,
-      "still": 0,
-      "maxMove": 0.23400115966796875,
-      "totalMove": 515.6145562914953,
-      "binMove": 59.750634133815765,
-      "meanDt": 63.674358974359,
+      "still": 1,
+      "maxMove": 0.29340076446533203,
+      "totalMove": 486.59099349637813,
+      "binMove": 51.96387556195259,
+      "meanDt": 64.74102564102563,
       "drawCalls": 21,
       "triangles": 846686
     },
     {
-      "frames": 83,
-      "fps": 16.491158354857937,
-      "p95": 100.09999999999854,
-      "max": 116.59999999999854,
+      "frames": 67,
+      "fps": 13.445175790656615,
+      "p95": 166.59999999999854,
+      "max": 183.29999999999563,
       "robot": true,
       "count": 300,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.23160076141357422,
-      "totalMove": 495.1453876222393,
-      "binMove": 34.628830432891846,
-      "meanDt": 60.63855421686747,
+      "maxMove": 0.38740062713623047,
+      "totalMove": 430.25028905763423,
+      "binMove": 41.26926809549332,
+      "meanDt": 74.37611940298503,
       "drawCalls": 21,
       "triangles": 1371086
     }
@@ -81,18 +81,18 @@
       "columns": 350,
       "levels": 4,
       "stations": 4,
-      "frames": 85,
-      "fps": 16.72207904625131,
-      "p95": 116.69999999999709,
-      "max": 116.70000000000437,
+      "frames": 62,
+      "fps": 12.157339503509935,
+      "p95": 133.40000000000146,
+      "max": 150,
       "robot": true,
       "count": 20,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.2334003448486328,
-      "totalMove": 159.69999836122557,
-      "binMove": 27.30879533290863,
-      "meanDt": 59.80117647058822,
+      "maxMove": 0.3000011444091797,
+      "totalMove": 159.5185661610086,
+      "binMove": 19.448676824569702,
+      "meanDt": 82.25483870967747,
       "drawCalls": 21,
       "triangles": 3231518
     },
@@ -101,18 +101,18 @@
       "columns": 496,
       "levels": 6,
       "stations": 4,
-      "frames": 67,
-      "fps": 13.224380230538465,
-      "p95": 100.09999999999854,
-      "max": 100.10000000000582,
+      "frames": 61,
+      "fps": 12.200732043922642,
+      "p95": 150.10000000000582,
+      "max": 183.40000000000873,
       "robot": true,
       "count": 20,
       "instanced": true,
       "still": 0,
-      "maxMove": 0.21400070190429688,
-      "totalMove": 156.70144146608524,
-      "binMove": 8.697430968284607,
-      "meanDt": 75.6179104477611,
+      "maxMove": 0.3790006637573242,
+      "totalMove": 151.19992388840978,
+      "binMove": 7.539019882678986,
+      "meanDt": 81.96229508196717,
       "drawCalls": 21,
       "triangles": 6301950
     }
@@ -148,77 +148,77 @@
     "speeds": [
       {
         "speed": 1,
-        "ticks": 6,
-        "seconds": 0.5482999999970197
+        "ticks": 5,
+        "seconds": 0.5395999999940395
       },
       {
         "speed": 2,
         "ticks": 10,
-        "seconds": 0.5012000000029803
+        "seconds": 0.5020999999940395
       },
       {
         "speed": 5,
-        "ticks": 30,
-        "seconds": 0.5475
+        "ticks": 29,
+        "seconds": 0.5702000000029802
       },
       {
         "speed": 10,
-        "ticks": 52,
-        "seconds": 0.5025
+        "ticks": 54,
+        "seconds": 0.5202999999970198
       }
     ],
     "stress": [
       {
         "preset": "skypod-dense",
         "bins": 2800,
-        "frames": 98,
-        "fps": 19.79917974826757,
-        "p95": 133.29999999999927,
-        "max": 133.40000000000146,
+        "frames": 82,
+        "fps": 16.346383860936136,
+        "p95": 100.10000000000218,
+        "max": 100.10000000000218,
         "robot": true,
         "count": 100,
         "instanced": true,
         "still": 0,
-        "maxMove": 0.28460025787353516,
-        "totalMove": 135.7904082337982,
-        "binMove": 6,
-        "meanDt": 50.50714285714287,
+        "maxMove": 0.22440052032470703,
+        "totalMove": 144.92696640490948,
+        "binMove": 4.387999534606934,
+        "meanDt": 61.175609756097536,
         "drawCalls": 21,
         "triangles": 3441278
       },
       {
         "preset": "skypod-balanced",
         "bins": 5952,
-        "frames": 89,
-        "fps": 17.62446037466832,
-        "p95": 133.29999999999563,
-        "max": 150.09999999999854,
+        "frames": 100,
+        "fps": 19.93421708362404,
+        "p95": 100.09999999999854,
+        "max": 100.10000000000582,
         "robot": true,
         "count": 220,
         "instanced": true,
         "still": 0,
-        "maxMove": 0.28900146484375,
-        "totalMove": 221.90833661136318,
-        "binMove": 38.455959141254425,
-        "meanDt": 56.73932584269658,
+        "maxMove": 0.22340011596679688,
+        "totalMove": 206.287751937421,
+        "binMove": 26.48110145330429,
+        "meanDt": 50.165,
         "drawCalls": 21,
         "triangles": 6826350
       },
       {
         "preset": "maximum",
         "bins": 3840,
-        "frames": 75,
-        "fps": 15.050871947181477,
-        "p95": 116.69999999999709,
-        "max": 116.70000000000437,
+        "frames": 134,
+        "fps": 26.711850892056216,
+        "p95": 100,
+        "max": 100.09999999999854,
         "robot": true,
         "count": 300,
         "instanced": true,
         "still": 0,
-        "maxMove": 0.23380088806152344,
-        "totalMove": 264.33733698501914,
-        "binMove": 59.420349299907684,
-        "meanDt": 66.44133333333332,
+        "maxMove": 0.22700119018554688,
+        "totalMove": 256.0652557672222,
+        "binMove": 50.64537984132767,
+        "meanDt": 37.4365671641791,
         "drawCalls": 21,
         "triangles": 4665102
       }
@@ -252,18 +252,18 @@
     "camera": true
   },
   "classic": {
-    "frames": 72,
-    "fps": 14.595284912124225,
-    "p95": 116.60000000000036,
-    "max": 116.69999999999982,
+    "frames": 83,
+    "fps": 16.382441181114793,
+    "p95": 100.09999999999854,
+    "max": 100.10000000000036,
     "robot": true,
     "count": 72,
     "instanced": true,
     "still": 0,
-    "maxMove": 0.2334003448486328,
-    "totalMove": 62.90910852555149,
-    "binMove": 4.309625685214996,
-    "meanDt": 68.51527777777777,
+    "maxMove": 0.20620155334472656,
+    "totalMove": 64.6878168521839,
+    "binMove": 4.754219949245453,
+    "meanDt": 61.040963855421694,
     "drawCalls": 22,
     "triangles": 2240462,
     "marked": 550,
@@ -378,27 +378,27 @@
   "lab": {
     "stats": {
       "mean": 42.1,
-      "served": 9,
-      "time": 44.5
+      "served": 6,
+      "time": 42.400000000000006
     },
     "frames": {
-      "fps": 14.322543683778594,
-      "p95": 100.09999999999854,
-      "max": 100.09999999999854
+      "fps": 20.00976085901378,
+      "p95": 100,
+      "max": 100
     },
     "errors": [],
     "fleet": {
       "robots": 20,
-      "seconds": 44.5,
+      "seconds": 42.400000000000006,
       "withoutCycle": 19,
       "cycles": {
         "min": 0,
         "median": 0,
         "max": 1
       },
-      "lostShare": 0.09292134831460674,
-      "idleShare": 0.012584269662921348,
-      "workShare": 0.8944943820224719,
+      "lostShare": 0.0892688679245283,
+      "idleShare": 0.013207547169811321,
+      "workShare": 0.8975235849056604,
       "mostLost": [
         {
           "id": 5,
@@ -412,7 +412,7 @@
         },
         {
           "id": 8,
-          "lostSeconds": 5.1000000000000005,
+          "lostSeconds": 4.800000000000001,
           "cycles": 0
         }
       ]
@@ -420,22 +420,22 @@
     "saturation": null
   },
   "brush": {
-    "hoverMs": 89.3
+    "hoverMs": 89.8
   },
   "exploration": {
     "during": {
-      "frames": 5,
-      "fps": 10.002000400080023,
-      "p95": 100.10000000000036,
-      "max": 100.10000000000036,
+      "frames": 17,
+      "fps": 39.224734656206685,
+      "p95": 100,
+      "max": 100,
       "robot": true,
       "count": 20,
       "instanced": true,
-      "still": 5,
+      "still": 17,
       "maxMove": 0,
       "totalMove": 0,
       "binMove": 0,
-      "meanDt": 99.97999999999993,
+      "meanDt": 25.494117647058857,
       "drawCalls": 21,
       "triangles": 636926
     },
@@ -482,18 +482,18 @@
   },
   "control": {
     "during": {
-      "frames": 6,
-      "fps": 10.287466094226325,
-      "p95": 100.09999999999854,
-      "max": 100.09999999999854,
+      "frames": 8,
+      "fps": 18.467220683287135,
+      "p95": 100,
+      "max": 100,
       "robot": true,
       "count": 20,
       "instanced": true,
-      "still": 6,
+      "still": 8,
       "maxMove": 0,
       "totalMove": 0,
       "binMove": 0,
-      "meanDt": 97.20566666666673,
+      "meanDt": 54.15000000000009,
       "drawCalls": 21,
       "triangles": 636926
     },
@@ -1354,49 +1354,49 @@
         "configuration": 0,
         "fleet": 2,
         "seed": 3093350482,
-        "seconds": 0.04259999999403954
+        "seconds": 0.040099999994039535
       },
       {
         "configuration": 0,
         "fleet": 2,
         "seed": 166052715,
-        "seconds": 0.030299999997019766
+        "seconds": 0.03180000001192093
       },
       {
         "configuration": 0,
         "fleet": 4,
         "seed": 3093350482,
-        "seconds": 0.039400000005960466
+        "seconds": 0.04069999998807907
       },
       {
         "configuration": 0,
         "fleet": 4,
         "seed": 166052715,
-        "seconds": 0.03529999999701977
+        "seconds": 0.03440000000596046
       },
       {
         "configuration": 1,
         "fleet": 2,
         "seed": 3093350482,
-        "seconds": 0.17329999999701975
+        "seconds": 0.17079999999701978
       },
       {
         "configuration": 1,
         "fleet": 2,
         "seed": 166052715,
-        "seconds": 0.1266000000089407
+        "seconds": 0.12540000000596047
       },
       {
         "configuration": 1,
         "fleet": 4,
         "seed": 3093350482,
-        "seconds": 0.274
+        "seconds": 0.26629999999701975
       },
       {
         "configuration": 1,
         "fleet": 4,
         "seed": 166052715,
-        "seconds": 0.26209999999403955
+        "seconds": 0.2639000000059605
       }
     ]
   },
@@ -1405,18 +1405,18 @@
       {
         "profile": "lifts",
         "stats": {
-          "frames": 59,
-          "fps": 28.321812596006183,
+          "frames": 32,
+          "fps": 15.869080089263576,
           "p95": 100,
           "max": 100.09999999999854,
           "robot": true,
           "count": 4,
           "instanced": true,
           "still": 0,
-          "maxMove": 1.8359999656677246,
-          "totalMove": 111.68780456223084,
-          "binMove": 22.591259837150574,
-          "meanDt": 35.30847457627114,
+          "maxMove": 2,
+          "totalMove": 97.93230108325533,
+          "binMove": 19.91738000512123,
+          "meanDt": 63.015625,
           "drawCalls": 22,
           "triangles": 57550
         },
@@ -1434,18 +1434,18 @@
       {
         "profile": "autostore",
         "stats": {
-          "frames": 39,
-          "fps": 19.340441358789985,
+          "frames": 47,
+          "fps": 23.50117505875293,
           "p95": 100,
-          "max": 100.10000000000036,
+          "max": 100.09999999999945,
           "robot": true,
           "count": 4,
           "instanced": true,
           "still": 0,
-          "maxMove": 1.9733999967575073,
-          "totalMove": 106.04970417375048,
-          "binMove": 81.86820077896118,
-          "meanDt": 51.705128205128204,
+          "maxMove": 2,
+          "totalMove": 106.5640957848853,
+          "binMove": 82.27200055122375,
+          "meanDt": 42.551063829787246,
           "drawCalls": 18,
           "triangles": 23110
         },
@@ -1787,53 +1787,53 @@
   },
   "rhcr": {
     "live": {
-      "frames": 26,
-      "fps": 13.000650032501628,
-      "p95": 100.10000000000036,
-      "max": 100.10000000000036,
+      "frames": 62,
+      "fps": 30.744818010512738,
+      "p95": 100,
+      "max": 100.09999999999991,
       "robot": true,
       "count": 20,
       "instanced": true,
-      "still": 0,
-      "maxMove": 0.2894001007080078,
-      "totalMove": 50.48800027370453,
+      "still": 10,
+      "maxMove": 0.21760034561157227,
+      "totalMove": 48.020802438259125,
       "binMove": 0,
-      "meanDt": 76.91923076923075,
+      "meanDt": 32.52580645161291,
       "drawCalls": 21,
       "triangles": 636926
     },
     "fleets": [
       {
         "fleet": 100,
-        "frames": 26,
-        "fps": 13.000650032501628,
-        "p95": 149.89999999999964,
-        "max": 150,
+        "frames": 59,
+        "fps": 29.25861641457972,
+        "p95": 100,
+        "max": 100,
         "robot": true,
         "count": 100,
         "instanced": true,
-        "still": 3,
-        "maxMove": 0.29940032958984375,
-        "totalMove": 158.98070022475227,
+        "still": 7,
+        "maxMove": 0.2274017333984375,
+        "totalMove": 179.82773038877926,
         "binMove": 0,
-        "meanDt": 76.91923076923075,
+        "meanDt": 34.17796610169491,
         "drawCalls": 21,
         "triangles": 846686
       },
       {
         "fleet": 300,
-        "frames": 20,
-        "fps": 9.524263060145714,
-        "p95": 250,
-        "max": 250,
+        "frames": 47,
+        "fps": 23.307711381105864,
+        "p95": 100,
+        "max": 100.10000000000036,
         "robot": true,
         "count": 300,
         "instanced": true,
-        "still": 1,
-        "maxMove": 0.4046006202697754,
-        "totalMove": 180.59620150364935,
+        "still": 4,
+        "maxMove": 0.22700119018554688,
+        "totalMove": 195.91290131856215,
         "binMove": 0,
-        "meanDt": 104.99500000000008,
+        "meanDt": 42.90425531914896,
         "drawCalls": 21,
         "triangles": 1371086
       }
@@ -2532,10 +2532,10 @@
   },
   "scenario": {
     "transfer": {
-      "robot": 13,
-      "bin": 104,
+      "robot": 5,
+      "bin": 40,
       "level": 1,
-      "progress": 5,
+      "progress": 1,
       "robotY": 1.600000023841858,
       "binY": 2.049999952316284,
       "columns": 64,
@@ -2545,18 +2545,18 @@
   },
   "campaign": {
     "during": {
-      "frames": 26,
-      "fps": 13.000624029953423,
-      "p95": 100,
-      "max": 133.3000000000029,
+      "frames": 23,
+      "fps": 11.897347615668085,
+      "p95": 116.69999999999891,
+      "max": 116.70000000000073,
       "robot": true,
       "count": 20,
       "instanced": true,
-      "still": 26,
+      "still": 23,
       "maxMove": 0,
       "totalMove": 0,
       "binMove": 0,
-      "meanDt": 76.9193846153847,
+      "meanDt": 84.05234782608694,
       "drawCalls": 21,
       "triangles": 636926
     },
@@ -2603,12 +2603,12 @@
     ]
   },
   "congestion": {
-    "tick": 1512,
+    "tick": 1507,
     "robots": 100,
-    "lostSteps": 91423,
+    "lostSteps": 91099,
     "freeSteps": 31800,
     "nonzero": 1048,
-    "max": 1361,
+    "max": 1356,
     "top": 866,
     "layerY": 0.004,
     "top3d": [
