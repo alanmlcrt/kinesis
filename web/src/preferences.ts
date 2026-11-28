@@ -1,7 +1,7 @@
 import { DEFAULT_LAYOUT, parseConfiguration, parseLayout, validateDemand, type Configuration, type Layout } from './sim/layout.ts'
 import { defaultMethod, VARY, type Brief, type Prepared, type Vary } from './sim/candidates.ts'
 import type { Control } from './sim/control.ts'
-import { validateLaunch, verdict, type Launch, type Verdict } from './sim/launch.ts'
+import { validateFleetSizes, validateLaunch, verdict, type Launch, type Verdict } from './sim/launch.ts'
 
 export const CONFIGURATION_KEY = 'kinesis.configuration.v1'
 export function loadConfiguration(): { configuration: Configuration; warning: string } {
@@ -78,22 +78,26 @@ function loadList<T>(key: string, parse: (item: unknown) => T, what: string): { 
 // maximale), contraintes facultatives, noms des 1 à 3 plans enregistrés choisis comme candidats, ou un seul plan
 // décliné en variantes (vary).
 export const BRIEFS_KEY = 'kinesis.briefs.v1'
-export type SavedBrief = Brief & { name: string; objective?: number; fleet?: number; plans: string[]; vary?: Vary }
+export type SavedBrief = Brief & { name: string; objective?: number; fleet?: number; fleetSizes?: number[]; plans: string[]; vary?: Vary }
 const positive = (v: unknown) => v === undefined || (Number.isInteger(v) && (v as number) >= 1)
 
 export function parseBrief(value: unknown): SavedBrief {
   const b = value as SavedBrief, name = String(b?.name ?? '').trim()
   if (!name || name.length > 40) throw new RangeError('Nom de cahier : 1 à 40 caractères.')
-  const { profile, references, hot, share, queue, stock, surface, objective, fleet, plans, vary } = b
+  const { profile, references, hot, share, queue, stock, surface, objective, fleet, fleetSizes, plans, vary } = b
   validateDemand({ profile, references, hot, share, queue })
   if (!positive(stock) || !positive(surface)) throw new RangeError('Stock à loger et surface max : entiers positifs.')
   if (objective !== undefined && fleet !== undefined) throw new RangeError('Un objectif ou un nombre de robots, pas les deux.')
   if (objective !== undefined && !(Number.isFinite(objective) && objective > 0)) throw new RangeError('Objectif en lignes/h positif.')
+  if (fleetSizes !== undefined) {
+    validateFleetSizes(fleetSizes)
+    if (objective !== undefined || fleet !== undefined) throw new RangeError('Choisir une seule question.')
+  }
   if (!positive(fleet)) throw new RangeError('Robots fixés : entier positif.')
   if (!Array.isArray(plans) || plans.length < 1 || plans.length > 3 || plans.some((p) => typeof p !== 'string') || new Set(plans).size !== plans.length) throw new RangeError('Choisir 1 à 3 candidats.')
   if (vary !== undefined && (plans.length !== 1 || !VARY[vary?.key] || !Array.isArray(vary.values) || vary.values.length < 2 || vary.values.length > 3 || vary.values.some((v) => typeof v !== 'string'))) throw new RangeError('Variantes : un seul plan, 2 ou 3 valeurs.')
   return { name, profile, references, hot, share, queue, ...(stock !== undefined ? { stock } : {}), ...(surface !== undefined ? { surface } : {}),
-    ...(objective !== undefined ? { objective } : fleet !== undefined ? { fleet } : {}), plans: [...plans], ...(vary ? { vary: { key: vary.key, values: [...vary.values] } } : {}) }
+    ...(objective !== undefined ? { objective } : fleet !== undefined ? { fleet } : {}), plans: [...plans], ...(fleetSizes ? { fleetSizes: [...fleetSizes] } : {}), ...(vary ? { vary: { key: vary.key, values: [...vary.values] } } : {}) }
 }
 
 export function loadBriefs(): { briefs: SavedBrief[]; warning: string } {
@@ -117,7 +121,7 @@ export type Trial = {
 export function parseTrial(value: unknown): Trial {
   const t = value as Trial
   const brief = parseBrief(t?.brief)
-  if (!Array.isArray(t.candidates) || t.candidates.length < 1 || t.candidates.length > 3) throw new RangeError()
+  if (!Array.isArray(t.candidates) || t.candidates.length < 1 || t.candidates.length > 9) throw new RangeError()
   const candidates = t.candidates.map((c): Prepared => {
     if ('reason' in c) return { name: String(c.name), reason: String(c.reason) }
     if (!METHODS.includes(c.control?.method)) throw new RangeError()

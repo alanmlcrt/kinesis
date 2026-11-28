@@ -1,6 +1,9 @@
 # Feuille de route
 
-Fusion du 28 novembre 2026. Le parcours courant utilise le Lab en lignes/h avec comparaison de plans ou variation d’un facteur. Simuler permet d’inspecter les articles dans leurs bacs.
+Fusion du 28 novembre 2026. Le parcours courant utilise le Lab en lignes/h avec comparaison de plans ou variation d’un facteur. Simuler permet d’inspecter les articles dans leurs bacs. Les écrans gardent les unités et les conditions de mesure visibles.
+
+Dans Analyser, les robots varient toujours (2 à 10 tailles réparties sur une plage), sur les mêmes plans, à demande et protocole constants.
+Le 28 novembre (soir), Analyser est refait à la demande d’Alan en deux onglets. « Explorer un plan » : une grille, un seul facteur qui varie (robots, commandes, technologie, rangement, pilotage, regroupement, niveaux, remplissage, ascenseur), tout le reste fixé et affiché comme tel ; robots fixés à un nombre (barres par valeur) ou sur une plage (une courbe par valeur), ou robots qui varient. Expériences aussi en ligne de commande : `npm run experiment` (web/). « Comparer des plans » : 2 ou 3 grilles réglées côte à côte, robots et commandes communs. Graphes interactifs Recharts (lignes/h, par robot, temps perdu). Objectif, robots fixés seuls, capacité maximale et cahiers ne sont plus proposés à l’écran (moteur inchangé).
 
 Outillage du 15 octobre 2026 : BMAD Method 6.12.4 installé localement pour Claude
 Code et Codex (guide `docs/BMAD.md`). L'étape produit en cours reste inchangée.

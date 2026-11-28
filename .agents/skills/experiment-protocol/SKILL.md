@@ -145,6 +145,39 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
 - **Plage de robots** (avec objectif) : flottes 1, 2, 3… simulées une à une, sans saut ni dichotomie,
   jusqu'au plateau confirmé (critère de saturation de 7d : 95 % du maximum tenu par les
   deux flottes suivantes) ou à la capacité du plan.
+- **Tailles de flotte saisies** : 2 à 10 tailles distinctes dans la capacité de chaque plan.
+  Chaque taille reçoit les graines dans le même ordre. Les flottes encore non convergées
+  sont servies en priorité par nombre de réplications lancées croissant dans chaque plan.
+  Un point non convergé à l’échéance est indiqué comme incertain. Aucun arrêt au plateau
+  ni classement de capacité dans ce mode.
+- **Mesures du graphe d'Analyser** (28 novembre 2026, `measures` dans `sim/launch.ts`), seulement aux points
+  convergés en lignes/h ; ailleurs aucun point : **lignes/h** (moyenne et IC de convergence) ; **lignes/h par robot**
+  = lignes/h ÷ flotte, IC divisé de même (exact, la flotte est fixe) ; **temps perdu** = moyenne et IC 95 % du rapport
+  temps perdu / trajet libre en durée complète sur les mêmes réplications non figées (`analyzeFleet(…, true)`),
+  descriptif : la convergence ne porte pas sur lui. Grilles prêtes d'Analyser : modèles `TEMPLATES` en 48 × 32,
+  4 niveaux, 4 stations (« Étages et gaines » omis, même grille qu'« Équilibré »), demande 20 références, file de 50,
+  profil concentré 20/80 par défaut ; 1 800 s simulées.
+- **Exploration d'un seul facteur** (Analyser, 28 novembre 2026, `exploration` dans `sim/candidates.ts`) : un facteur
+  varie (robots, commandes, technologie, rangement, pilotage, regroupement, niveaux, remplissage ou ascenseur), un
+  candidat par valeur testée (2 à 9), tous les autres réglages fixés et affichés comme tels, mêmes graines. Robots qui
+  varient : plage de flottes, courbe. Autre facteur : robots fixés (une flotte, mode « robots fixés » du lancement),
+  une barre par valeur avec l'IC 95 % ; ou une plage de robots, une courbe par valeur (3 valeurs au plus). Commandes qui varient : seule exception à la demande commune, profil propre à
+  chaque candidat (`Candidate.profile`), même graine de demande. Passer en Classique ou Ascenseurs impose le trajet
+  entier : deux réglages changent, le nom de la valeur le dit. Les interactions entre facteurs ne sont pas mesurées.
+- **Ligne de commande** (`web/experiment.mjs`, `npm run experiment`) : même préparation, même convergence et même
+  verdict que l'écran ; les réplications du lancement sont écrites par `--out` et rejouables par `runReplication`. Le
+  nombre de réplications dépend de la machine (budget en temps réel), comme dans le navigateur.
+- **Rangements équivalents** (constat du 28 novembre) : à 100 % de remplissage, « Près des stations » et « Par
+  popularité » donnent la même affectation des références (populaires près des stations, `assignArticles`) ; « Près
+  des stations » ne diffère qu'en dessous de 100 % (choix des emplacements occupés). Chiffres identiques attendus.
+- **Écart à la première valeur** (`influence` dans `sim/launch.ts`, infobulle des barres) : (lignes/h de la valeur −
+  lignes/h de la première valeur testée) / lignes/h de la première, points convergés seulement. « Distingué » = IC 95 %
+  disjoints ; chevauchants = écart non distingué (pas une équivalence). Biais connu : une moyenne arrêtée à R = 2 peut
+  avoir une demi-largeur nulle quand deux réplications servent le même nombre de lignes (vu le 28 novembre, Équilibré
+  à 30 robots : 498 et 498 lignes, graines suivantes 477 et 512).
+- **Technologie d'une grille** (`withTechnology`, `sim/layout.ts`) : Skypod 2025+ et Ascenseurs sur toute grille à allées,
+  Skypod classique seulement sur ses grilles (rayonnages au pas classique), AutoStore seulement sur ses grilles (piles).
+  Combinaisons vérifiées le 28 novembre par `validateLayout` sur les 9 modèles.
 - **Ordonnancement d'un lancement** (`sim/lab.ts`, lot 5) : prochaine réplication = celle du
   candidat au plus faible coût lancé estimé (somme des flottes de ses réplications lancées ×
   temps par robot de sa sonde ; rang le plus bas à égalité), à sa plus petite flotte

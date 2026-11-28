@@ -19,11 +19,12 @@ web/src/
   Editor.tsx      écran Concevoir (matrice + cartes)
   Lab.tsx         instruments de Simuler (fiche robot, courbes en direct)
   Congestion.tsx  « Où ça bloque » : carte de temps perdu 3D + coupe 2D
-  Analysis.tsx    écran Analyser (Lab) : cahier des charges, verdict avec courbes, tableau des essais, Détails
+  Analysis.tsx    écran Analyser : « Explorer un plan » (grille, un facteur qui varie, le reste fixé ; barres ou courbe) et « Comparer des plans » (2-3 grilles réglées, courbes), graphes Recharts
   trialCsv.ts     export des points de chaque flotte, avec réplications, état et IC à 95 %
   replication.worker.ts  une réplication hors du fil d’affichage (pool de Workers)
   preferences.ts  sauvegarde locale (configuration appliquée, plans nommés avec leur pilotage, cahiers et essais du Lab)
   lab.css         styles des écrans ; jetons de couleur et base dans index.html
+web/experiment.mjs  expériences en ligne de commande (npm run experiment) : grille, un facteur, robots, worker_threads ; mêmes fonctions sim/ qu'Analyser
 web/serve-static.mjs  sert le build de production (npm run serve depuis web/)
 web/check/        contrôles navigateur Playwright (npm run check), captures, results.json
   mapf3d.mjs     import/audit CSV MAPF officiel, contrôle mobile et sondes dérivées séparées
@@ -53,17 +54,17 @@ sur les mêmes fonctions `sim/` que les tests Node).
 | Module | Rôle | Entrées / sorties clés |
 |---|---|---|
 | `geometry.ts` | Contrat géométrique partagé moteur/plan/scène | `GEOMETRY`, `LEVEL_HEIGHT` |
-| `layout.ts` | Plan : type `Layout`, validation (dont `validateDemand`), graphe du sol, générateurs, édition | `validateLayout` → nb de baies ; `layoutFloor` ; `editLayout` ; `resizeLayout` ; `regularLayout` ; `aisleLayout` ; `withProfile` ; `layoutMetrics` ; `parseConfiguration` |
+| `layout.ts` | Plan : type `Layout`, `withTechnology` / `technologyOf` (technologie appliquée à une grille), validation (dont `validateDemand`), graphe du sol, générateurs, édition | `validateLayout` → nb de baies ; `layoutFloor` ; `editLayout` ; `resizeLayout` ; `regularLayout` ; `aisleLayout` ; `withProfile` ; `layoutMetrics` ; `parseConfiguration` |
 | `articles.ts` | Catalogue de formes et affectation initiale des N références de la demande aux bacs | `ARTICLES` (4 formes, rendu = référence modulo 4), `assignArticles` ; chaque référence a au moins un bac, graine indépendante des missions, stock par référence identique entre règles |
 | `demand.ts` | Demande client : commandes monolignes tirées d'un profil, file toujours pleine | `DEFAULT_DEMAND`, `demandSettings` (plan sans demande : min(20, bacs) références), `createDemand`, `takeLine`, `capOf` (plafond par référence, `DEFAULT_CAP` = 3) ; réglages dans `Layout.demand` (dont `grouping` : une ligne par visite par défaut ou batch par référence, `caps`), état `State.demand`, générateur propre dérivé de la graine du run (jamais `s.rng`) ; lignes prises par les missions de sortie de `sim.ts` |
 | `flow.ts` | Ports, progression des convoyeurs et réapprovisionnement synthétique | `createPorts`, `advanceFlow`, `conveyorPosition`, `binVisible` ; état sérialisable, durée fixe, une caisse par port |
 | `sim.ts` | État et pas de temps | `createSim` → `State` ; `step(state)` : en fenêtre/RHCR/cession, phase de planification de toute la flotte en tête du pas tous les `PERIOD` = 10 pas (`decide` pour les départs de tâche), puis déplacements sans recherche ; en trajet entier, `decide` dans la boucle à `tick % 10 === id % 10` ; mission de sortie = plus ancienne ligne servable, bac de sa référence au coût d'accès le plus faible (`State.binsByReference`, `Robot.lines` jusqu'à la fin du service ; en batch, lignes suivantes de même référence jusqu'au plafond ; service station `serviceSteps` = 16 pas par ligne ; `binRule` pour l'export) ; `robotPosition` / `binPosition` pour le rendu |
 | `control.ts` | Pilotage au sol (trajet entier, fenêtre, RHCR priorisé) ; table de réservations partagée par période, caches (voisins, distances au but) non énumérables sur l'état | `route`, `search`, `Control` |
-| `candidates.ts` | Lab : 1 à 3 candidats (plans enregistrés + pilotage) sous la demande commune d'un cahier | `prepareCandidates(brief, candidates)` → par candidat `{ name, layout, control }` (demande du cahier, `grouping`/`caps` du candidat) ou `{ name, reason }` (stock, surface ou bacs insuffisants, jamais simulé) ; `defaultMethod` (pilotage par défaut, aussi utilisé par `main.tsx` et `preferences.ts`), `controlFor` (aussi utilisé par `main.tsx`) ; `variants(plan, vary)` → 2 ou 3 candidats d'un plan, un paramètre décliné (`VARY`) |
+| `candidates.ts` | Lab : 1 à 9 candidats (grille + réglages) sous la demande commune d'un cahier | `prepareCandidates(brief, candidates)` → par candidat `{ name, layout, control }` (demande du cahier, `grouping`/`caps` du candidat) ou `{ name, reason }` (stock, surface ou bacs insuffisants, jamais simulé) ; `defaultMethod` (pilotage par défaut, aussi utilisé par `main.tsx` et `preferences.ts`), `controlFor` (aussi utilisé par `main.tsx`) ; `Settings`, `settingsOf`, `configure(nom, grille, réglages)`, `exploration(grille, réglages fixés, facteur, valeurs)` (un candidat par valeur, 2 à 9), `Candidate.profile` (commandes propres quand elles varient), libellés `VARY` / `TECHNOLOGIES` |
 | `rhcr.ts` | Noyau de recherche à fenêtre glissante, aussi utilisé sur graphes MAPF | `windowSearch`, `rollingWindow` |
 | `campaign.ts` | Protocole de mesure : réplications (bacs et lignes par fenêtre), chauffe MSER-5, IC 95 %, réplications figées exclues, Pareto, base de normalisation | `validateCampaign`, `runReplication`, `FROZEN_STEPS`, `analyzeFleet`, `pareto` |
 | `convergence.ts` | Lab : décision de convergence d'un point (candidat × flotte), lignes/h en durée complète, budget du lancement reçu en booléen | `converge(reps, exhausted, minimum)` → `continue`, `converged` (moyenne, demi-largeur) ou `uncertain` (sans chiffre) ; `linesPerHour`, `binsPerHour` (Détails seulement), `MIN_REPLICATIONS`, `LAB_SECONDS` |
-| `launch.ts` | Lab : ordonnancement d'un lancement (1 à 3 candidats, robot par robot, ou grille de 10 % de la capacité en capacité maximale, budget reçu en booléen) et verdict | `nextJob(launch)` → prochaine réplication ou `null` ; `verdict(launch)` → robots retenus ou motif (budget, capacité, plateau), points, pic (capacité maximale), ordre, équivalences à robots fixés et en capacité maximale ; `largePlan`, `saturation` (critère 7d) |
+| `launch.ts` | Lab : `measures` (trois mesures d'un point convergé) et `influence` (écart à la première valeur), Analyser ; ordonnancement d'un lancement (1 à 3 candidats, robot par robot, ou grille de 10 % de la capacité en capacité maximale, budget reçu en booléen) et verdict | `nextJob(launch)` → prochaine réplication ou `null` ; `verdict(launch)` → robots retenus ou motif (budget, capacité, plateau), points, pic (capacité maximale), ordre, équivalences à robots fixés et en capacité maximale ; `largePlan`, `saturation` (critère 7d) |
 
 Modèle de cellules : sol `width × depth`, 4 voisins. Cases paires (x et z pairs) =
 emplacements (baie de stationnement, station, accès de grimpe) ; lignes et colonnes
@@ -100,14 +101,18 @@ un profil = données + quelques branches explicites dans `layoutFloor`, `floorNe
   Ne connaît pas la scène ; rend la main par `onApply(layout, count)`.
 - `Lab.tsx`, `Congestion.tsx` : lecture à 4 Hz du `State` ; historique borné ; lignes/h et
   en attente lus par `linesPerHour` / `pendingLines` du moteur, avant bacs/h.
-- `Analysis.tsx` : toujours monté (un lancement continue hors de l’onglet). Lancement calqué
-  sur `check/launch.mjs` : `prepareCandidates`, sonde (une réplication par candidat à 10 % de la
-  capacité, dans le budget), `largePlan`, boucle `nextJob` sur min(4, cœurs − 1) Workers, échéance
-  par minuterie (Workers arrêtés, réplications en cours abandonnées), `verdict`. Phrase, courbes
-  (SVG, `--c1..--c3` + forme) et Détails ne font que mettre en forme `verdict()` ; bacs/h par
-  `binsPerHour`. Essai = cahier, candidats préparés, `Launch` (réplications réduites), verdict,
-  date, `__COMMIT__`, protocole ; export `{ manifeste, launch, verdict }`, recalculable par
-  `verdict(launch)`. Annulation ou Worker en erreur : tous les Workers arrêtés, aucun essai.
+- `Analysis.tsx` : toujours monté (un lancement continue hors de l’onglet). Deux onglets. Explorer :
+  1 grille (8 modèles `TEMPLATES` en 48 × 32 + plans enregistrés), 2 « Ce qui varie » (un facteur
+  parmi robots, commandes et les `Settings`, ses valeurs en pastilles, bloc seul teinté), 3 « Ce qui
+  reste fixé » (tous les autres, robots compris : un nombre ou une plage ; valeurs proposées filtrées par `withTechnology` et
+  `defaultMethod`) → `exploration` ou un seul `configure` si les robots varient. Comparer : 2 ou 3
+  emplacements grille + réglages → `configure`, robots (plage) et commandes communs. Lancement :
+  `prepareCandidates`, sonde, `largePlan`, boucle `nextJob` sur min(4, cœurs − 1) Workers, échéance,
+  `verdict`. Résultat : robots fixés (`launch.fleet`) = barres par valeur avec moustaches d'IC et écart
+  à la première valeur (`influence`) ; sinon courbes selon les robots (3 séries au plus, d'où 3 valeurs au plus avec une
+  plage). La boucle de lancement est recopiée dans `experiment.mjs` (à factoriser si elle change encore). Trois mesures
+  de `measures()`. Essai = brief, candidats, `Launch` (réplications réduites, lost/free gardés),
+  verdict, date, `__COMMIT__`, protocole ; 10 derniers gardés, export CSV (`trialCsv`), « Importer » un rapport `experiment.mjs --out` (ou un essai), verdict recalculé.
 - Styles : jetons (`--accent`, `--radius`, `--shadow`…) sur `:root` dans `index.html`,
   écrans dans `lab.css`. Couleurs de la scène : `PALETTE` dans `scene/assets.ts`.
   `colors.ts` définit viridis (temps perdu) et `POPULARITY` / `referenceColor` (rang de
@@ -141,7 +146,7 @@ visible et la grille ne traverse pas l’intérieur. Cadrage centré sur l’ent
 
 - **Nouvelle mesure du plan** : l’ajouter à `layoutMetrics` (+ test), l’afficher dans la
   carte « Bilan du plan » de `Editor.tsx`. Si elle sert aux comparaisons, l’ajouter au
-  manifeste dans `Analysis.tsx` et à `experiment-protocol` (définition, unité).
+  calcul dans `sim/` (comme `measures`), au sélecteur `METRICS` d'`Analysis.tsx` et à `experiment-protocol` (définition, unité).
 - **Nouvelle mesure de run** : compteur dans `State` incrémenté par `step()` (+ test
   d’invariant), lu par `Lab.tsx` (`metrics`) et, pour les campagnes, par
   `runReplication`/`analyzeFleet`.

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { largePlan, nextJob, saturation, verdict, type Job, type Launch } from './launch.ts'
+import { influence, largePlan, measures, nextJob, saturation, verdict, type Job, type Launch } from './launch.ts'
 import type { Replication } from './campaign.ts'
 
 // Réplication synthétique de 36 fenêtres : lignes/h = valeur demandée.
@@ -24,6 +24,20 @@ function play(l: Launch, value: (j: Job) => number, workers = 1, limit?: number)
   if (limit !== undefined) return l
   throw new Error('lancement sans fin')
 }
+
+test('flottes choisies : même graine pour chaque taille au premier tour, aucun arrêt au plateau', () => {
+  const l = launch({ objective: undefined, fleetSizes: [3, 8, 14] })
+  play(l, () => 500, 2)
+  assert.deepEqual(l.results.slice(0, 3).map(r => r.fleet), [3, 8, 14])
+  assert.equal(new Set(l.results.slice(0, 3).map(r => r.seed)).size, 1)
+  const candidate = verdict(l).candidates[0]
+  assert.equal(candidate.done, true)
+  assert.equal(candidate.saturation, null)
+  assert.deepEqual(candidate.points.map(p => [p.fleet, p.decision.state]), [[3, 'converged'], [8, 'converged'], [14, 'converged']])
+  assert.throws(() => nextJob({ ...l, fleetSizes: [3, 21] }), /capacité/)
+  assert.throws(() => nextJob({ ...l, fleetSizes: [3, 3] }), /distincts/)
+  assert.equal(verdict({ ...l, results: [], exhausted: true }).candidates[0].points[2].decision.state, 'uncertain')
+})
 
 test('objectif tenu sur un grand plan : flottes 1 à 5 simulées sans saut, rien au-delà', () => {
   const l = play(launch({}), noisy((_, f) => 100 * f))
@@ -173,7 +187,8 @@ test('entrées invalides refusées', () => {
   assert.throws(() => nextJob(launch({ objective: undefined, fleet: 21 })), RangeError)
   assert.throws(() => nextJob(launch({ fleet: 3 })), RangeError)
   assert.throws(() => nextJob(launch({ capacities: [], large: [] })), RangeError)
-  assert.throws(() => nextJob(launch({ capacities: [5, 5, 5, 5], large: [true, true, true, true], secondsPerRobot: [1, 1, 1, 1] })), RangeError)
+  const ten = Array(10).fill(5)
+  assert.throws(() => nextJob(launch({ capacities: ten, large: ten.map(() => true), secondsPerRobot: ten.map(() => 1) })), RangeError) // 9 candidats au plus
   assert.throws(() => nextJob(launch({ secondsPerRobot: [0] })), RangeError)
   assert.throws(() => nextJob(launch({ capacities: [0] })), RangeError)
   assert.throws(() => largePlan(10, 0.2, 0, 600, 3), RangeError)
@@ -211,4 +226,26 @@ test('capacité maximale, petites flottes dispersées : closes hors plateau sans
   assert.equal(v.points[0].decision.state, 'continue')
   // Sans la clôture, 2 robots demanderait autant de réplications que les points convergés (20).
   assert.ok(l.results.filter((r) => r.fleet === 2).length < 10, 'flotte hors plateau répliquée jusqu’à convergence')
+})
+
+test('mesures affichées : par robot = lignes/h ÷ flotte, temps perdu sur les mêmes réplications, rien sans convergence', () => {
+  const l = play(launch({ objective: undefined, fleetSizes: [4, 8] }), noisy((_, f) => 100 * f))
+  for (const r of l.results) { r.lost = Array(36).fill(1); r.free = Array(36).fill(4) }
+  const v = verdict(l).candidates[0].points
+  const m = measures(l, 0, v[1])!
+  assert.ok(Math.abs(m.perRobot.mean * 8 - m.lines.mean) < 1e-9 && Math.abs(m.perRobot.half * 8 - m.lines.half) < 1e-9)
+  assert.ok(Math.abs(m.lost!.mean - 0.25) < 1e-12)
+  assert.equal(measures(l, 0, { fleet: 4, decision: { state: 'uncertain', n: 0, frozen: 0 } }), null)
+  for (const r of l.results) r.lost = undefined as unknown as number[]
+  assert.equal(measures(l, 0, v[1])!.lost, null, 'essai enregistré sans séries de temps perdu')
+})
+
+test('influence : écart relatif à la base, distinct seulement si IC disjoints, rien sans convergence', () => {
+  const l = play(launch({ capacities: [20, 20, 20], large: [true, true, true], secondsPerRobot: [1, 1, 1], objective: undefined, fleetSizes: [4, 8] }),
+    noisy((c, f) => [100, 130, 101][c] * f))
+  const v = verdict(l), inf = influence(v, 8)
+  assert.equal(inf[0], null)
+  assert.ok(Math.abs(inf[1]!.delta - 0.3) < 0.02 && inf[1]!.distinct)
+  assert.ok(Math.abs(inf[2]!.delta - 0.01) < 0.02 && !inf[2]!.distinct)
+  assert.deepEqual(influence(v, 99), [null, null, null])
 })

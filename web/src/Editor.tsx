@@ -271,7 +271,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
   return <section className="editor studio" aria-labelledby="editor-title">
     <div className="board">
       <header className="board-head">
-        <div><h1 id="editor-title" tabIndex={-1}>Concevoir l’entrepôt</h1><p className="meta">{profileLabel(draft)} · implantation illustrative · dimensions en cellules de simulation</p></div>
+        <div><h1 id="editor-title" tabIndex={-1}>Concevoir l’entrepôt</h1><p className="meta">{profileLabel(draft)} · plan en cellules</p></div>
       </header>
       <div className="toolbar">
         <div className="tools" role="group" aria-label="Outil de placement">
@@ -290,7 +290,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           <button type="button" aria-pressed={tool === 'station' && stationKind === 'inbound'} onClick={() => { setTool('station'); setStationKind('inbound') }}>Charger l’entrepôt</button>
           <button type="button" aria-pressed={tool === 'station' && stationKind === 'outbound'} onClick={() => { setTool('station'); setStationKind('outbound') }}>Décharger les articles</button>
         </div>
-        <p className="meta">Entrée / sortie de marchandises · poser en bordure du plan pour relier les convoyeurs.</p>
+        <p className="meta">Placer les stations en bordure pour relier les convoyeurs.</p>
       </div>
       <div className="matrix">
         <div className="ruler ruler-x"><span className="ruler-line" aria-hidden="true" />
@@ -320,7 +320,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           <circle className="handle" data-handle="xz" cx={draft.width + 1} cy={draft.depth + 1} r=".9"><title>Étirer le sol</title></circle>
         </svg>
       </div>
-      <p id="plan-help" className="meta">Cliquer pour poser, maintenir le clic et glisser pour dessiner. Clic droit : gommer. Poignées pour étirer le sol ; au clavier : flèches puis Entrée. {autostore ? 'Une pile occupe une cellule.' : `Une travée = allée de grimpe R entre deux rayonnages, un bac de chaque côté par niveau ; ${classic ? 'deux allées voisines à 4 cellules (cellule pleine entre les rayonnages)' : 'rayonnages voisins dos à dos, sans case vide'}.`}</p>
+      <p id="plan-help" className="meta">Glisser pour tracer · clic droit pour effacer · poignées pour redimensionner. Clavier : flèches puis Entrée.</p>
       <span className="sr-only" role="status">Emplacement x {cursor.x}, z {cursor.z}.</span>
     </div>
 
@@ -332,7 +332,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           <div className="presets" role="group" aria-label="Modèles pour cette technologie">
             {templates.map((t) => <button key={t.id} type="button" data-preset={t.id} className="preset" disabled={!t.plan} title={t.error || t.purpose} onClick={() => t.plan && useTemplate(t.plan)}>
               {t.plan ? <MiniPlan layout={t.plan} /> : <span className="mini-empty" aria-hidden="true" />}
-              <span>{t.name}<small>{t.metrics ? `${t.metrics.slots} empl. · ${Math.round((1 - t.metrics.freeShare) * 100)} % du sol occupé · ${t.metrics.fleet} robots max` : t.error}</small><small className="purpose">{t.purpose}</small></span></button>)}
+              <span>{t.name}<small>{t.metrics ? `${t.metrics.slots} empl. · ${Math.round((1 - t.metrics.freeShare) * 100)} % du sol occupé · ${t.metrics.fleet} robots max` : t.error}</small></span></button>)}
           </div></div>
       </div>
       <div className="card">
@@ -340,13 +340,13 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
         <label className="choice"><input type="checkbox" checked={draft.flow === 'through'} onChange={(e) => {
           try { const next = { ...draft, flow: e.target.checked ? 'through' as const : undefined }; validateLayout(next); commit(next) } catch (e) { fail(e) }
         }} />Flux entrée → stock → sortie</label>
-        <p className="meta">{draft.flow ? 'Les caisses quittent le stock et disparaissent en bout de convoyeur. De nouvelles caisses arrivent par les entrées.' : 'Cycle fermé : le robot rapporte la caisse en stock.'}</p>
+        <p className="meta">{draft.flow ? 'Les entrées remplacent les bacs expédiés.' : 'Retour du bac en stock.'}</p>
         {draft.profile === 'lifts' && <Stepper id="lift-duration" label="Ascenseur · pas par niveau (0,1 s)" value={liftSteps} min={5} max={100} step={5} onChange={setLiftSteps} />}
         <div className="field-grid">
           <Stepper id="edit-levels" label="Niveaux" value={fields.levels} min={1} max={8} onChange={(v) => setFields({ ...fields, levels: v })} />
           <Stepper id="edit-fill" label="Remplissage (%)" value={fields.fill} min={1} max={100} step={5} onChange={(v) => setFields({ ...fields, fill: v })} />
         </div>
-        <p className="meta">Le remplissage fixe le stock présent au lancement. Un seul type d’article par bac.</p>
+        <p className="meta">Une référence par bac.</p>
       </div>
       <div className="card storage-card">
         <fieldset className="storage-options" aria-describedby="storage-key">
@@ -363,17 +363,17 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
               })}</span>
               <span className="storage-station">↓ {option.value === 'near-station' ? 'stations' : 'sortie'}</span>
             </span>
-            <span className="meta" id={`storage-${option.value}-help`}>{option.description}</span>
+            <span className="sr-only" id={`storage-${option.value}-help`}>{option.description}</span>
           </label>)}
         </fieldset>
         <div className="storage-legend" id="storage-key">
           <div className="scale"><span>Réf. 1</span><span className="ramp" style={{ background: `linear-gradient(90deg, ${POPULARITY.join(', ')})` }} /><span>Réf. {capRows || '—'}</span></div>
-          <p className="meta">{demand.profile === 'uniform' ? 'Profil uniforme : toutes les références sont également demandées ; la couleur suit seulement le numéro de référence.' : 'Couleur = rang de popularité : référence 1 = la plus demandée (foncé), jusqu’à la dernière, la moins demandée (clair).'} Forme du contenu = référence modulo 4. Schémas sur 4 références ; case vide : place libre.</p>
+          <p className="meta">{demand.profile === 'uniform' ? 'Profil uniforme : toutes les références ont la même demande.' : 'Du foncé au clair · référence 1 = la plus demandée.'}</p>
         </div>
         <details className="storage-help">
-          <summary>Comment sont rangées les nouvelles caisses ?</summary>
-          <p className="meta">Le choix organise le stock au lancement. En flux entrée → stock → sortie, une caisse entrante reprend la référence et l’emplacement d’une caisse sortie : les robots conservent ainsi le rangement, sans déplacer les autres bacs.</p>
-          <p className="meta">AutoStore : insertion au sommet de la pile. Le rangement par popularité place la référence 1 aux meilleurs accès, puis les suivantes, hauteur ou profondeur incluses. L’ordre de popularité vient du profil de la carte Demande, hypothèse illustrative : aucune donnée de vente réelle n’est utilisée.</p>
+          <summary>Réapprovisionnement</summary>
+          <p className="meta">En flux continu, une caisse entrante reprend la référence et l’emplacement de la caisse sortie.</p>
+          {autostore && <p className="meta">Les nouveaux bacs entrent au sommet des piles.</p>}
         </details>
       </div>
       <div className="card demand-card">
@@ -390,7 +390,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           <Stepper id="demand-references" label="Références" value={String(demand.references)} min={1} max={maxReferences} onChange={(v) => editDemand({ references: Number(v) })} />
           <Stepper id="demand-queue" label="File (lignes)" value={String(demand.queue)} min={1} max={1000} step={10} onChange={(v) => editDemand({ queue: Number(v) })} />
         </div>
-        <p className="meta">1 à {maxReferences} références (au plus une par bac, {bins} bac{bins > 1 ? 's' : ''} au lancement) ; file de 1 à 1 000 lignes. File toujours pleine : on mesure une capacité, pas un taux de service.</p>
+        <p className="meta">1 à {maxReferences} références (au plus une par bac, {bins} bac{bins > 1 ? 's' : ''} au lancement) ; file de 1 à 1 000 lignes. File pleine pour mesurer la capacité.</p>
         <Pills name="demand-grouping" legend="Regroupement" value={demand.grouping ?? 'line'} options={[['line', 'Une ligne par visite'], ['batch', 'Batch par référence']]} onChange={(grouping) => editDemand({ grouping })} />
         {demand.grouping === 'batch' && <>
           <p className="meta" id="demand-caps-help">Un bac présenté sert les lignes en attente de sa référence, jusqu’à son plafond (1 à 1 000 lignes, {DEFAULT_CAP} par défaut).</p>
@@ -422,7 +422,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
         <div><dt>Sol libre</dt><dd>{Math.round(metrics.freeShare * 100)} %</dd></div>
         <div><dt>{autostore ? 'Piles' : 'Travées'}</dt><dd>{draft.racks.length}</dd></div>
         <div><dt>Stations</dt><dd>{draft.stations.length}</dd></div>
-        <p className="plan-metrics meta">{metrics.slots} emplacements · sol libre {Math.round(metrics.freeShare * 100)} % · {metrics.fleet} robots au plus (baies de stationnement). Sol libre : part du sol sans stockage au-dessus (hypothèse du modèle).</p>
+        <p className="plan-metrics meta">{metrics.slots} emplacements · sol libre {Math.round(metrics.freeShare * 100)} % · {metrics.fleet} robots au plus.</p>
       </dl>}
       <details className="card regular-settings"><summary>Remplir automatiquement</summary>
         <p className="meta">Répartit des rangées régulières sur le sol actuel ({draft.width} × {draft.depth}). Remplace le plan ; annulation disponible.</p>
@@ -441,7 +441,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
       </div><footer className="side-foot">
         {error ? <p role="alert" className="error">{error}</p> : <p role="status">{notice}</p>}
         <button className="primary launch" type="button" onClick={apply}>Appliquer le plan →</button>
-        <p className="meta">Redémarre la simulation, graine conservée ; plan sauvegardé sur cet appareil.</p>
+        <p className="meta">Appliquer sauvegarde le plan et redémarre la simulation.</p>
       </footer>
     </aside>
   </section>

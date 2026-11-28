@@ -116,7 +116,7 @@ export function CongestionPanel({ sim, level, onLevel }: { sim: State; level: nu
       </div>
       <p ref={peak} />
       <p ref={probe} className="meta" />
-      <p className="meta">Attente après un refus (trajet, colonne ou bac occupé), plus détour au-delà du trajet libre (imputé à la case de départ). Cumul depuis le début du run.</p>
+      <p className="meta">Attentes et détours cumulés par case depuis le départ.</p>
     </details>
   )
 }

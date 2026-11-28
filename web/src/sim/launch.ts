@@ -1,6 +1,6 @@
 // Lancement du Lab : ordonnancement des réplications et verdict (protocole : experiment-protocol, section Lab).
 // Pur : budget épuisé et vitesse arrivent en paramètres, aucune horloge ici.
-import { interval, replicationSeeds, type Replication } from './campaign.ts'
+import { analyzeFleet, interval, replicationSeeds, type Interval, type Replication } from './campaign.ts'
 import { converge, linesPerHour, MIN_REPLICATIONS, type Decision } from './convergence.ts'
 
 export type Job = { configuration: number; fleet: number; seed: number }
@@ -9,7 +9,7 @@ export type Job = { configuration: number; fleet: number; seed: number }
 // au pas d'un robot, aucun plan 48 × 32 n'atteint son plateau en 10 min, docs/bmad/lab-max-10min.jsonl).
 // large : grand plan par candidat (largePlan), plage bornée par l'objectif ; secondsPerRobot : sonde du lancement, pour le partage.
 export type Launch = {
-  capacities: number[]; large: boolean[]; secondsPerRobot: number[]; objective?: number; fleet?: number; seed: number
+  capacities: number[]; large: boolean[]; secondsPerRobot: number[]; objective?: number; fleet?: number; fleetSizes?: number[]; seed: number
   results: Replication[]; pending: Job[]; exhausted: boolean
 }
 export type Point = { fleet: number; decision: Decision }
@@ -18,11 +18,22 @@ export type Point = { fleet: number; decision: Decision }
 export type CandidateVerdict = { retained: number | null; reason: 'budget' | 'capacity' | 'plateau' | null; done: boolean; saturation: number | null; points: Point[]; peak?: number }
 export type Verdict = { candidates: CandidateVerdict[]; order: number[]; equivalent: [number, number][] }
 
+export function validateFleetSizes(sizes: number[], capacity = Infinity): void {
+  if (!Array.isArray(sizes) || sizes.length < 2 || sizes.length > 10 ||
+      sizes.some((n, i) => !Number.isSafeInteger(n) || n < 1 || n > capacity || (i > 0 && n <= sizes[i - 1]))) {
+    throw new RangeError('Saisir 2 à 10 nombres de robots distincts, dans la capacité de chaque plan.')
+  }
+}
+
 export function validateLaunch(l: Launch): void {
   const n = l.capacities.length
-  if (n < 1 || n > 3 || l.large.length !== n || l.secondsPerRobot.length !== n) throw new RangeError('Choisir 1 à 3 candidats.')
+  if (n < 1 || n > 9 || l.large.length !== n || l.secondsPerRobot.length !== n) throw new RangeError('Choisir 1 à 9 candidats.')
   if (!l.secondsPerRobot.every((s) => Number.isFinite(s) && s > 0)) throw new RangeError('Vitesse de sonde positive.')
   if (!l.capacities.every((c) => Number.isInteger(c) && c >= 1)) throw new RangeError('Capacité : entier ≥ 1.')
+  if (l.fleetSizes !== undefined) {
+    validateFleetSizes(l.fleetSizes, Math.min(...l.capacities))
+    if (l.objective !== undefined || l.fleet !== undefined) throw new RangeError('Choisir une seule question.')
+  }
   if (l.objective !== undefined && l.fleet !== undefined) throw new RangeError('Un objectif ou un nombre de robots, pas les deux.')
   if (l.objective !== undefined && !(Number.isFinite(l.objective) && l.objective > 0)) throw new RangeError('Objectif en lignes/h positif.')
   if (l.fleet !== undefined && !(Number.isInteger(l.fleet) && l.fleet >= 1 && l.capacities.every((c) => l.fleet! <= c))) throw new RangeError('Robots fixés : entier de 1 à la capacité de chaque candidat.')
@@ -65,7 +76,7 @@ function closed(l: Launch, c: number, f: number): boolean {
   if (!maximum(l)) return false
   return fleets(l, c).some((g) => { const o = g !== f ? ic(g) : null; return o !== null && own.mean + own.half < 0.95 * (o.mean - o.half) })
 }
-const maximum = (l: Launch) => l.objective === undefined && l.fleet === undefined
+const maximum = (l: Launch) => l.objective === undefined && l.fleet === undefined && l.fleetSizes === undefined
 // Grille de la capacité maximale : pas de 10 % de la capacité (au moins 1 robot), capacité comprise.
 const grid = (l: Launch, c: number) => { const cap = l.capacities[c], s = Math.max(1, Math.ceil(cap / 10))
   return [...Array.from({ length: Math.floor(cap / s) }, (_, i) => (i + 1) * s).filter((f) => f < cap), cap] }
@@ -73,8 +84,8 @@ const opened = (l: Launch, c: number) => Math.max(0, ...[...l.results, ...l.pend
 // Grand plan : seulement sous un objectif (plage bornée par lui) ; en capacité maximale, la plage va au plateau.
 const large = (l: Launch, c: number) => l.large[c] && l.objective !== undefined
 const follow = (l: Launch, c: number) => maximum(l) ? 2 : Math.max(2, Math.ceil(0.1 * l.capacities[c]))
-const fleets = (l: Launch, c: number) => l.fleet !== undefined ? [l.fleet] : maximum(l) ? grid(l, c).filter((f) => f <= opened(l, c))
-  : Array.from({ length: opened(l, c) }, (_, i) => i + 1)
+const fleets = (l: Launch, c: number) => l.fleetSizes ?? (l.fleet !== undefined ? [l.fleet] : maximum(l) ? grid(l, c).filter((f) => f <= opened(l, c))
+  : Array.from({ length: opened(l, c) }, (_, i) => i + 1))
 const plateau = (l: Launch, c: number) => saturation(plateauPoints(l, c), follow(l, c), maximum(l) ? grid(l, c) : undefined)
 // Points pour la saturation : convergés, ou clos sous l'objectif ou hors plateau avec leur moyenne au minimum de réplications
 // (sinon un plateau sous l'objectif, clos sans converger, ne serait jamais vu). Repère descriptif, comme en 7d.
@@ -96,6 +107,13 @@ function candidateJob(l: Launch, c: number): Job | null {
     const used = new Set([...at(l, c, f), ...l.pending.filter((j) => j.configuration === c && j.fleet === f)].map((r) => r.seed))
     const seeds = replicationSeeds(l.seed, used.size + 1)
     return { configuration: c, fleet: f, seed: seeds.find((s) => !used.has(s))! }
+  }
+  if (l.fleetSizes) {
+    const attempts = (f: number) => at(l, c, f).length + pendingAt(l, c, f)
+    const remaining = l.fleetSizes.filter(f => !closed(l, c, f) &&
+      (attempts(f) < MIN_REPLICATIONS || pendingAt(l, c, f) === 0))
+    remaining.sort((a, b) => attempts(a) - attempts(b))
+    return remaining.length ? job(remaining[0]) : null
   }
   // Grand plan : rien au-dessus de la plus petite flotte qui tient l'objectif (anticipation devenue inutile).
   const top = large(l, c) ? fleets(l, c).find((f) => holds(l, decide(l, c, f))) : undefined
@@ -127,9 +145,9 @@ export function nextJob(l: Launch): Job | null {
 export function verdict(l: Launch): Verdict {
   validateLaunch(l)
   const candidates = l.capacities.map((_, c): CandidateVerdict => {
-    const sat = large(l, c) ? null : plateau(l, c), max = maximum(l)
-    const r = l.fleet !== undefined ? null : max ? sat : retained(l, c), done = r !== null || (l.pending.every((j) => j.configuration !== c) && candidateJob(l, c) === null)
-    const reason = r !== null || (l.fleet !== undefined && done) ? null : done ? (sat !== null ? 'plateau' : 'capacity') : l.exhausted ? 'budget' : null
+    const sat = l.fleetSizes || large(l, c) ? null : plateau(l, c), max = maximum(l)
+    const r = l.fleetSizes || l.fleet !== undefined ? null : max ? sat : retained(l, c), done = r !== null || (l.pending.every((j) => j.configuration !== c) && candidateJob(l, c) === null)
+    const reason = r !== null || ((l.fleetSizes || l.fleet !== undefined) && done) ? null : done ? (sat !== null ? 'plateau' : 'capacity') : l.exhausted ? 'budget' : null
     const points = fleets(l, c).map((f) => ({ fleet: f, decision: decide(l, c, f) }))
     const best = points.reduce<Point | null>((b, p) => p.decision.state === 'converged' && (!b || p.decision.mean > (b.decision as { mean: number }).mean) ? p : b, null)
     return { retained: r, reason, done, saturation: sat, points, ...(max && best ? { peak: best.fleet } : {}) }
@@ -147,4 +165,29 @@ export function verdict(l: Launch): Verdict {
     }
   } else order = candidates.map((_, c) => c).filter((c) => candidates[c].retained !== null).sort((a, b) => candidates[a].retained! - candidates[b].retained! || a - b)
   return { candidates, order, equivalent }
+}
+
+// Influence (Analyser, exploration) : écart relatif de lignes/h de chaque candidat au candidat 0 (base) à une flotte,
+// (m - m0) / m0 ; null si l'un des deux points n'a pas convergé. distinct : IC 95 % disjoints (un chevauchement
+// n'établit pas l'équivalence, il dit seulement que l'écart n'est pas distingué).
+export type Influence = { delta: number; distinct: boolean } | null
+export function influence(v: Verdict, fleet: number): Influence[] {
+  const at = (c: number) => { const d = v.candidates[c].points.find((p) => p.fleet === fleet)?.decision; return d?.state === 'converged' ? d : null }
+  const base = at(0)
+  return v.candidates.map((_, c) => {
+    const d = at(c)
+    if (c === 0 || !base || !d || !(base.mean > 0)) return null
+    return { delta: (d.mean - base.mean) / base.mean, distinct: d.mean - d.half > base.mean + base.half || d.mean + d.half < base.mean - base.half }
+  })
+}
+
+// Mesures d'un point convergé affichées par Analyser (experiment-protocol, section Lab) : lignes/h (critère de convergence),
+// lignes/h par robot (même IC divisé par la flotte, exact) et temps perdu en durée complète sur les mêmes réplications
+// non figées (descriptif, sans critère de convergence propre). null sans convergence ; lost null sans séries lost/free.
+export type Measures = { lines: Interval; perRobot: Interval; lost: Interval | null }
+export function measures(l: Launch, c: number, p: Point): Measures | null {
+  if (p.decision.state !== 'converged') return null
+  const { mean, half } = p.decision, reps = at(l, c, p.fleet).sort((a, b) => a.seed - b.seed)
+  const lost = reps.every((r) => r.lost?.length && r.free?.length) ? analyzeFleet(reps, true).meanLostRatio : null
+  return { lines: { mean, half }, perRobot: { mean: mean / p.fleet, half: half / p.fleet }, lost: lost && Number.isFinite(lost.mean) ? lost : null }
 }

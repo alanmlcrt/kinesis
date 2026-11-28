@@ -59,7 +59,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
           <div><dt>Services / cycles</dt><dd>{robot.visits} / {robot.returns}</dd></div>
           <div><dt>Cycle moyen terminé</dt><dd>{robot.returns ? `${number(robot.cycleSteps * DT / robot.returns)} s` : 'Aucun cycle terminé'}</dd></div>
         </dl><button onClick={() => onSelect(null)}>Désélectionner</button>
-      </> : <p className="meta">Cliquez sur un robot dans la scène, ou choisissez son identifiant. Ses données suivent le moteur en direct.</p>}
+      </> : <p className="meta">Sélectionnez un robot dans la scène ou la liste.</p>}
     </details>
     {sim.layout.flow && <details className="live-instruments" open><summary>Flux de caisses</summary>
       <dl className="robot-stats"><div><dt>Expédiées</dt><dd>{sim.shipped}</dd></div><div><dt>Rangées depuis l’entrée</dt><dd>{sim.received}</dd></div>
@@ -74,7 +74,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
         : 'Flotte en attente du premier cycle terminé.'}</p>
       <p className="meta">Lignes en attente : <span data-metric="pending">{pendingLines(sim).toLocaleString('fr-FR')}</span> (file toujours pleine)</p>
       <details className="instrument-picker"><summary>Choisir les courbes</summary><fieldset><legend>Instruments affichés</legend>{metrics.map((m) => <label className="choice" key={m.key}><input type="checkbox" checked={enabled.includes(m.key)} onChange={(e) => setEnabled((old) => e.target.checked ? [...old, m.key] : old.filter((key) => key !== m.key))} />{m.label}</label>)}</fieldset></details>
-      {!enabled.length && <p className="meta">Activez un instrument pour suivre son évolution.</p>}
+      {!enabled.length && <p className="meta">Choisissez une courbe.</p>}
       {metrics.filter((m) => enabled.includes(m.key)).map((m) => {
         const values = samples.flatMap((p) => p[m.key] === null ? [] : [p[m.key]!])
         const max = Math.max(1, ...values), start = samples[0]?.time ?? 0, end = latest?.time ?? 0
@@ -88,7 +88,7 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
           {!values.length && <p className="meta">{m.key === 'cycle' ? 'En attente du premier cycle terminé.' : 'En attente de trajets libres terminés.'}</p>}
         </figure>
       })}
-      <p className="meta">120 derniers relevés, temps simulé en abscisse. Lignes/h (lignes servies en station / durée simulée, unité principale) et bacs/h cumulés depuis le lancement ; ratio pouvant dépasser 100 %. Cycle : attente, service et retour inclus, cycles inachevés exclus. Les courbes sont descriptives, sans intervalle de confiance.</p>
+      <details><summary>Lecture des courbes</summary><p className="meta">120 relevés en temps simulé. Débits cumulés depuis le départ. Seuls les cycles terminés comptent, attente et retour inclus. Le ratio de temps perdu peut dépasser 100 %.</p></details>
     </details>
   </aside>
 }

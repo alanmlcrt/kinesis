@@ -280,6 +280,22 @@ export function withProfile(layout: Layout, profile: NonNullable<Layout['profile
   return next
 }
 
+// Technologie appliquée à une grille (Analyser) : Skypod 2025+, classique et Ascenseurs s'échangent sur une grille à allées
+// (validateLayout refuse les combinaisons impossibles, ex. rayonnage sur colonne impaire hors classique) ; AutoStore garde
+// ses propres grilles (piles), non convertibles (décision d'Alan du 28 novembre 2026).
+export type Technology = 'skypod' | 'classic' | 'lifts' | 'autostore'
+export const technologyOf = (l: Layout): Technology => l.profile === 'lifts' ? 'lifts' : l.profile === 'autostore' ? 'autostore' : l.generation === 'classic' ? 'classic' : 'skypod'
+export function withTechnology(layout: Layout, technology: Technology): Layout {
+  if ((technology === 'autostore') !== (layout.profile === 'autostore')) throw new RangeError('AutoStore a ses propres grilles : technologie non applicable à cette grille.')
+  if (technology === 'autostore') return parseLayout(layout)
+  if (technology === 'lifts') return layout.profile === 'lifts' ? parseLayout(layout) : withProfile(layout, 'lifts')
+  const next = parseLayout(layout)
+  delete next.profile; delete next.lifts; delete next.liftSteps
+  if (technology === 'classic') next.generation = 'classic'; else delete next.generation
+  validateLayout(next)
+  return next
+}
+
 export type Floor = 'lane' | 'parking' | 'column' | 'station' | 'blocked' | 'lift'
 
 // Même graphe pour la validation et le moteur. L'accès de grimpe reste une baie en bord d'allée.

@@ -8,6 +8,7 @@
     "check": "node check/check.mjs",
     "test": "node --test \"src/sim/*.test.ts\" \"src/preferences.test.ts\" \"check/mapf3d.test.mjs\" \"check/serve-static.test.mjs\"",
     "benchmark": "node check/mapf3d.mjs",
+    "experiment": "node experiment.mjs",
     "verify": "node ../scripts/repo.mjs && npm test && npm run build && npm run check",
     "prepare": "node ../scripts/repo.mjs --setup"
   },
@@ -16,6 +17,7 @@
     "@react-three/fiber": "^9.8.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "recharts": "^3.11.2",
     "three": "^0.186.1"
   },
   "devDependencies": {

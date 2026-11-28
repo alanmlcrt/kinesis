@@ -54,6 +54,9 @@ pour Claude (via `CLAUDE.md` → `@AGENTS.md`) et Codex (lit ce fichier directem
 - BMAD 6.12.4 (`docs/BMAD.md`, skills `bmad-*`) : ses workflows obéissent à ce contrat, aux
   skills Kinesis et à l'étape en cours ; leurs documents vont dans `docs/bmad/`.
 - Documents du projet : uniquement dans `docs/`.
+- Expériences sans navigateur : `npm run experiment -- --help` (depuis `web/`), mêmes fonctions `sim/` que
+  l'écran Analyser ; `--out` garde le lancement complet,
+  rejouable et importable dans Analyser (bouton « Importer ») ; rapports gardés dans `docs/bmad/experiences/`.
 
 ## Lancer et vérifier
 

@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { controlFor, defaultMethod, prepareCandidates, variants, type Brief, type Candidate } from './candidates.ts'
+import { configure, controlFor, defaultMethod, exploration, prepareCandidates, settingsOf, type Brief, type Candidate } from './candidates.ts'
 import { createDemand, takeLine } from './demand.ts'
 import { replicationSeeds, runReplication } from './campaign.ts'
-import { DEFAULT_LAYOUT, PRESETS, templateLayout, withProfile } from './layout.ts'
+import { DEFAULT_LAYOUT, PRESETS, technologyOf, templateLayout, withProfile, withTechnology } from './layout.ts'
 import { DEFAULT_CONTROL } from './control.ts'
 
 const brief: Brief = { profile: 'concentrated', references: 20, hot: 20, share: 80, queue: 50 }
@@ -72,18 +72,25 @@ test('pilotage par défaut : entier en Classique, RHCR ailleurs ; horizon selon 
   assert.equal(controlFor(lifts, 'rhcr').horizon, 10)
 })
 
-test('variantes : un paramètre, 2 ou 3 valeurs, plan d’origine intact ; bornes et Classique vérifiés', () => {
-  const [a] = candidates(), before = structuredClone(a)
-  const levels = prepareCandidates(brief, variants(a, { key: 'levels', values: ['2', '6'] }))
-  assert.deepEqual(a, before, 'plan d’origine modifié')
-  assert.deepEqual(levels.map((c) => [c.name, 'layout' in c && c.layout.levels]), [['A · 2 niveaux', 2], ['A · 6 niveaux', 6]])
-  const grouping = variants(a, { key: 'grouping', values: ['line', 'batch'] })
-  assert.deepEqual(grouping.map((c) => c.layout.demand?.grouping), ['line', 'batch'])
-  assert.deepEqual(variants(a, { key: 'method', values: ['rhcr', 'whole', 'yield'] }).map((c) => c.method), ['rhcr', 'whole', 'yield'])
-  assert.deepEqual(variants(a, { key: 'storage', values: ['abc', 'random'] }).map((c) => c.name), ['A · Par popularité', 'A · Aléatoire'])
-  assert.throws(() => prepareCandidates(brief, variants(a, { key: 'levels', values: ['4', '9'] })), RangeError) // 8 niveaux au plus
-  for (const values of [['4'], ['4', '4'], ['1', '2', '3', '4'], ['4', 'x']]) assert.throws(() => variants(a, { key: 'levels', values }), RangeError)
-  assert.throws(() => variants(a, { key: 'storage', values: ['random', 'nowhere'] }), RangeError)
-  const classic = { name: 'C', layout: templateLayout('classic-back', 48, 32, 4, 4), method: 'whole' as const }
-  assert.throws(() => variants(classic, { key: 'method', values: ['whole', 'rhcr'] }), /trajet entier seul/)
+test('exploration : un candidat par valeur du seul paramètre étudié, le reste fixé ; grille intacte ; technologie liée à la grille', () => {
+  const grid = templateLayout('skypod-balanced', 48, 32, 4, 4), before = structuredClone(grid)
+  const fixed = settingsOf(grid, 'rhcr')
+  const levels = exploration(grid, fixed, 'levels', ['2', '6'])
+  assert.deepEqual(grid, before, 'grille modifiée')
+  assert.deepEqual(levels.map((x) => [x.name, x.layout.levels, x.layout.storage, x.method]), [['2 niveaux', 2, 'random', 'rhcr'], ['6 niveaux', 6, 'random', 'rhcr']])
+  const tech = exploration(grid, fixed, 'technology', ['skypod', 'lifts'])
+  assert.deepEqual(tech.map((x) => [x.name, x.method, x.layout.profile ?? 'skypod']), [['Skypod 2025+', 'rhcr', 'skypod'], ['Ascenseurs (trajet entier)', 'whole', 'lifts']])
+  assert.equal(exploration(grid, fixed, 'grouping', ['line', 'batch'])[1].layout.demand?.grouping, 'batch')
+  // Commandes : profil propre à chaque candidat, appliqué par prepareCandidates ; sinon profil du cahier, commun.
+  const demand = prepareCandidates(brief, exploration(grid, fixed, 'profile', ['concentrated', 'uniform']))
+  assert.deepEqual(demand.map((x) => 'layout' in x && x.layout.demand?.profile), ['concentrated', 'uniform'])
+  assert.deepEqual(prepareCandidates({ ...brief, profile: 'uniform' }, candidates()).map((x) => 'layout' in x && x.layout.demand?.profile), candidates().map(() => 'uniform'))
+  assert.throws(() => exploration(grid, fixed, 'levels', ['4']), /2 à 9/)
+  assert.throws(() => exploration(grid, fixed, 'levels', ['4', '4']), /2 à 9/)
+  assert.throws(() => exploration(grid, fixed, 'levels', ['4', '9']), RangeError) // 8 niveaux au plus
+  assert.throws(() => exploration(grid, fixed, 'technology', ['skypod', 'classic']), RangeError) // classique : ses propres grilles
+  assert.throws(() => exploration(grid, fixed, 'technology', ['skypod', 'autostore']), /AutoStore/)
+  assert.throws(() => configure('C', templateLayout('classic-back', 48, 32, 4, 4), { ...fixed, technology: 'classic' }), /trajet entier seul/)
+  assert.throws(() => configure('C', grid, { ...fixed, profile: 'x' as 'uniform' }), /Commandes/)
+  assert.equal(technologyOf(withTechnology(templateLayout('classic-back', 48, 32, 4, 4), 'skypod')), 'skypod')
 })
