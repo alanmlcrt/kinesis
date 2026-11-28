@@ -416,7 +416,7 @@ function Controls({ count, onCount, sim, onEdit, error, binView, onView }: { cou
         {(!sim.layout.profile || sim.layout.profile === 'skypod') && <>
           <p>{sim.layout.generation === 'classic' ? 'Emprise des racks bloquée ; accès par les allées.' : 'Circulation sous racks.'} Baies d’attente · {sim.control.method === 'whole' ? 'trajets réservés entièrement' : sim.control.method === 'rhcr' ? 'replanification au premier arrêt sûr' : sim.control.method === 'yield' ? 'replanification au premier arrêt sûr, cession de place' : 'préfixes engagés'}.</p>
           <p>Un robot par colonne. Dimensions et durées non calibrées Exotec.</p></>}
-        {sim.layout.profile === 'lifts' && <p>{sim.lifts.length} gaines · un robot par gaine · {sim.layout.liftSteps! * DT} s / niveau. Gaine réservée pendant le trajet ; accès direct aux bacs.</p>}
+        {sim.layout.profile === 'lifts' && <p>{sim.lifts.length} gaines · un robot par gaine · {sim.layout.liftSteps! * DT} s / niveau. File au pied de la gaine, réservée pendant la traversée ; accès direct aux bacs.</p>}
         {sim.layout.profile === 'autostore' && <p>Robots au sommet, creusage par le dessus, puits temporaire privé, restitution de la pile. Ports abstraits, durées non calibrées.</p>}
       </details>
     </section>
@@ -513,8 +513,10 @@ function App() {
       <OrbitControls makeDefault enableDamping target={[0, 2, 0]} maxPolarAngle={Math.PI / 2 - 0.05} />
       <CameraFit sim={sim} binView={binView} />
     </Canvas>
-    <LiveLab key={`lab-${revision}`} sim={sim} selected={selected} onSelect={setSelected} />
-    <CongestionPanel key={`congestion-${revision}`} sim={sim} level={level} onLevel={setCut} />
+    <div hidden={!!binView}>
+      <LiveLab key={`lab-${revision}`} sim={sim} selected={selected} onSelect={setSelected} />
+      <CongestionPanel key={`congestion-${revision}`} sim={sim} level={level} onLevel={setCut} />
+    </div>
     <Controls key={tab} count={count} onCount={changeCount} sim={sim} onEdit={() => navigate('concevoir')}
       error={error} binView={binView} onView={setBinView} />
     </div>
