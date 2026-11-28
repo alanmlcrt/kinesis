@@ -80,15 +80,15 @@ test('réplication figée : marquée, dernier instant de service, déterministe'
 })
 
 test('réplication qui repart ou trop courte : non marquée', () => {
-  const lifts = templateLayout('lifts-balanced', 40, 22, 3, 2)
-  // Mesuré : aucune ligne avant le pas 2 484 (248,4 s), puis service ; 300 s finissent 51,6 s après.
-  const s = createSim(1, 28, lifts)
+  const lifts = { ...templateLayout('lifts-balanced', 40, 22, 3, 2), liftSteps: 100 }
+  // Première ligne au pas 1 292, puis reprise avant la fin du run.
+  const s = createSim(3, 8, lifts)
   let last = 0, gap = 0
   for (let t = 1; t <= 3000; t++) { const before = s.demand.served; step(s); if (s.demand.served !== before) { gap = Math.max(gap, t - last); last = t } }
   assert.ok(gap > FROZEN_STEPS && 3000 - last < FROZEN_STEPS, `trou ${gap}, fin ${3000 - last}`)
-  assert.equal(runReplication(lifts, 28, 1, 300).frozenSince, undefined)
-  assert.equal(runReplication(lifts, 28, 1, 110).frozenSince, undefined) // moins de 120 s : jamais marquée
-  assert.equal(runReplication(lifts, 28, 1, 120).frozenSince, 0) // 120 s sans aucune ligne : figée depuis 0
+  assert.equal(runReplication(lifts, 8, 3, 300).frozenSince, undefined)
+  assert.equal(runReplication(lifts, 8, 3, 110).frozenSince, undefined) // moins de 120 s : jamais marquée
+  assert.equal(runReplication(lifts, 8, 3, 120).frozenSince, 0) // 120 s sans aucune ligne : figée depuis 0
 })
 
 test('analyse d’une flotte : réplications figées exclues et comptées', () => {

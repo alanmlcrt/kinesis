@@ -69,6 +69,9 @@ export function LiveLab({ sim, selected, onSelect }: { sim: State; selected: num
     <details className="live-instruments">
       <summary>Courbes en direct</summary>
       <p className="meta">Un seul run · solveur non validé · chauffe incluse</p>
+      <p className="meta" data-metric="fleet-cycles">{sim.robots.some((r) => r.returns > 0)
+        ? `Robots ayant terminé un cycle : ${sim.robots.filter((r) => r.returns > 0).length} sur ${sim.robots.length}.`
+        : 'Flotte en attente du premier cycle terminé.'}</p>
       <p className="meta">Lignes en attente : <span data-metric="pending">{pendingLines(sim).toLocaleString('fr-FR')}</span> (file toujours pleine)</p>
       <details className="instrument-picker"><summary>Choisir les courbes</summary><fieldset><legend>Instruments affichés</legend>{metrics.map((m) => <label className="choice" key={m.key}><input type="checkbox" checked={enabled.includes(m.key)} onChange={(e) => setEnabled((old) => e.target.checked ? [...old, m.key] : old.filter((key) => key !== m.key))} />{m.label}</label>)}</fieldset></details>
       {!enabled.length && <p className="meta">Activez un instrument pour suivre son évolution.</p>}

@@ -39,14 +39,25 @@ export function prepareCandidates(brief: Brief, candidates: Candidate[]): Prepar
 
 // Variantes dans le Lab : un plan enregistré décliné sur un paramètre, 2 ou 3 valeurs, sans rien enregistrer dans Concevoir.
 // Valeurs en texte (saisie et cahier) ; bornes de niveaux et de remplissage vérifiées par validateLayout dans prepareCandidates.
-export type VaryKey = 'levels' | 'fill' | 'storage' | 'grouping' | 'method'
+export type VaryKey = 'levels' | 'fill' | 'storage' | 'grouping' | 'method' | 'liftSteps'
 export type Vary = { key: VaryKey; values: string[] }
 export const VARY: Record<VaryKey, { label: string; options?: [string, string][]; name: (v: string) => string }> = {
+  liftSteps: { label: 'Durée d’ascenseur par niveau (pas de 0,1 s)', name: (v) => `${Number(v) / 10} s par niveau` },
   levels: { label: 'Niveaux', name: (v) => `${v} niveau${Number(v) > 1 ? 'x' : ''}` },
   fill: { label: 'Remplissage (%)', name: (v) => `${v} %` },
   storage: { label: 'Rangement', options: [['random', 'Aléatoire'], ['near-station', 'Près des stations'], ['by-article', 'Par référence'], ['abc', 'Par popularité']], name: (v) => VARY.storage.options!.find(([k]) => k === v)![1] },
   grouping: { label: 'Regroupement', options: [['line', 'Une ligne par visite'], ['batch', 'Batch par référence']], name: (v) => VARY.grouping.options!.find(([k]) => k === v)![1] },
   method: { label: 'Pilotage', options: [['whole', 'Trajet entier'], ['window', 'Fenêtre'], ['rhcr', 'RHCR'], ['yield', 'Cession']], name: (v) => VARY.method.options!.find(([k]) => k === v)![1] },
+}
+
+export function variationKeys(base: Candidate): VaryKey[] {
+  return (Object.keys(VARY) as VaryKey[]).filter(key => (key !== 'method' || defaultMethod(base.layout) !== 'whole')
+    && (key !== 'liftSteps' || base.layout.profile === 'lifts'))
+}
+
+export function baseVariationValue(base: Candidate, key: VaryKey): string {
+  const value = key === 'method' ? base.method : key === 'grouping' ? base.layout.demand?.grouping ?? 'line' : base.layout[key]
+  return VARY[key].name(String(value))
 }
 
 export function variants(base: Candidate, vary: Vary): Candidate[] {
@@ -57,7 +68,7 @@ export function variants(base: Candidate, vary: Vary): Candidate[] {
     if (spec.options ? !spec.options.some(([k]) => k === v) : !/^\d+$/.test(v)) throw new RangeError(`${spec.label} : valeur « ${v} » invalide.`)
     const layout = structuredClone(base.layout)
     let method = base.method
-    if (vary.key === 'levels' || vary.key === 'fill') layout[vary.key] = Number(v)
+    if (vary.key === 'levels' || vary.key === 'fill' || vary.key === 'liftSteps') layout[vary.key] = Number(v)
     if (vary.key === 'storage') layout.storage = v as Layout['storage']
     if (vary.key === 'grouping') layout.demand = { ...layout.demand!, grouping: v as 'line' | 'batch' }
     if (vary.key === 'method') {

@@ -79,6 +79,25 @@ export async function checkArticles({ browser, PAGE }) {
       })
       layouts.push(articles)
       await shot(`articles-${storage}`)
+      if (storage === 'random') {
+        const distance = () => page.evaluate(() => {
+          const { camera, controls } = window.kinesisView.get()
+          return camera.position.distanceTo(controls.target)
+        })
+        const overview = await distance()
+        await page.getByRole('button', { name: 'Voir un bac' }).click()
+        await page.locator('.panel [role="status"]').filter({ hasText: /Réf\. \d+/ }).waitFor()
+        assert.ok(await distance() < overview / 2)
+        await shot('articles-detail')
+        await page.setViewportSize({ width: 390, height: 844 })
+        await shot('articles-detail-mobile')
+        await page.setViewportSize({ width: 1280, height: 800 })
+        await page.getByRole('button', { name: 'Vue générale' }).click()
+        await page.waitForFunction((d) => {
+          const { camera, controls } = window.kinesisView.get()
+          return Math.abs(camera.position.distanceTo(controls.target) - d) < .01
+        }, overview)
+      }
     }
     assert.ok(layouts[1].every((a, i) => !i || a >= layouts[1][i - 1]))
     assert.notDeepEqual(layouts[0], layouts[1])

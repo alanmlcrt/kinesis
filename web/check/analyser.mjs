@@ -22,7 +22,7 @@ export async function checkAnalyser({ browser, PAGE }) {
     await page.reload()
     const lab = page.locator('section[aria-labelledby="analysis-title"]')
     await lab.waitFor()
-    assert.equal((await lab.locator('.honesty').innerText()).trim(), 'précision ±5 % · solveur non validé · modèles non calibrés · Détails')
+    assert.equal((await lab.locator('.honesty').innerText()).trim(), 'cible de convergence ±5 % · solveur non validé · modèles non calibrés · Détails')
     const field = (name) => lab.locator(`[name="${name}"]`)
     const launch = lab.getByRole('button', { name: 'Lancer', exact: true })
     const refused = async (text) => { await launch.click(); await lab.getByRole('alert').filter({ hasText: text }).waitFor({ timeout: 5000 }) }
@@ -33,6 +33,9 @@ export async function checkAnalyser({ browser, PAGE }) {
     await field('brief-name').fill('Court')
     await refused('Choisir 1 à 3 candidats.')
     for (const p of plans) await lab.getByRole('checkbox', { name: p.name, exact: true }).check()
+    const comparison = lab.getByRole('region', { name: 'Conditions de comparaison' })
+    assert.match(await comparison.innerText(), /Plusieurs réglages peuvent changer ensemble/)
+    assert.equal(await comparison.locator('tbody tr').count(), 2)
     await field('brief-references').fill('0'); await refused('références')
     await field('brief-references').fill('10')
     assert.equal(await lab.getByRole('radio', { name: 'Capacité maximale', exact: true }).isChecked(), true, 'question par défaut')
@@ -88,6 +91,15 @@ export async function checkAnalyser({ browser, PAGE }) {
     await stopped()
     await page.evaluate(() => { window.Worker = window.labPlain; delete window.labPlain })
 
+    // Un navigateur peut refuser la création d'un Worker (politique locale, ressources).
+    await page.evaluate(() => {
+      window.labPlain = window.Worker
+      window.Worker = class { constructor() { throw new Error('Création du Worker refusée') } }
+    })
+    await refused('Création du Worker refusée')
+    await stopped()
+    await page.evaluate(() => { window.Worker = window.labPlain; delete window.labPlain })
+
     // Lancement court réel : 300 s simulées, budget 40 s, objectif 300 lignes/h.
     const t0 = Date.now()
     await launch.click()
@@ -109,11 +121,15 @@ export async function checkAnalyser({ browser, PAGE }) {
     await page.waitForFunction(() => window.labWorkers.size === 0)
     const sentence = await lab.locator('.verdict-sentence').innerText()
     assert.equal(await rows.count(), 1)
-    const [download] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter' }).click()])
+    const [download] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter', exact: true }).click()])
     const data = JSON.parse(await readFile(await download.path(), 'utf8')), m = data.manifeste
     assert.deepEqual(verdict(data.launch), data.verdict, 'verdict non recalculable depuis l’export')
     assert.match(m.code, /^[0-9a-f]{7,}/); assert.equal(m.protocole.secondesSimulees, 300); assert.equal(m.protocole.budgetSecondes, 40)
     assert.ok(m.protocole.equivalence.includes('chevauchants') && m.solveur.includes('non validé'))
+    const [csvDownload] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter le tableau CSV' }).click()])
+    assert.match(csvDownload.suggestedFilename(), /\.csv$/)
+    const csv = await readFile(await csvDownload.path(), 'utf8')
+    for (const p of plans) assert.ok(csv.includes(p.name), `candidat absent du CSV : ${p.name}`)
     const cands = m.candidats.filter((c) => c.plan)
     assert.deepEqual(cands.map((c) => c.nom), plans.map((p) => p.name))
     assert.ok(cands.every((c) => c.regleChoixBac && c.pilotage.method && c.plan.demand.references === 10), 'candidat incomplet dans le manifeste')
@@ -128,7 +144,7 @@ export async function checkAnalyser({ browser, PAGE }) {
     // Phrase et courbes conformes au verdict recalculé.
     const v = verdict(data.launch)
     v.order.forEach((c, i) => assert.ok(sentence.includes(i === 0 ? `${cands[c].nom} tient 300 lignes/h avec ${v.candidates[c].retained} robots` : `${cands[c].nom} en demande ${v.candidates[c].retained}`), `phrase : ${sentence}`))
-    cands.forEach((cand, c) => { if (!v.order.includes(c)) assert.ok(sentence.includes(`${cand.nom} n’atteint pas 300 lignes/h`), `phrase : ${sentence}`) })
+    cands.forEach((cand, c) => { if (!v.order.includes(c)) assert.ok(sentence.includes(`${cand.nom} : objectif de 300 lignes/h non démontré`), `phrase : ${sentence}`) })
     for (const [c, cv] of v.candidates.entries()) {
       const fleets = cv.points.filter((p) => p.decision.state === 'converged').map((p) => p.fleet)
       assert.deepEqual(await lab.locator(`.lab-chart .mark[data-candidate="${c}"]`).evaluateAll((l) => l.map((e) => Number(e.dataset.fleet))), fleets, 'courbe différente du verdict')
@@ -195,7 +211,7 @@ export async function checkAnalyser({ browser, PAGE }) {
     await launch.click()
     await page.waitForFunction(() => document.querySelectorAll('.trials tbody tr').length === 2, null, { timeout: 90000 })
     assert.equal(await page.evaluate(() => window.labWorkers.size), 0, 'Worker restant après l’échéance')
-    const [late] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter' }).click()])
+    const [late] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter', exact: true }).click()])
     const timed = JSON.parse(await readFile(await late.path(), 'utf8'))
     assert.match(timed.manifeste.protocole.horizon, /^lignes\/h sur les 10.800 premières secondes$/)
     assert.equal(timed.launch.exhausted, true, 'budget non atteint : échéance non exercée')
@@ -205,19 +221,21 @@ export async function checkAnalyser({ browser, PAGE }) {
 
     // Robots fixés : 2 robots, 300 s, budget 40 s ; phrase conforme à verdict(export).
     await lab.getByRole('radio', { name: 'Robots fixés', exact: true }).check()
+    assert.equal(await lab.locator('.verdict-sentence').count(), 0, 'ancien résultat associé aux nouveaux réglages')
+    assert.equal(await field('brief-target').inputValue(), '', 'objectif repris comme taille de flotte')
     await field('brief-target').fill('2'); await field('lab-seconds').fill('300'); await field('lab-budget').fill('40')
     await launch.click()
     await page.waitForFunction(() => document.querySelectorAll('.trials tbody tr').length === 3, null, { timeout: 90000 })
     assert.equal(await page.evaluate(() => window.labWorkers.size), 0, 'Worker restant (robots fixés)')
-    const [fixedFile] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter' }).click()])
+    const [fixedFile] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter', exact: true }).click()])
     const fixed = JSON.parse(await readFile(await fixedFile.path(), 'utf8')), fv = verdict(fixed.launch)
     assert.deepEqual(fv, fixed.verdict); assert.equal(fixed.launch.fleet, 2); assert.equal(fixed.launch.objective, undefined)
     const fixedSentence = await lab.locator('.verdict-sentence').innerText(), fmt = (x) => Math.round(x).toLocaleString('fr-FR')
     const fixedNames = fixed.manifeste.candidats.filter((c) => c.plan).map((c) => c.nom)
     fv.candidates.forEach((cv, c) => { const d = cv.points[0].decision
       assert.ok(fixedSentence.includes(fv.order.includes(c) ? `${fixedNames[c]} fait ${fmt(d.mean)} ± ${fmt(d.half)} lignes/h (IC 95 %, R = ${d.n})` : `${fixedNames[c]} incertain à 2 robots`), `phrase : ${fixedSentence}`) })
-    assert.equal(fixedSentence.split('équivalents à ±5 %').length - 1, fv.equivalent.length, `équivalences : ${fixedSentence}`)
-    for (const [a, b] of fv.equivalent) assert.ok(fixedSentence.includes(`${fixedNames[a]} et ${fixedNames[b]} équivalents à ±5 %`))
+    assert.equal(fixedSentence.split('ont des IC 95 % chevauchants').length - 1, fv.equivalent.length, `équivalences : ${fixedSentence}`)
+    for (const [a, b] of fv.equivalent) assert.ok(fixedSentence.includes(`${fixedNames[a]} et ${fixedNames[b]} ont des IC 95 % chevauchants`))
 
     page.once('dialog', (d) => d.dismiss())
     await rows.first().getByRole('button', { name: 'Supprimer' }).click()
@@ -253,12 +271,14 @@ export async function checkAnalyser({ browser, PAGE }) {
     await field('brief-vary-0').fill('1'); await refused('2 ou 3 valeurs')
     await field('brief-vary-1').fill('9'); await refused('1 à 8 niveaux')
     await field('brief-vary-1').fill('2')
+    assert.match(await comparison.innerText(), /Niveaux sur le plan Équilibré/)
+    assert.deepEqual(await comparison.locator('tbody th').allTextContents(), ['Équilibré · 1 niveau', 'Équilibré · 2 niveaux'])
     await lab.locator('.brief').screenshot({ path: fileURLToPath(new URL('./analyser-variants.png', import.meta.url)) })
     await lab.locator('.lab-more summary').click()
     await field('lab-seconds').fill('300'); await field('lab-budget').fill('60')
     await launch.click()
     await page.waitForFunction(() => document.querySelectorAll('.trials tbody tr').length === 1, null, { timeout: 120000 })
-    const [maxFile] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter' }).click()])
+    const [maxFile] = await Promise.all([page.waitForEvent('download'), rows.first().getByRole('button', { name: 'Exporter', exact: true }).click()])
     const maxData = JSON.parse(await readFile(await maxFile.path(), 'utf8')), mv = verdict(maxData.launch)
     assert.deepEqual(mv, maxData.verdict); assert.equal(maxData.launch.objective, undefined); assert.equal(maxData.launch.fleet, undefined)
     assert.deepEqual(maxData.manifeste.cahier.vary, { key: 'levels', values: ['1', '2'] })

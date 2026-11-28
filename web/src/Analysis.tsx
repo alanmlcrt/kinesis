@@ -3,12 +3,13 @@
 // comme check/launch.mjs (sonde, grand plan, nextJob, verdict).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FROZEN_STEPS, interval, replicationSeeds, type Replication } from './sim/campaign.ts'
-import { defaultMethod, prepareCandidates, VARY, variants, type Prepared, type VaryKey } from './sim/candidates.ts'
+import { baseVariationValue, variationKeys, prepareCandidates, VARY, variants, type Prepared, type VaryKey } from './sim/candidates.ts'
 import { binsPerHour, LAB_SECONDS, linesPerHour, MIN_REPLICATIONS, TOLERANCE } from './sim/convergence.ts'
 import { footprint, profileLabel, storageSlots, validateLayout, validateSeed } from './sim/layout.ts'
 import { largePlan, nextJob, validateLaunch, verdict, type Job, type Launch, type Verdict } from './sim/launch.ts'
 import { binRule, DT } from './sim/sim.ts'
 import { loadBriefs, loadPlans, loadTrials, parseBrief, saveBriefs, saveTrials, type SavedBrief, type Trial } from './preferences.ts'
+import { trialCsv } from './trialCsv.ts'
 import type { WorkerJob } from './replication.worker.ts'
 
 declare const __COMMIT__: string
@@ -43,9 +44,9 @@ const reduce = (r: Replication) => ({ configuration: r.configuration, fleet: r.f
 function motive(view: View, c: number): string {
   const v = view.verdict.candidates[c]
   if (v.reason === 'budget') return 'budget de temps épuisé'
+  if (v.reason === 'capacity' && view.launch.objective === undefined) return `sans plateau jusqu’à la capacité du plan (${view.launch.capacities[c]} robots)`
   if (v.reason === 'capacity') return `capacité du plan atteinte (${view.launch.capacities[c]} robots)`
   if (v.reason === 'plateau') return `plateau à ${v.saturation} robots sous l’objectif`
-  if (v.reason === 'capacity' && view.launch.objective === undefined) return `sans plateau jusqu’à la capacité du plan (${view.launch.capacities[c]} robots)`
   return 'incertain'
 }
 
@@ -55,14 +56,14 @@ function sentence(view: View): string {
   if (l.objective !== undefined) {
     const N = fmt(l.objective)
     if (v.order.length) parts.push(v.order.map((c, i) => i === 0 ? `${names[c]} tient ${N} lignes/h avec ${v.candidates[c].retained} robots` : `${names[c]} en demande ${v.candidates[c].retained}`).join(', '))
-    names.forEach((n, c) => { if (!v.order.includes(c)) parts.push(`${n} n’atteint pas ${N} lignes/h : ${motive(view, c)}`) })
+    names.forEach((n, c) => { if (!v.order.includes(c)) parts.push(`${n} : objectif de ${N} lignes/h non démontré : ${motive(view, c)}`) })
   } else if (l.fleet === undefined) {
     // Capacité maximale : pic mesuré (flotte convergée de plus forte moyenne) et plus petite flotte à 95 % de ce pic.
     const peak = (c: number) => v.candidates[c].points.find((p) => p.fleet === v.candidates[c].peak)?.decision
     const said = (c: number) => { const d = peak(c), r = v.candidates[c].retained
       return d?.state === 'converged' ? `${fmt(d.mean)} ± ${fmt(d.half)} lignes/h (IC 95 %, R = ${d.n}, pic à ${v.candidates[c].peak} robots)${r !== null ? ` ; débit stable (au moins 95 % du plafond) à partir de ${r} robots` : ''}` : '' }
     for (const c of v.order) parts.push(v.candidates[c].retained !== null ? `${names[c]} plafonne à ${said(c)}` : `${names[c]} : ${said(c)}, ${motive(view, c)}`)
-    for (const [a, b] of v.equivalent) parts.push(`${names[a]} et ${names[b]} équivalents à ±5 %`)
+    for (const [a, b] of v.equivalent) parts.push(`${names[a]} et ${names[b]} ont des IC 95 % chevauchants`)
     names.forEach((n, c) => { if (v.order.includes(c)) return
       const d = peak(c)
       parts.push(d?.state === 'converged' ? `${n} : plafond non trouvé, ${motive(view, c)} ; au moins ${fmt(d.mean - d.half)} lignes/h mesurés à ${v.candidates[c].peak} robots` : `${n} incertain : ${motive(view, c)}`) })
@@ -70,7 +71,7 @@ function sentence(view: View): string {
     const point = (c: number) => v.candidates[c].points[0].decision
     if (v.order.length) parts.push(`À ${l.fleet} robots, ` + v.order.map((c) => { const d = point(c)
       return d.state === 'converged' ? `${names[c]} fait ${fmt(d.mean)} ± ${fmt(d.half)} lignes/h (IC 95 %, R = ${d.n})` : '' }).join(', '))
-    for (const [a, b] of v.equivalent) parts.push(`${names[a]} et ${names[b]} équivalents à ±5 %`)
+    for (const [a, b] of v.equivalent) parts.push(`${names[a]} et ${names[b]} ont des IC 95 % chevauchants`)
     names.forEach((n, c) => { if (!v.order.includes(c)) parts.push(`${n} incertain à ${l.fleet} robots`) })
   }
   for (const c of view.candidates) if ('reason' in c) parts.push(`${c.name} éliminé : ${c.reason}`)
@@ -79,9 +80,37 @@ function sentence(view: View): string {
 const short = (t: Trial) => simulated(t.candidates).map((c, i) => {
   const v = t.verdict.candidates[i], d = v.points[0]?.decision
   const peak = v.points.find((p) => p.fleet === v.peak)?.decision
-  if (t.launch.objective === undefined && t.launch.fleet === undefined) return `${c.name} : ${peak?.state === 'converged' ? `${t.verdict.order.includes(i) ? '' : 'au moins '}${fmt(peak.mean)} lignes/h max${v.retained !== null ? `, ${v.retained} robots` : ''}` : 'incertain'}`
-  return `${c.name} : ${t.launch.objective !== undefined ? v.retained !== null ? `${v.retained} robots` : 'non atteint' : d?.state === 'converged' ? `${fmt(d.mean)} ± ${fmt(d.half)}` : 'incertain'}`
+  if (t.launch.objective === undefined && t.launch.fleet === undefined) return `${c.name} : ${peak?.state === 'converged' ? `${t.verdict.order.includes(i) ? '' : 'pic observé '}${fmt(peak.mean)} ± ${fmt(peak.half)} lignes/h${v.retained !== null ? `, ${v.retained} robots` : ''}` : 'incertain'}`
+  return `${c.name} : ${t.launch.objective !== undefined ? v.retained !== null ? `${v.retained} robots` : 'objectif non démontré' : d?.state === 'converged' ? `${fmt(d.mean)} ± ${fmt(d.half)} lignes/h` : 'incertain'}`
 }).concat(t.candidates.filter((c) => 'reason' in c).map((c) => `${c.name} : éliminé`)).join(' · ')
+
+function Comparison({ brief, candidates, seconds, seed, budget }: {
+  brief: SavedBrief; candidates: Prepared[]; seconds: string; seed: string; budget: string
+}) {
+  const question = brief.fleet !== undefined ? `Quel débit avec ${brief.fleet || '…'} robots ?`
+    : brief.objective !== undefined ? `Combien de robots pour tenir ${brief.objective > 0 ? fmt(brief.objective) : '…'} lignes/h ?`
+    : 'À partir de quelle flotte le débit plafonne-t-il ?'
+  const factor = brief.vary ? `${VARY[brief.vary.key].label} sur le plan ${brief.plans[0]}` : brief.plans.length > 1
+    ? 'Plans complets. Plusieurs réglages peuvent changer ensemble.' : brief.plans.length ? `Plan ${brief.plans[0]}` : 'Choisir un plan dans le cahier des charges.'
+  return <section className="comparison" aria-label="Conditions de comparaison">
+    <h2>{question}</h2>
+    <dl>
+      <div><dt>Comparaison</dt><dd>{factor}</dd></div>
+      <div><dt>Demande commune</dt><dd>{brief.references} références · file de {brief.queue} lignes · {brief.profile === 'uniform' ? 'uniforme' : `${brief.hot} % des références concentrent ${brief.share} % de la demande`}</dd></div>
+      <div><dt>Mesure commune</dt><dd>{seconds || '…'} s simulées par réplication, démarrage inclus · graine {seed || '…'} · budget total {budget || '…'} s</dd></div>
+      {(brief.stock !== undefined || brief.surface !== undefined) && <div><dt>Contraintes</dt><dd>{[brief.stock !== undefined && `au moins ${brief.stock} emplacements`, brief.surface !== undefined && `au plus ${brief.surface} cases`].filter(Boolean).join(' · ')}</dd></div>}
+    </dl>
+    {candidates.length > 0 && <div className="table-scroll" tabIndex={0} role="region" aria-label="Configurations des candidats"><table>
+      <thead><tr><th scope="col">Candidat</th><th scope="col">Implantation</th><th scope="col">Stockage</th><th scope="col">Service et pilotage</th></tr></thead>
+      <tbody>{candidates.map((c) => <tr key={c.name}><th scope="row">{c.name}</th>
+        {'reason' in c ? <td colSpan={3}>Éliminé · {c.reason}</td> : <>
+          <td>{profileLabel(c.layout)}<small>{c.layout.width} × {c.layout.depth} cases · {c.layout.levels} niv. · {c.layout.stations.length} stations</small></td>
+          <td>{VARY.storage.name(c.layout.storage)}<small>Remplissage {c.layout.fill} %</small></td>
+          <td>{METHODS[c.control.method]}<small>{VARY.grouping.name(c.layout.demand?.grouping ?? 'line')} · {c.layout.flow === 'through' ? 'flux traversant' : 'cycle fermé'}</small></td>
+        </>}</tr>)}</tbody>
+    </table></div>}
+  </section>
+}
 
 function manifest(t: Trial) {
   return {
@@ -98,7 +127,7 @@ function manifest(t: Trial) {
       tenir: 'borne basse de l’IC 95 % au-dessus de l’objectif ; robots retenus = plus petite flotte simulée qui tient, jamais interpolée',
       capaciteMaximale: 'sans objectif ni robots fixés : flottes au pas de 10 % de la capacité (au moins 1 robot), capacité comprise, ouvertes jusqu’au plateau (plus petite flotte de la grille à 95 % du maximum, suivie de 2 flottes de la grille toutes à 95 %) ; flotte close sans converger si la borne haute de son IC est sous 95 % de la borne basse d’une autre ; pic = flotte convergée de plus forte moyenne, repère descriptif ; robots retenus = flotte du plateau ; plafond non trouvé si budget épuisé',
       variantes: 'cahier.vary : un plan enregistré décliné sur un paramètre, plan de chaque variante complet dans candidats',
-      equivalence: '« équivalents à ±5 % » = IC 95 % chevauchants (l’écart peut dépasser 5 %) ; différents si disjoints',
+      equivalence: 'IC 95 % chevauchants signalés pour les deux moyennes ; aucun test d’équivalence',
       figee: `aucune ligne servie pendant les ${FROZEN_STEPS * DT} dernières secondes simulées ; exclue de la moyenne et de l’IC ; frozenSince = dernier service (s)`,
       sonde: 'une réplication par candidat à 10 % de la capacité (au moins 1 robot), graine du lancement, comprise dans le budget, non réutilisée',
     },
@@ -108,10 +137,10 @@ function manifest(t: Trial) {
   }
 }
 
-function download(t: Trial) {
+function download(t: Trial, format: 'json' | 'csv' = 'json') {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ manifeste: manifest(t), launch: t.launch, verdict: t.verdict }, null, 1)], { type: 'application/json' }))
-  a.download = `kinesis-lab-${t.brief.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${t.date.slice(0, 19).replace(/:/g, '-')}.json`
+  a.href = URL.createObjectURL(format === 'csv' ? new Blob([trialCsv(t)], { type: 'text/csv;charset=utf-8' }) : new Blob([JSON.stringify({ manifeste: manifest(t), launch: t.launch, verdict: t.verdict }, null, 1)], { type: 'application/json' }))
+  a.download = `kinesis-lab-${t.brief.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${t.date.slice(0, 19).replace(/:/g, '-')}.${format}`
   a.click(); URL.revokeObjectURL(a.href)
 }
 
@@ -171,7 +200,7 @@ function Details({ view, expert, setExpert, running, probing }: { view: View | n
   const cands = view ? simulated(view.candidates) : []
   const seeds = view ? replicationSeeds(view.launch.seed, Math.max(1, ...view.verdict.candidates.flatMap((cv) => cv.points.map((p) => p.decision.n + p.decision.frozen)))) : []
   return <div className="lab-details">
-    <p className="meta">Lignes/h en durée complète (lignes servies sur [0, T] / T), démarrage inclus, {horizon(view?.protocol.seconds ?? LAB_SECONDS)}. Un point converge quand au moins {MIN_REPLICATIONS} réplications non figées (R) donnent un IC 95 % (Student) de demi-largeur ≤ {TOLERANCE * 100} % de la moyenne ; budget épuisé sans convergence : « incertain », aucun chiffre. Tenir l’objectif : borne basse de l’IC au-dessus. Capacité maximale : flottes au pas de 10 % de la capacité, plateau = plus petite flotte à 95 % du pic suivie de deux flottes à 95 %, robots retenus à un pas près ; pic = point convergé de plus forte moyenne. « Équivalents à ±5 % » : IC 95 % chevauchants ; l’écart réel peut dépasser 5 %. Réplication figée : aucune ligne servie pendant ses {FROZEN_STEPS * DT} dernières secondes simulées, exclue de la moyenne et de l’IC. Bacs/h : secondaire, ici seulement.</p>
+    <p className="meta">Lignes/h en durée complète (lignes servies sur [0, T] / T), démarrage inclus, {horizon(view?.protocol.seconds ?? LAB_SECONDS)}. Un point converge quand au moins {MIN_REPLICATIONS} réplications non figées (R) donnent un IC 95 % (Student) de demi-largeur ≤ {TOLERANCE * 100} % de la moyenne ; budget épuisé sans convergence : « incertain », aucun chiffre. Tenir l’objectif : borne basse de l’IC au-dessus. Capacité maximale : flottes au pas de 10 % de la capacité, plateau = plus petite flotte à 95 % du pic suivie de deux flottes à 95 %, robots retenus à un pas près ; pic = point convergé de plus forte moyenne. Le chevauchement des IC 95 % est signalé pour les deux moyennes. Réplication figée : aucune ligne servie pendant ses {FROZEN_STEPS * DT} dernières secondes simulées, exclue de la moyenne et de l’IC. Bacs/h : secondaire, ici seulement.</p>
     {view && <>
       <p className="meta">Graine du lancement {view.launch.seed} ; graines des réplications, mêmes rangs pour tous : {seeds.join(', ')}.{probing ? ' Sonde en cours.' : <> Sonde : {cands.map((c, i) => `${c.name} ${view.launch.secondsPerRobot[i].toLocaleString('fr-FR', { maximumFractionDigits: 3 })} s par robot`).join(' · ')} (temps réel, cette machine, un seul run).</>} {view.protocol.workers} Worker{view.protocol.workers > 1 ? 's' : ''}, budget {view.protocol.budget} s.</p>
       <p className="meta">Version du code : {view.code ?? __COMMIT__}{view.code && view.code !== __COMMIT__ ? ` (écran : ${__COMMIT__})` : ''}.</p>
@@ -191,7 +220,7 @@ function Details({ view, expert, setExpert, running, probing }: { view: View | n
         </section> })}
     </>}
     <fieldset className="expert" disabled={running}>
-      <legend>Mode expert</legend>
+      <legend>Mode expert · prochain lancement</legend>
       <div className="field-grid protocol">
         <label>Durée simulée (s)<input name="lab-seconds" inputMode="numeric" autoComplete="off" value={expert.seconds} onChange={(e) => setExpert({ ...expert, seconds: e.target.value })} /></label>
         <label>Budget (s)<input name="lab-budget" inputMode="numeric" autoComplete="off" value={expert.budget} onChange={(e) => setExpert({ ...expert, budget: e.target.value })} /></label>
@@ -224,13 +253,22 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
   useEffect(() => () => control.current?.cancel(), [])
   useEffect(() => { if (!running) return; const t = setInterval(() => setNow(performance.now()), 1000); return () => clearInterval(t) }, [running !== null]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const edit = (patch: Partial<Form>) => { setForm({ ...form, ...patch }); setError('') }
+  const edit = (patch: Partial<Form>) => { setSelected(null); setForm({ ...form, ...patch }); setError('') }
   // Plans du cahier supprimés ou renommés dans Concevoir : affichés cochés, à décocher.
   const lost = form.plans.filter((n) => !plans.plans.some((p) => p.name === n))
   const base = form.plans.length === 1 ? plans.plans.find((p) => p.name === form.plans[0]) : undefined
   // Pilotage non proposé en variante pour Classique et Lifts (trajet entier seul).
-  const keys = (Object.keys(VARY) as VaryKey[]).filter((k) => k !== 'method' || !base || defaultMethod(base.layout) !== 'whole')
-  const togglePlan = (name: string) => edit({ plans: form.plans.includes(name) ? form.plans.filter((p) => p !== name) : [...form.plans, name] })
+  const keys = base ? variationKeys(base) : []
+  const togglePlan = (name: string) => edit({ vary: false, plans: form.plans.includes(name) ? form.plans.filter((p) => p !== name) : [...form.plans, name] })
+
+  const draft = useMemo(() => toBrief(form), [form])
+  const preview = useMemo(() => {
+    const chosen = draft.plans.flatMap((name) => plans.plans.filter((p) => p.name === name))
+    if (chosen.length !== draft.plans.length || !chosen.length) return { candidates: [] }
+    try {
+      return { candidates: prepareCandidates(draft, draft.vary ? variants(chosen[0], draft.vary) : chosen) }
+    } catch (e) { return { candidates: [], error: (e as Error).message } }
+  }, [draft, plans])
 
   // Cahier vérifié par sim/ (demande, candidats, objectif ou robots) ; lève le message à afficher.
   const checkBrief = () => {
@@ -258,6 +296,7 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
       seconds = Number(expert.seconds); budget = Number(expert.budget); seed = Number(expert.seed)
       if (!Number.isInteger(seconds) || seconds <= 120 || seconds % 10) throw new RangeError('Durée simulée : entier de plus de 120 s, multiple de 10 s.')
       if (!Number.isInteger(budget) || budget < 30 || budget > 600) throw new RangeError('Budget : entier de 30 à 600 s.')
+      if (!expert.seed.trim()) throw new RangeError('Saisir la graine du lancement.')
       validateSeed(seed)
     } catch (e) { setError((e as Error).message); return }
     // Lancer enregistre le cahier (le plus récent en dernier, un seul par nom).
@@ -282,22 +321,23 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
     const show = (phase: string) => { setNow(performance.now()); setRunning({ brief, candidates: prepared, protocol, start: t0, phase,
       launch: { ...l, results: [...l.results], pending: [...l.pending] }, verdict: verdict({ ...l, pending: [...l.pending] }) }) }
     type Done = { replication: Replication; seconds: number }
-    const runs = Array.from({ length: size }, () => {
-      const w = new Worker(new URL('./replication.worker.ts', import.meta.url), { type: 'module' })
-      let current: ((d: Done) => void) | null = null
-      w.onmessage = (e) => e.data.type === 'error' ? fail(e.data.message) : current?.(e.data)
-      w.onerror = (e) => fail(`Calcul interrompu : ${e.message}`)
-      pool.push(w)
-      return (job: Job) => Promise.race([new Promise<Done>((r) => {
-        current = r
-        const message: WorkerJob = { ...job, layout: sims[job.configuration].layout, control: sims[job.configuration].control, seconds }
-        w.postMessage(message)
-      }), stopped])
-    })
-    // Échéance : plus rien n'est lancé, les réplications en cours sont abandonnées (Workers arrêtés).
-    const timer = setTimeout(() => { l.exhausted = true; finish() }, budget * 1000)
-    const over = () => l.exhausted || cancelled || failure !== ''
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
+      const runs = Array.from({ length: size }, () => {
+        const w = new Worker(new URL('./replication.worker.ts', import.meta.url), { type: 'module' })
+        let current: ((d: Done) => void) | null = null
+        w.onmessage = (e) => e.data.type === 'error' ? fail(e.data.message) : current?.(e.data)
+        w.onerror = (e) => fail(`Calcul interrompu : ${e.message}`)
+        pool.push(w)
+        return (job: Job) => Promise.race([new Promise<Done>((r) => {
+          current = r
+          const message: WorkerJob = { ...job, layout: sims[job.configuration].layout, control: sims[job.configuration].control, seconds }
+          w.postMessage(message)
+        }), stopped])
+      })
+      // Échéance : plus rien n'est lancé, les réplications en cours sont abandonnées (Workers arrêtés).
+      timer = setTimeout(() => { l.exhausted = true; finish() }, budget * 1000)
+      const over = () => l.exhausted || cancelled || failure !== ''
       show('sonde')
       // Sonde : une réplication par candidat à 10 % de la capacité (au moins 1 robot), graine du lancement, non réutilisée.
       const probes: number[] = []
@@ -355,13 +395,16 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
   return <section className="bench lab" aria-labelledby="analysis-title">
     <div className="board">
       <div className="board-head">
-        <h1 id="analysis-title" tabIndex={-1}>Verdict</h1>
-        {view && <span className="meta">{view.brief.name} · {horizon(view.protocol.seconds)}</span>}
+        <h1 id="analysis-title" tabIndex={-1}>{running ? 'Calcul en cours' : selected ? 'Résultat enregistré' : 'Préparer la comparaison'}</h1>
+        {view && <span className="meta">{view.brief.name}{view.date && ` · ${new Date(view.date).toLocaleString('fr-FR')}`}</span>}
       </div>
-      <p className="honesty">précision ±5 % · solveur non validé · modèles non calibrés · <button type="button" className="link" onClick={openDetails}>Détails</button></p>
+      <p className="honesty">cible de convergence ±5 % · solveur non validé · modèles non calibrés · <button type="button" className="link" onClick={openDetails}>Détails</button></p>
       {notice && <p role="status" className="error">{notice}</p>}
       {running && <p className="meta"><progress aria-label="Temps de calcul écoulé sur le budget" value={elapsed} max={running.protocol.budget} /> <span role="status">{running.phase === 'sonde' ? 'Sonde de vitesse…' : 'Réplications en cours…'}</span> {running.phase !== 'sonde' && `${running.launch.results.length} réplications · `}{fmt(elapsed)} / {running.protocol.budget} s</p>}
-      {!view && !running && <p className="meta empty">Saisir un cahier des charges, choisir 1 à 3 plans enregistrés, puis lancer.</p>}
+      <Comparison brief={view?.brief ?? draft} candidates={view?.candidates ?? preview.candidates}
+        seconds={view ? String(view.protocol.seconds) : expert.seconds} seed={view ? String(view.launch.seed) : expert.seed} budget={view ? String(view.protocol.budget) : expert.budget} />
+      {!view && preview.error && <p className="meta">{preview.error}</p>}
+      {selected && !running && <button className="link draft-link" onClick={() => setSelected(null)}>Voir la comparaison en préparation</button>}
       {view && <>
         {!running && <p key={view.date} className="verdict-sentence" role="status">{sentence(view)}</p>}
         {selected && !running && selected.code !== __COMMIT__ && <p className="error">Essai obtenu avec une autre version du code ({selected.code}) : à refaire.</p>}
@@ -372,7 +415,7 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
       </>}
       <details className="lab-more" open={details} onToggle={(e) => setDetails(e.currentTarget.open)}>
         <summary ref={summary}>Détails</summary>
-        <Details view={view} expert={expert} setExpert={(e) => { setExpert(e); setError('') }} running={!!running} probing={running?.phase === 'sonde'} />
+        <Details view={view} expert={expert} setExpert={(e) => { setExpert(e); setSelected(null); setError('') }} running={!!running} probing={running?.phase === 'sonde'} />
       </details>
       <section className="trials" aria-labelledby="trials-title">
         <h2 id="trials-title">Essais</h2>
@@ -384,7 +427,8 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
             <td>{short(t)}</td>
             <td>{t.code.slice(0, 7)}{t.code !== __COMMIT__ && <span className="redo"> à refaire</span>}</td>
             <td className="actions"><button onClick={() => setSelected(t)} aria-pressed={t === selected} disabled={!!running}>Voir</button>
-              <button onClick={() => download(t)}>Exporter</button>
+              <button onClick={() => download(t)} aria-label="Exporter" title="Exporter l’essai complet en JSON">JSON</button>
+              <button onClick={() => download(t, 'csv')} aria-label="Exporter le tableau CSV">CSV</button>
               <button onClick={() => remove(t)} disabled={!!running}>Supprimer</button></td>
           </tr>)}</tbody>
         </table></div> : <p className="meta">Aucun essai enregistré.</p>}
@@ -395,9 +439,19 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
         <h2 id="brief-title">Cahier des charges</h2>
         <fieldset className="brief" disabled={!!running}>
           {briefs.length > 0 && <label>Cahiers enregistrés<select name="brief-pick" value={briefs.some((b) => b.name === form.name.trim()) ? form.name.trim() : ''}
-            onChange={(e) => { const b = briefs.find((x) => x.name === e.target.value); if (b) { setForm(toForm(b)); setError('') } }}>
+            onChange={(e) => { const b = briefs.find((x) => x.name === e.target.value); if (b) { setSelected(null); setForm(toForm(b)); setError('') } }}>
             <option value="">—</option>{briefs.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}</select></label>}
           <label>Nom<input name="brief-name" autoComplete="off" maxLength={40} value={form.name} onChange={(e) => edit({ name: e.target.value })} /></label>
+          <fieldset className="pills"><legend>Question</legend>
+            {([['max', 'Capacité maximale'], ['objective', 'Objectif en lignes/h'], ['fleet', 'Robots fixés']] as const).map(([v, text]) =>
+              <label key={v} className="pill"><input type="radio" name="brief-mode" checked={form.mode === v} onChange={() => edit({ mode: v, target: '' })} />{text}</label>)}</fieldset>
+          <div className="field-grid">
+            {form.mode !== 'max' && <label>{form.mode === 'objective' ? 'Objectif (lignes/h)' : 'Robots'}<input name="brief-target" inputMode="numeric" autoComplete="off" value={form.target} onChange={(e) => edit({ target: e.target.value })} /></label>}
+            <label>Stock à loger<input name="brief-stock" inputMode="numeric" autoComplete="off" placeholder="facultatif" value={form.stock} onChange={(e) => edit({ stock: e.target.value })} /></label>
+            <label>Surface max (cases)<input name="brief-surface" inputMode="numeric" autoComplete="off" placeholder="facultatif" value={form.surface} onChange={(e) => edit({ surface: e.target.value })} /></label>
+          </div>
+          {form.mode === 'max' && <p className="meta">Sans objectif : le Lab essaie des flottes de 10 % en 10 % de la capacité du plan jusqu’au plateau du débit, et donne le plafond de chaque candidat avec le nombre de robots à partir duquel il est atteint (à un pas près). Pour un nombre exact, relancer avec un objectif proche du plafond.</p>}
+          <p className="meta">Stock en emplacements, surface en cases de simulation (non calibrées) : un candidat hors contraintes est éliminé sans être simulé.</p>
           <fieldset className="pills"><legend>Profil de commandes</legend>
             {([['uniform', 'Uniforme'], ['concentrated', 'Concentré']] as const).map(([v, text]) =>
               <label key={v} className="pill"><input type="radio" name="brief-profile" checked={form.profile === v} onChange={() => edit({ profile: v })} />{text}</label>)}</fieldset>
@@ -409,18 +463,8 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
             <label>Références<input name="brief-references" inputMode="numeric" autoComplete="off" value={form.references} onChange={(e) => edit({ references: e.target.value })} /></label>
             <label>File (lignes)<input name="brief-queue" inputMode="numeric" autoComplete="off" value={form.queue} onChange={(e) => edit({ queue: e.target.value })} /></label>
           </div>
-          <fieldset className="pills"><legend>Question</legend>
-            {([['max', 'Capacité maximale'], ['objective', 'Objectif en lignes/h'], ['fleet', 'Robots fixés']] as const).map(([v, text]) =>
-              <label key={v} className="pill"><input type="radio" name="brief-mode" checked={form.mode === v} onChange={() => edit({ mode: v })} />{text}</label>)}</fieldset>
-          <div className="field-grid">
-            {form.mode !== 'max' && <label>{form.mode === 'objective' ? 'Objectif (lignes/h)' : 'Robots'}<input name="brief-target" inputMode="numeric" autoComplete="off" value={form.target} onChange={(e) => edit({ target: e.target.value })} /></label>}
-            <label>Stock à loger<input name="brief-stock" inputMode="numeric" autoComplete="off" placeholder="facultatif" value={form.stock} onChange={(e) => edit({ stock: e.target.value })} /></label>
-            <label>Surface max (cases)<input name="brief-surface" inputMode="numeric" autoComplete="off" placeholder="facultatif" value={form.surface} onChange={(e) => edit({ surface: e.target.value })} /></label>
-          </div>
-          {form.mode === 'max' && <p className="meta">Sans objectif : le Lab essaie des flottes de 10 % en 10 % de la capacité du plan jusqu’au plateau du débit, et donne le plafond de chaque candidat avec le nombre de robots à partir duquel il est atteint (à un pas près). Pour un nombre exact, relancer avec un objectif proche du plafond.</p>}
-          <p className="meta">Stock en emplacements, surface en cases de simulation (non calibrées) : un candidat hors contraintes est éliminé sans être simulé.</p>
           {plans.plans.length || lost.length ? <><fieldset className="pills"><legend>Candidats (1 à 3 plans enregistrés)</legend>
-            {plans.plans.map((p) => <label key={p.name} className="pill"><input type="checkbox" name="brief-plan" checked={form.plans.includes(p.name)} onChange={() => togglePlan(p.name)} />{p.name}</label>)}
+            {plans.plans.map((p) => <label key={p.name} className="pill"><input type="checkbox" name="brief-plan" checked={form.plans.includes(p.name)} disabled={!form.plans.includes(p.name) && form.plans.length >= 3} onChange={() => togglePlan(p.name)} />{p.name}</label>)}
             {lost.map((n) => <label key={n} className="pill lost"><input type="checkbox" name="brief-plan" checked onChange={() => togglePlan(n)} />{n} (introuvable)</label>)}</fieldset>
             {base && <fieldset className="pills vary"><legend>Variantes</legend>
               <label className="pill"><input type="checkbox" name="brief-vary" checked={form.vary} onChange={() => edit({ vary: !form.vary })} />Faire varier un paramètre de {base.name}</label>
@@ -432,7 +476,7 @@ export function Analysis({ active, onEdit }: { active: boolean; onEdit: () => vo
                     ? <select name={`brief-vary-${i}`} value={form.values[i]} onChange={(e) => set(e.target.value)}><option value="">—</option>{spec.options.map(([k, text]) => <option key={k} value={k}>{text}</option>)}</select>
                     : <input name={`brief-vary-${i}`} inputMode="numeric" autoComplete="off" value={form.values[i]} onChange={(e) => set(e.target.value)} />}</label> })}
               </div>}
-              {form.vary && <p className="meta">Chaque valeur devient un candidat, copie de {base.name} ({VARY[form.varyKey].label.toLowerCase()} {form.varyKey === 'levels' ? base.layout.levels : form.varyKey === 'fill' ? `${base.layout.fill} %` : 'actuel'}), sans rien enregistrer dans Concevoir.</p>}
+              {form.vary && <p className="meta">Chaque valeur devient un candidat, copie de {base.name} ({VARY[form.varyKey].label.toLowerCase()} {baseVariationValue(base, form.varyKey)}), sans rien enregistrer dans Concevoir.</p>}
             </fieldset>}</>
             : <p className="meta">Aucun plan enregistré : en enregistrer dans Concevoir. <button type="button" onClick={onEdit}>Concevoir</button></p>}
           {plans.warning && <p className="error">{plans.warning}</p>}

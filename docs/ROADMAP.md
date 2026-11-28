@@ -1,5 +1,7 @@
 # Feuille de route
 
+Fusion du 28 novembre 2026. Le parcours courant utilise le Lab en lignes/h avec comparaison de plans ou variation d’un facteur. Simuler permet d’inspecter les articles dans leurs bacs.
+
 Outillage du 15 octobre 2026 : BMAD Method 6.12.4 installé localement pour Claude
 Code et Codex (guide `docs/BMAD.md`). L'étape produit en cours reste inchangée.
 

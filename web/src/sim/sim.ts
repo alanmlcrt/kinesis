@@ -44,7 +44,7 @@ export type State = {
   // Temps perdu en pas, par case et par niveau (index level * cellules + case) ; totaux du run.
   lost: number[]; lostSteps: number; freeSteps: number
   control: Control; controlStats: ControlStats
-  lifts: { cell: number; owner: number }[]; stacks: number[][]; buffers: number[][]
+  lifts: { cell: number; owner: number; queue: number[] }[]; stacks: number[][]; buffers: number[][]
   ports: FlowPort[]; inlets: number[]; outlets: number[]; created: number; received: number; shipped: number; nextSerial: number
   // Bacs de chaque référence, par identifiant croissant (les références des bacs ne changent pas).
   demand: Demand; binsByReference: number[][]
@@ -81,7 +81,7 @@ export function createSim(seed: number, count = 20, layout: Layout = DEFAULT_LAY
   const s: State = { width, depth, levels, layout: plan, seed, rng: seed, tick: 0, robots: [], columns: [], bins: [], stations: [],
     floor, occupied: Array(nodes).fill(-1), reserved: Array(nodes).fill(-1), parent: Array(nodes).fill(-1), queue: Array(nodes).fill(0),
     lost: Array((levels + (plan.profile === 'autostore' ? 2 : 1)) * cells).fill(0), lostSteps: 0, freeSteps: 0, control: { ...control }, controlStats: { operations: 0, searches: 0, exhausted: 0 },
-    lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1 })), stacks: [], buffers: [],
+    lifts: (plan.lifts ?? []).map((p) => ({ cell: p.z * width + p.x, owner: -1, queue: [] })), stacks: [], buffers: [],
     ports: createPorts(plan), inlets: [], outlets: [], created: 0, received: 0, shipped: 0, nextSerial: 0, demand: createDemand(seed, plan), binsByReference: [] }
   s.ports.forEach((p, i) => { (p.kind === 'inbound' ? s.inlets : s.outlets).push(i) })
   for (const { x, z } of plan.racks) {
@@ -321,7 +321,7 @@ export function step(s: State): void {
         s.columns[r.column].owner = -1
         r.column = -1
       }
-      if (r.pathIndex === r.pathLength) for (const lift of s.lifts) if (lift.owner === r.id && lift.cell !== to % cells) lift.owner = -1
+      for (const lift of s.lifts) if (lift.owner === r.id && lift.cell === from % cells && lift.cell !== to % cells) lift.owner = -1
       if (r.pathIndex === r.pathLength && to === r.goal) {
         if (r.phase === 'toRack') { arrive(s, r); phase(r, direct ? 'take' : 'engageTake') }
         else if (r.phase === 'toReturn') { arrive(s, r); phase(r, direct ? 'put' : 'engagePut') }
@@ -330,6 +330,10 @@ export function step(s: State): void {
         else if (r.phase === 'bufferToReturn') phase(r, 'toReturn')
         else if (r.phase === 'home') { arrive(s, r); finishCycle(s, r) }
       }
+      continue
+    }
+    if (lift && s.control.method === 'whole' && nodeOf(s, r) !== r.goal) {
+      if (s.tick % PERIOD === r.id % PERIOD || s.lifts.some((l) => l.queue.includes(r.id))) want(s, r, route(s, r, r.goal, r.phase))
       continue
     }
     // Fenêtre, RHCR, cession : trajet replanifié seulement à la période ; l'attente d'ici là compte comme temps perdu.

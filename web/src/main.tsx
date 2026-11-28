@@ -56,7 +56,7 @@ function Robots({ sim, onSelect }: { sim: State; onSelect: (id: number) => void 
       color.set(referenceColor(b.article, references))
       tubs.current[1].setColorAt(b.id, color); contents.current[b.article % ARTICLES.length].setColorAt(buffers.articleIndices[b.id], color)
     }
-    tubs.current[1].instanceColor!.needsUpdate = true
+    if (tubs.current[1].instanceColor) tubs.current[1].instanceColor.needsUpdate = true
     for (const m of contents.current) if (m.instanceColor) m.instanceColor.needsUpdate = true
     const snapshot = { sim, mesh: mesh.current, bins: bins.current, robotMeshes: bodies.current, binMeshes: tubs.current, articleMeshes: contents.current, articleBins: buffers.articleBins, geometry: GEOMETRY }
     window.kinesis = snapshot
@@ -335,10 +335,24 @@ function StudioLight({ sim }: { sim: State }) {
   </>
 }
 
-function CameraFit({ sim }: { sim: State }) {
+type BinView = { x: number; y: number; z: number; article: number }
+
+function CameraFit({ sim, binView }: { sim: State; binView: BinView | null }) {
   const { camera, controls, size } = useThree()
   useLayoutEffect(() => {
     const cam = camera as PerspectiveCamera
+    const orbit = controls as OrbitControl | null
+    if (binView && orbit) {
+      const { x, y, z } = binView
+      orbit.target.set(x - sim.width / 2 + .5, y + .12, z - sim.depth / 2 + .5)
+      const scale = Math.max(1, size.height / size.width)
+      camera.position.copy(orbit.target)
+      camera.position.x += .64 * scale
+      camera.position.y += 1.36 * scale
+      camera.position.z += .76 * scale
+      orbit.update()
+      return
+    }
     const targetY = elevation(sim, sim.layout.profile === 'autostore' ? surfaceLevel(sim) : sim.levels) / 3
     const margin = sim.layout.flow ? 3 : 0
     const radius = Math.hypot(sim.width / 2 + margin, sim.depth / 2 + margin, targetY)
@@ -346,20 +360,34 @@ function CameraFit({ sim }: { sim: State }) {
     const distance = radius / Math.sin(halfFov) * .78
     camera.position.set(distance * .59, targetY + distance * .51, distance * .63)
     // Le cadrage est un choix de présentation, indépendant des règles de circulation.
-    const orbit = controls as OrbitControl | null
     if (orbit) { orbit.target.set(0, targetY, 0); orbit.update() }
     else camera.lookAt(0, targetY, 0)
-  }, [sim, camera, controls, size.width, size.height])
+  }, [sim, binView, camera, controls, size.width, size.height])
   return null
 }
 
-function Controls({ count, onCount, sim, onEdit, error }: { count: number; onCount: (n: number) => void; sim: State; onEdit: () => void; error: string }) {
+function Controls({ count, onCount, sim, onEdit, error, binView, onView }: { count: number; onCount: (n: number) => void; sim: State; onEdit: () => void; error: string; binView: BinView | null; onView: (view: BinView | null) => void }) {
   const [playing, setPlaying] = useState(clock.playing)
   const [speed, setSpeed] = useState(clock.speed)
+  function inspectBin() {
+    if (binView) { onView(null); return }
+    const pos = { x: 0, y: 0, z: 0 }
+    let best: BinView | null = null
+    for (const bin of sim.bins) {
+      if (!binVisible(bin)) continue
+      binPosition(sim, bin, pos)
+      if (!best || pos.y > best.y || (pos.y === best.y && pos.x + pos.z > best.x + best.z)) best = { ...pos, article: bin.article }
+    }
+    if (best) {
+      clock.playing = false
+      setPlaying(false)
+      onView(best)
+    }
+  }
   return (
     <section className="panel" aria-label="Commandes de simulation">
       <div className="control-group" role="group" aria-label="Lecture et vitesse">
-      <button onClick={() => setPlaying((previous) => (clock.playing = !previous))}>{playing ? 'Pause' : 'Lecture'}</button>
+      <button onClick={() => { if (binView) onView(null); setPlaying((previous) => (clock.playing = !previous)) }}>{playing ? 'Pause' : 'Lecture'}</button>
       <div role="group" aria-label="Vitesse" className="seg">
         {SPEEDS.map((v) => (
           <button key={v} aria-pressed={v === speed} onClick={() => setSpeed((clock.speed = v))}>
@@ -378,6 +406,8 @@ function Controls({ count, onCount, sim, onEdit, error }: { count: number; onCou
       </div>
       <div className="control-group" role="group" aria-label="Entrepôt">
       <button id="open-editor" onClick={onEdit}>Construire</button>
+      <button onClick={inspectBin} disabled={!binView && !sim.bins.some(binVisible)}>{binView ? 'Vue générale' : 'Voir un bac'}</button>
+      {binView && <span className="meta" role="status">Réf. {binView.article + 1} · {ARTICLES[binView.article % ARTICLES.length].name}</span>}
       </div>
       {error && <p role="alert" className="error">{error}</p>}
       <details className="meta">
@@ -406,6 +436,7 @@ function App() {
   const [revision, setRevision] = useState(0)
   const [tab, setTab] = useState(['simulation', 'analyser'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'concevoir')
   const [selected, setSelected] = useState<number | null>(null)
+  const [binView, setBinView] = useState<BinView | null>(null)
   const navigate = (next: string) => {
     setTab(next); location.hash = next
     if (next !== 'simulation') { clock.playing = false; clock.resumed = true }
@@ -426,6 +457,7 @@ function App() {
   const apply = (layout: Layout, n: number, method = sim.control.method) => {
     const next = createSim(sim.seed, n, layout, { ...sim.control, method, horizon: Math.max(sim.control.horizon, (layout.liftSteps ?? 5) / 5) })
     active.current = next
+    setBinView(null)
     setSelected(null)
     clock.acc = 0
     const warning = saveConfiguration({ version: 1, seed: next.seed, count: n, layout: next.layout, method })
@@ -479,12 +511,12 @@ function App() {
         <HeatLayer sim={sim} level={level} />
       </group>
       <OrbitControls makeDefault enableDamping target={[0, 2, 0]} maxPolarAngle={Math.PI / 2 - 0.05} />
-      <CameraFit sim={sim} />
+      <CameraFit sim={sim} binView={binView} />
     </Canvas>
     <LiveLab key={`lab-${revision}`} sim={sim} selected={selected} onSelect={setSelected} />
     <CongestionPanel key={`congestion-${revision}`} sim={sim} level={level} onLevel={setCut} />
     <Controls key={tab} count={count} onCount={changeCount} sim={sim} onEdit={() => navigate('concevoir')}
-      error={error} />
+      error={error} binView={binView} onView={setBinView} />
     </div>
     {tab === 'concevoir' && <div id="space-concevoir" role="tabpanel" aria-labelledby="tab-concevoir">
       <Editor key={revision} layout={sim.layout} count={count} method={sim.control.method} onApply={(layout, n, method) => { apply(layout, n, method); navigate('simulation'); document.getElementById('tab-simulation')?.focus() }} />

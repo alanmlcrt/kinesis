@@ -184,9 +184,8 @@ test('modèle dense : rayonnages jointifs après la douzième rangée et jusqu�
 test('modèles par technologie : plans valides à toute taille raisonnable, cycles complets', () => {
   for (const t of TEMPLATES) {
     for (const [w, d] of [[24, 20], [48, 32], [80, 64]]) {
-      // Grille AutoStore pleine sur le plus grand sol : au-delà de la limite de 2 500 piles, refus explicite.
-      if (t.architecture === 'autostore' && w === 80) { assert.throws(() => templateLayout(t.id, w, d, 2, 4), /2 500 au plus/); continue }
       const plan = templateLayout(t.id, w, d, 2, 4)
+      if (w === 80 && t.architecture === 'autostore') assert.equal(plan.racks.length, 2500)
       assert.equal(plan.profile ?? 'skypod', t.architecture === 'classic' ? 'skypod' : t.architecture === 'skypod' ? 'skypod' : t.architecture)
       assert.equal(plan.generation === 'classic', t.architecture === 'classic')
     }
@@ -194,4 +193,11 @@ test('modèles par technologie : plans valides à toute taille raisonnable, cycl
     for (let i = 0; i < 30000 && !s.robots.every((r) => r.returns > 0); i++) step(s)
     assert.ok(s.robots.every((r) => r.returns > 0), `${t.id} : cycles incomplets`)
   }
+})
+
+test('générateur dense : 15 rangées jointives en 2025+, refusées en classique', () => {
+  const plan = regularLayout(48, 32, 15, 27, 4, 4)
+  assert.deepEqual([...new Set(plan.racks.map((p) => p.x))], Array.from({ length: 15 }, (_, i) => 2 + i * 3))
+  assert.equal(plan.racks.length, 15 * 27)
+  assert.throws(() => regularLayout(48, 32, 15, 27, 4, 4, 100, 'random', 'classic'), /trop petit/)
 })

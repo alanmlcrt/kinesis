@@ -332,7 +332,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
           <div className="presets" role="group" aria-label="Modèles pour cette technologie">
             {templates.map((t) => <button key={t.id} type="button" data-preset={t.id} className="preset" disabled={!t.plan} title={t.error || t.purpose} onClick={() => t.plan && useTemplate(t.plan)}>
               {t.plan ? <MiniPlan layout={t.plan} /> : <span className="mini-empty" aria-hidden="true" />}
-              <span>{t.name}<small>{t.metrics ? `${t.metrics.slots} empl. · ${t.metrics.fleet} robots max` : t.error}</small><small className="purpose">{t.purpose}</small></span></button>)}
+              <span>{t.name}<small>{t.metrics ? `${t.metrics.slots} empl. · ${Math.round((1 - t.metrics.freeShare) * 100)} % du sol occupé · ${t.metrics.fleet} robots max` : t.error}</small><small className="purpose">{t.purpose}</small></span></button>)}
           </div></div>
       </div>
       <div className="card">
@@ -427,7 +427,7 @@ export function Editor({ layout, count, method: initialMethod, onApply }: { layo
       <details className="card regular-settings"><summary>Remplir automatiquement</summary>
         <p className="meta">Répartit des rangées régulières sur le sol actuel ({draft.width} × {draft.depth}). Remplace le plan ; annulation disponible.</p>
         <div className="field-grid">
-          <Stepper id="edit-rows" label="Rangées" value={fields.rows} min={1} max={12} onChange={(v) => setFields({ ...fields, rows: v })} />
+          <Stepper id="edit-rows" label="Rangées" value={fields.rows} min={1} max={25} onChange={(v) => setFields({ ...fields, rows: v })} />
           <Stepper id="edit-bays" label="Travées / rangée" value={fields.bays} min={1} max={60} onChange={(v) => setFields({ ...fields, bays: v })} />
           <Stepper id="edit-stations" label="Stations" value={fields.stations} min={1} max={12} onChange={(v) => setFields({ ...fields, stations: v })} />
         </div>

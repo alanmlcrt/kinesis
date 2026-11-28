@@ -132,30 +132,34 @@ test('RHCR entrepôt : détour guidé autour d’un robot arrêté, trajet engag
     assert.equal(a.legMoved, 0, 'le trajet est clôturé à l’arrivée')
 })
 
-test('RHCR ascenseurs : détour pondéré, transitions verticales entières et bloqueur immobile', () => {
-  const layout = { ...withProfile(regularLayout(16, 16, 2, 3, 2, 2), 'lifts'),
-    lifts: [{ x: 0, z: 0 }, { x: 2, z: 0 }], liftSteps: 20 }
+test('RHCR ascenseurs : sortie occupée, attente au pied, traversée entière et libération', () => {
+  const layout = withProfile(regularLayout(16, 16, 2, 3, 2, 2), 'lifts', [{ x: 0, z: 0 }], 20)
   const s = createSim(1, 2, layout, control), cells = s.width * s.depth
   s.floor.fill('blocked'); s.occupied.fill(-1); s.reserved.fill(-1)
-  for (const n of [0, 2, cells, cells + 2]) s.floor[n] = 'lift'
-  for (const n of [1, cells + 1]) s.floor[n] = 'lane'
-  const [a, b] = s.robots
-  Object.assign(a, { x: 0, z: 0, home: 2, goal: 2, legFrom: 0 })
-  Object.assign(b, { x: 1, z: 0, home: 1, goal: 1, returns: 4 })
-  s.occupied[0] = a.id; s.occupied[1] = b.id
-  assert.equal(route(s, a, 2, 'home'), true)
-  // R7 (lot 7) : la coupe ne s'arrête plus dans la cabine au niveau 1, elle va jusqu'à la case voisine.
-  assert.deepEqual(a.path.slice(0, a.pathLength), [cells, cells + 1])
+  s.floor[0] = s.floor[cells] = 'lift'
+  s.floor[1] = s.floor[cells + 1] = 'lane'
+  const [a, b] = s.robots, lift = s.lifts[0], goal = cells + 1
+  Object.assign(a, { x: 1, z: 0, home: goal, goal: 1, legFrom: 1 })
+  Object.assign(b, { x: 1, z: 0, level: 1, home: goal, goal, returns: 4 })
+  s.occupied[1] = a.id; s.occupied[goal] = b.id
+  assert.equal(route(s, a, goal, 'home'), true)
+  assert.deepEqual(lift.queue, [a.id])
+  assert.equal(lift.owner, -1)
+  assert.equal(a.pathLength, 0, 'sortie occupée : le robot reste au pied')
+  s.floor[goal + 1] = 'lane'
+  b.x++; b.goal = b.home = goal + 1; s.occupied[goal] = -1; s.occupied[b.goal] = b.id
+  assert.equal(route(s, a, goal, 'home'), true)
+  assert.deepEqual(lift.queue, [])
+  assert.deepEqual(a.path.slice(0, a.pathLength), [0, cells, goal])
   const copy = structuredClone(s)
-  for (let t = 1; t <= 200 && nodeOf(s, a) !== 2; t++) {
+  for (let t = 1; t <= 2 * STEPS_PER_CELL + 20; t++) {
     step(s); step(copy); safety(s); assert.deepEqual(s, copy)
-    assert.equal(nodeOf(s, b), 1)
-    if (t < 20) { assert.equal(nodeOf(s, a), 0); assert.equal(s.lifts[0].owner, a.id) }
-    if (t === 20) assert.equal(nodeOf(s, a), cells)
+    if (t < 2 * STEPS_PER_CELL + 20) assert.equal(lift.owner, a.id)
+    if (t >= STEPS_PER_CELL && t < STEPS_PER_CELL + 20) assert.equal(nodeOf(s, a), 0)
+    if (t === STEPS_PER_CELL + 20) assert.equal(nodeOf(s, a), cells)
   }
-  assert.equal(nodeOf(s, a), 2)
-  assert.equal(s.lifts[0].owner, -1)
-  assert.equal(s.lifts[1].owner, a.id, 'le robot arrivé occupe encore la gaine de destination')
+  assert.equal(nodeOf(s, a), goal)
+  assert.equal(lift.owner, -1)
 })
 
 test('RHCR warehouse: tail discarded, goal retained, exhausted budget safe', () => {

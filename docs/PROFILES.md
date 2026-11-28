@@ -20,15 +20,38 @@ d’un robot. La durée commune par niveau est réglable de 5 à 100 pas de 0,1 
 par multiples de 5. Deux gaines sont proposées à la création du profil. Régénérer
 une implantation replace ces deux gaines ; les placements manuels se font ensuite.
 
-Le trajet entier est calculé par A* avec des coûts correspondant aux durées réelles
-du moteur. La fenêtre glissante utilise des créneaux de 0,5 s et respecte les durées
-verticales ; un horizon plus court qu’une transition est refusé.
+Règle des gaines (décision d’Alan du 27 novembre 2026, **hypothèse non calibrée**) :
+une gaine n’est réservée que pendant la traversée verticale, du moment où le robot
+y entre jusqu’à ce qu’il en sorte. Un trajet entre étages se fait en trois parties,
+avec le même pilotage pour les parties à plat (trajet entier ou fenêtre glissante) :
 
-Hypothèse conservatrice : une gaine est réservée dès l’engagement d’un trajet qui la
-traverse, jusqu’à la fin du trajet, ou jusqu’au départ du robot s’il termine dedans.
-Le simulateur ne modélise ni déplacement à vide d’une cabine, ni files physiques
-de passagers, ni portes. Les cadres des gaines et les grilles d’étage montrent
-la géométrie ; le déplacement vertical du robot montre la transition.
+1. **Rejoindre le pied** : le robot va vers un accès libre (cellule de circulation
+   voisine) de la gaine la plus proche — distance du robot à la gaine plus distance
+   de la gaine au but — parmi celles qui peuvent l’accueillir. Au plus (accès − 1)
+   robots attendent au pied d’un même étage, pour qu’un accès reste libre comme
+   sortie ; une gaine à accès unique accepte un robot. Les autres attendent ailleurs
+   et réessaient.
+2. **File au pied** : arrivé à côté de la gaine, le robot entre dans sa file, servie
+   dans l’ordre d’arrivée (à pas égal, ordre des identifiants : déterministe à graine
+   donnée). Le premier de la file dont la sortie est disponible est servi ; un robot
+   dont la sortie est occupée garde son rang et laisse passer le suivant, sans quoi
+   deux étages pleins se bloqueraient mutuellement. L’attente compte comme temps perdu.
+3. **Traversée** : la gaine libre est accordée au robot servi avec sa sortie au niveau
+   du but (le but lui-même s’il touche la gaine, sinon l’accès libre le plus proche du
+   but). Le trajet accès → gaine → étages → sortie est engagé d’un bloc, sortie tenue
+   dès l’accord ; la gaine est libérée quand le robot la quitte. Hors traversée, aucun
+   robot n’entre dans une gaine, même pour la traverser à plat.
+
+Le simulateur ne modélise ni déplacement à vide d’une cabine, ni capacité de plus
+d’un robot, ni portes, ni file physique au-delà des accès de la gaine. Les cadres des
+gaines et les grilles d’étage montrent la géométrie ; le déplacement vertical du robot
+montre la transition. Avant le 27 novembre, la gaine était réservée pendant tout le
+trajet qui la traversait (0 cycle en 300 s à 20 robots sur le plan de démonstration
+converti) : mesures ascenseurs antérieures non comparables.
+
+Le trajet entier est calculé par A* avec des coûts correspondant aux durées réelles
+du moteur. La fenêtre glissante utilise des créneaux de 0,5 s ; un horizon plus court
+qu’une transition reste refusé.
 
 ## AutoStore
 

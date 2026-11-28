@@ -40,7 +40,7 @@ désormais dans le moteur (étape Demande) : le lab peut arbitrer.
   - **success :** Test de régression : un cas figé reproductible est marqué blocage et n'entre ni dans la moyenne ni dans l'IC.
 - **CAP-5**
   - **intent :** Le verdict tient en une phrase : le candidat qui tient l'objectif avec le moins de robots (ou, à robots fixés, celui qui fait le plus), robots au robot près, jamais interpolés ; courbes lignes/h par robots, avec leur bande d'IC.
-  - **success :** Test : chaque flotte de la plage est simulée, sans saut ni dichotomie ; sur un grand plan, la plage s'arrête à la première flotte qui tient l'objectif ; à robots fixés, une seule flotte par candidat ; le nombre de robots retenu est une flotte effectivement simulée dont la borne basse de l'IC dépasse l'objectif ; deux candidats aux IC chevauchants sont dits « équivalents à ±5 % ». Contrôle navigateur : phrase et courbes conformes au résultat calculé.
+  - **success :** Test : chaque flotte de la plage est simulée, sans saut ni dichotomie ; sur un grand plan, la plage s'arrête à la première flotte qui tient l'objectif ; à robots fixés, une seule flotte par candidat ; le nombre de robots retenu est une flotte effectivement simulée dont la borne basse de l'IC dépasse l'objectif ; le verdict signale les IC qui se chevauchent. Contrôle navigateur : phrase et courbes conformes au résultat calculé.
 - **CAP-6**
   - **intent :** Les essais sont rangés par cahier des charges dans un tableau conservé et exportable ; un essai obtenu avec une autre version du code est marqué « à refaire ».
   - **success :** Contrôle navigateur : essais retrouvés après rechargement ; export (données brutes + manifeste) suffisant pour recalculer le verdict ; essai d'une autre version marqué « à refaire ».
@@ -54,7 +54,7 @@ désormais dans le moteur (étape Demande) : le lab peut arbitrer.
 
 ## Constraints
 
-- Tenir l'objectif = borne basse de l'IC 95 % au-dessus de l'objectif. A et B différents si leurs IC sont disjoints, sinon « équivalents à ±5 % ».
+- Tenir l'objectif = borne basse de l'IC 95 % au-dessus de l'objectif. L’écran signale les IC qui se chevauchent. Le seuil ±5 % porte sur la précision de chaque moyenne.
 - Unité du verdict : lignes de commande/h. Bacs/h et lignes par présentation seulement dans Détails.
 - Lignes par présentation compté sur un seul événement, la fin du service station, en flux comme en cycle fermé (différé de l'étape Demande).
 - Aucun réglage de protocole à l'écran hors Détails (mode expert) ; pas d'avertissements empilés.

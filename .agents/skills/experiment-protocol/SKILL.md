@@ -141,8 +141,7 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   par cas, flotte unique : rien n'est garanti pour d'autres flottes ou plans.
 - **Robots retenus** : plus petite flotte effectivement simulée dont la borne basse de
   l'IC 95 % dépasse l'objectif ; jamais interpolée entre deux flottes.
-- **Équivalence** : deux candidats dont les IC 95 % se chevauchent sont dits
-  « équivalents à ±5 % » ; différents seulement si leurs IC sont disjoints.
+- **Lecture des intervalles** : signaler le chevauchement des IC 95 %. La cible de ±5 % porte sur la précision de chaque moyenne. Établir une équivalence entre candidats demanderait un test dédié.
 - **Plage de robots** (avec objectif) : flottes 1, 2, 3… simulées une à une, sans saut ni dichotomie,
   jusqu'au plateau confirmé (critère de saturation de 7d : 95 % du maximum tenu par les
   deux flottes suivantes) ou à la capacité du plan.
@@ -170,7 +169,7 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   borne basse d'une autre flotte (il ne peut pas être sur le plateau). Pic = flotte convergée de
   plus forte moyenne (repère descriptif, biais haut du maximum de moyennes bruitées) ; robots
   retenus = début du plateau, à un pas de grille près ; rang par pic, plage close seulement
-  (plateau ou capacité), équivalence par IC chevauchants ; budget épuisé : « plafond non
+  (plateau ou capacité), mention des IC chevauchants ; budget épuisé : « plafond non
   trouvé, au moins (borne basse du pic) ». Au pas d'un robot, aucun des trois plans 48 × 32
   n'atteignait son plateau en 10 min (`docs/bmad/lab-max-10min.jsonl`, un seul run) ; grille et
   clôture (`docs/bmad/lab-max-grille-10min.jsonl`, un seul run, 4 threads) : skypod-balanced
@@ -189,7 +188,7 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   autostore-grid 1 à 72 robots, 3 407 s, 0,7 s à 1 robot, 50,2 s à 72. Le temps par robot baisse
   quand la flotte grandit : la sonde surestime le coût (plus de grands plans), sans garantie.
 - **Verdict** : avec un objectif, candidats rangés par robots retenus exacts ; à robots fixés,
-  par moyenne, « équivalents à ±5 % » si les IC se chevauchent.
+  par moyenne, avec mention des IC qui se chevauchent.
 - **Durée d'une réplication** : 1 800 s simulées pour tout point du Lab, horizon déclaré
   (décision d'Alan du 19 octobre) : le verdict se lit « lignes/h sur la première
   demi-heure », pas un régime établi. Modifiable seulement en mode expert. Mesure qui l'a
@@ -218,7 +217,7 @@ fixés le 19 octobre sur mesure sous Node, jamais estimés (ci-dessous).
   `verdict` (recalcul contrôlé par `check/analyser.mjs`). Manifeste : version du code, date,
   statut du solveur, modèles non calibrés, cahier, candidats (plan, pilotage, règle de choix du bac,
   capacité, emplacements, emprise ; éliminés avec motif), protocole (durée, horizon, budget,
-  Workers, convergence, tenir, équivalence = IC chevauchants, figée, sonde), graines, vitesse de
+  Workers, convergence, tenir, chevauchement des IC, figée, sonde), graines, vitesse de
   sonde (temps réel, cette machine, un seul run). Chaque réplication se rejoue par
   `runReplication(plan, fleet, seed, durée, configuration, pilotage)`. Essai d'une autre version
   du code : marqué « à refaire ».
