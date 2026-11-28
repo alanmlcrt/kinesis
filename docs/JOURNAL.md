@@ -3,7 +3,7 @@
 Une ligne datée par étape terminée ou par décision prise, **la plus récente en haut**,
 signée de l'agent (Claude ou Codex) : `- AAAA-MM-JJ — Agent — …`.
 
-- 2026-11-28 — Codex — Fusion locale des branches du Lab. Parcours en lignes/h, paramètres communs et variantes visibles, verdict nuancé, export CSV, plans denses, file des ascenseurs et inspection des quatre formes dans les bacs. Le scénario de reprise après 120 s sans service utilise maintenant 8 robots, graine 3 et 100 pas par niveau. Skills ponytail, simulation-core, experiment-protocol, realtime-3d et design-direction.
+- 2026-11-28 — Codex — Fusion locale des branches du Lab. Parcours en lignes/h, paramètres communs et variantes visibles, verdict nuancé, export CSV, plans denses, file des ascenseurs et inspection des quatre formes dans les bacs. Le scénario de reprise après 120 s sans service utilise maintenant 8 robots, graine 3 et 100 pas par niveau. Vérifié sur 775544f : npm test 205/205, npm run build et npm run check réussis, zéro erreur console. Quatre réplications rejouées sous Node, verdict recalculé depuis le JSON, export CSV contrôlé. Captures ordinateur et mobile inspectées. Skills ponytail, simulation-core, experiment-protocol, realtime-3d et design-direction.
 
 - 2026-11-27 — Codex — Vérification de GitHub : main locale à 18806ff, main GitHub à 02cdd24, 32 commits uniquement locaux et 9 uniquement sur GitHub. Aucun push. Feuille de route inchangée.
 

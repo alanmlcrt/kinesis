@@ -2,7 +2,7 @@
 
 Carte du code pour reprendre le projet vite et le faire évoluer sans tout relire.
 À tenir à jour à chaque changement de structure (nouveau module, nouvelle frontière,
-nouveau point d’extension). Dernière mise à jour : 17 octobre 2026.
+nouveau point d’extension). Dernière mise à jour : 28 novembre 2026.
 
 ## Vue d’ensemble
 
@@ -20,9 +20,11 @@ web/src/
   Lab.tsx         instruments de Simuler (fiche robot, courbes en direct)
   Congestion.tsx  « Où ça bloque » : carte de temps perdu 3D + coupe 2D
   Analysis.tsx    écran Analyser (Lab) : cahier des charges, verdict avec courbes, tableau des essais, Détails
+  trialCsv.ts     export des points de chaque flotte, avec réplications, état et IC à 95 %
   replication.worker.ts  une réplication hors du fil d’affichage (pool de Workers)
   preferences.ts  sauvegarde locale (configuration appliquée, plans nommés avec leur pilotage, cahiers et essais du Lab)
   lab.css         styles des écrans ; jetons de couleur et base dans index.html
+web/serve-static.mjs  sert le build de production (npm run serve depuis web/)
 web/check/        contrôles navigateur Playwright (npm run check), captures, results.json
   mapf3d.mjs     import/audit CSV MAPF officiel, contrôle mobile et sondes dérivées séparées
   mapf3d.test.mjs régressions des imports/audit, incluses dans npm test, sans archives
