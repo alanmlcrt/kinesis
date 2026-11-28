@@ -34,7 +34,8 @@ Grille       --grid <modèle> (--list) ou --plan <fichier.json> (Layout ou plan 
              --size 48x32 --stations 4 pour les modèles.
 Réglages     --technology --storage --method --grouping --levels --fill --lift-steps --profile (défaut : ceux de la grille).
 Facteur      --vary robots|profile|technology|storage|method|grouping|levels|fill|liftSteps|grid --values a,b,…
-             (grid : modèles comparés, chacun avec ses réglages par défaut et les réglages passés en option).
+             (grid : modèles comparés, chacun avec ses réglages par défaut et les réglages passés en option ;
+             « modèle@N » fixe ses N stations, ex. skypod-dense@4,skypod-flow@8).
 Robots       --robots 20 (fixé) ou --robots 10-40:5 (plage, 5 points).
 Mesure       --budget 600 (s de calcul) --seed 1 --seconds ${LAB_SECONDS} (s simulées) --workers N.
 Sortie       tableau ; --json pour le résultat complet sur la sortie ; --out fichier.json pour l'enregistrer.
@@ -48,11 +49,12 @@ const int = (v, what) => { if (!/^\d+$/.test(String(v))) throw new RangeError(`$
 const pad = (s, n) => String(s).padEnd(n)
 const num = (v, d = 0) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d })
 
-function grid(name, a) {
-  const [w, d] = (a.size ?? '48x32').split('x').map((v) => int(v, 'Taille'))
+// Modèle, avec un nombre de stations propre facultatif : « skypod-flow@8 ».
+function grid(spec, a) {
+  const [w, d] = (a.size ?? '48x32').split('x').map((v) => int(v, 'Taille')), [name, own] = spec.split('@')
   if (!TEMPLATES.some((t) => t.id === name)) throw new RangeError(`Grille inconnue : ${name} (--list).`)
-  const layout = templateLayout(name, w, d, 4, int(a.stations ?? 4, 'Stations'))
-  return { name, layout, method: defaultMethod(layout) }
+  const stations = int(own ?? a.stations ?? 4, 'Stations'), layout = templateLayout(name, w, d, 4, stations)
+  return { name: own ? `${name} · ${layout.stations.length} stations` : name, layout, method: defaultMethod(layout) }
 }
 async function plan(file) {
   const raw = JSON.parse(await readFile(file, 'utf8')), layout = parseLayout(raw.layout ?? raw)
@@ -79,7 +81,7 @@ async function main(argv) {
   const fixed = settings(base, a), factor = a.vary ?? 'robots', values = a.values?.split(',').map((v) => v.trim()) ?? []
   // Candidats : un par valeur du facteur (ou une seule configuration si les robots varient).
   const candidates = factor === 'robots' ? [configure(base.name, base.layout, fixed)]
-    : factor === 'grid' ? values.map((id) => { const g = grid(id, a); return configure(id, g.layout, settings(g, a)) })
+    : factor === 'grid' ? values.map((id) => { const g = grid(id, a); return configure(g.name, g.layout, settings(g, a)) })
     : exploration(base.layout, fixed, factor, values)
   const prepared = prepareCandidates({ profile: fixed.profile, references: 20, hot: 20, share: 80, queue: 50 }, candidates)
   const sims = prepared.filter((c) => 'layout' in c)
